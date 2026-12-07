@@ -51,6 +51,16 @@ var authzRoutes = []routeCase{
 	{http.MethodPost, "/api/v1/twins/{id}/start", iam.CapManageTwins},
 	{http.MethodPost, "/api/v1/twins/{id}/stop", iam.CapManageTwins},
 	{http.MethodPost, "/api/v1/twins/{id}/destroy", iam.CapManageTwins},
+	{http.MethodPost, "/api/v1/tokens", iam.CapManageTokens},
+	{http.MethodGet, "/api/v1/tokens", iam.CapManageTokens},
+	{http.MethodDelete, "/api/v1/tokens/{id}", iam.CapManageTokens},
+	{http.MethodGet, "/api/v1/copilot/status", iam.CapUseCopilot},
+	{http.MethodPost, "/api/v1/copilot/threads", iam.CapUseCopilot},
+	{http.MethodGet, "/api/v1/copilot/threads", iam.CapUseCopilot},
+	{http.MethodGet, "/api/v1/copilot/threads/{id}", iam.CapUseCopilot},
+	{http.MethodPost, "/api/v1/copilot/threads/{id}/messages", iam.CapUseCopilot},
+	{http.MethodPost, "/api/v1/copilot/approvals/{id}/approve", iam.CapRunEmulation},
+	{http.MethodPost, "/api/v1/copilot/approvals/{id}/deny", iam.CapRunEmulation},
 }
 
 // TestAuthZMatrix is the HTTP-level "every route × every role" matrix
@@ -84,6 +94,26 @@ func TestAuthZMatrix_UnauthenticatedGetsUnauthorized(t *testing.T) {
 		path := strings.ReplaceAll(rc.path, "{id}", uuid.NewString())
 		if rec := doRaw(t, router, rc.method, path, []byte(`{}`), nil, nil); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s without a session: status %d, want 401", rc.method, rc.path, rec.Code)
+		}
+	}
+}
+
+// TestAuthZMatrix_ReadScopedToken drives every gated route with a
+// read-scoped API token instead of a session: only the view capabilities
+// the role grants get through; everything else (including minting more
+// tokens, the Copilot and deciding runs) is 403.
+func TestAuthZMatrix_ReadScopedToken(t *testing.T) {
+	for _, role := range []iam.Role{iam.RoleOwner, iam.RoleViewer} {
+		router, cookies := setupAs(t, role, true)
+		tok := createAPIToken(t, router, cookies)
+		m := iam.Membership{Role: role, Approver: true}
+		for _, rc := range authzRoutes {
+			path := strings.ReplaceAll(rc.path, "{id}", uuid.NewString())
+			rec := doRaw(t, router, rc.method, path, []byte(`{}`), map[string]string{"Authorization": "Bearer " + tok}, nil)
+			allowed := rec.Code != http.StatusForbidden && rec.Code != http.StatusUnauthorized
+			if want := iam.CanScoped(m, iam.ScopeRead, rc.capability); allowed != want {
+				t.Errorf("role=%s token %s %s: status %d (allowed=%v), want allowed=%v", role, rc.method, rc.path, rec.Code, allowed, want)
+			}
 		}
 	}
 }

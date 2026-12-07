@@ -14,12 +14,14 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/token"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/copilot/intent"
 )
 
 func testDeps() Deps {
@@ -38,15 +40,29 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 	assessmentRepo := fake.NewAssessmentRepo(assetRepo)
 	runRepo := fake.NewRunRepo()
 	gaps := appgaps.NewService(assessmentRepo, twinRepo, runRepo)
+	catalog := atomic.Load()
+	assetsSvc := appassets.NewService(assetRepo, audit)
+	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, "fake", audit)
+	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, audit)
+	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, "fake", audit)
+	remediationSvc := appremediation.NewService(assessmentRepo, audit)
+	// The Copilot is enabled with no LLM (template narrator), so its
+	// routes are exercised end to end without a model.
+	copilotSvc := appcopilot.NewService(appcopilot.Deps{
+		Repo: fake.NewCopilotRepo(), Audit: audit, Classifier: intent.Load(),
+		Assessments: assessmentsSvc, Gaps: gaps, Remediation: remediationSvc,
+		Runs: emulationSvc, Twins: twinsSvc, Assets: assetsSvc, Catalog: catalog, Starter: emulationSvc,
+	}, appcopilot.Config{Enabled: true, RateLimit: 1000})
 	return Deps{
-		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()),
-		Assets:         appassets.NewService(assetRepo, audit),
-		Twins:          apptwins.NewService(twinRepo, assetRepo, provider, "fake", audit),
-		Assessments:    appassessments.NewService(assessmentRepo, assetRepo, twinRepo, audit),
-		Emulation:      appemulation.NewService(atomic.Load(), runRepo, twinRepo, provider, "fake", audit),
+		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(fake.NewAPITokenRepo()),
+		Assets:         assetsSvc,
+		Twins:          twinsSvc,
+		Assessments:    assessmentsSvc,
+		Emulation:      emulationSvc,
 		Gaps:           gaps,
-		Remediation:    appremediation.NewService(assessmentRepo, audit),
+		Remediation:    remediationSvc,
 		Reports:        appreports.NewService(gaps, assetRepo, audit),
+		Copilot:        copilotSvc,
 		Secure:         false,
 		AllowedOrigins: []string{"http://localhost:3000"},
 	}, iamRepo

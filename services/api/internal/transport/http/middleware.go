@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
@@ -54,6 +55,16 @@ func csrfOriginCheck(allowedOrigins []string) func(http.Handler) http.Handler {
 func sessionAuth(svc *appiam.Service, secure bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// A read-scoped API token (the MCP server) authenticates with
+			// Authorization: Bearer. When the header is present the cookie
+			// is ignored, and an invalid token is simply unauthenticated.
+			if raw, ok := bearerToken(r); ok {
+				if ac, err := svc.AuthenticateAPIToken(r.Context(), raw); err == nil {
+					r = r.WithContext(withAuthContext(r.Context(), ac))
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
 			token, ok := readSessionCookie(r, secure)
 			if !ok {
 				next.ServeHTTP(w, r)
@@ -88,11 +99,23 @@ func requireCapability(cap iam.Capability) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ac := authFromContext(r.Context())
-			if !iam.Can(ac.Membership, cap) {
+			// CanScoped: an API token only ever gets the read capabilities
+			// its owner's role still grants.
+			if !iam.CanScoped(ac.Membership, ac.Scope, cap) {
 				writeProblem(w, http.StatusForbidden, "forbidden", "Your role does not grant this capability.")
 				return
 			}
 			next.ServeHTTP(w, r)
 		}))
 	}
+}
+
+// bearerToken returns the credential from an Authorization: Bearer header.
+func bearerToken(r *http.Request) (string, bool) {
+	h := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if len(h) <= len(prefix) || !strings.EqualFold(h[:len(prefix)], prefix) {
+		return "", false
+	}
+	return strings.TrimSpace(h[len(prefix):]), true
 }

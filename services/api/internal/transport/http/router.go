@@ -10,6 +10,7 @@ import (
 
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
@@ -48,6 +49,7 @@ type Deps struct {
 	Gaps           *appgaps.Service
 	Remediation    *appremediation.Service
 	Reports        *appreports.Service
+	Copilot        *appcopilot.Service // nil or disabled: Copilot routes 404, status says disabled
 	Secure         bool // true in prod (HTTPS); controls cookie Secure/__Host- (see cookies.go)
 	AllowedOrigins []string
 }
@@ -103,6 +105,32 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/twins/{id}/start", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.start)))
 	mux.Handle("POST /api/v1/twins/{id}/stop", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.stop)))
 	mux.Handle("POST /api/v1/twins/{id}/destroy", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.destroy)))
+
+	// API tokens are minted and revoked only from a signed-in session
+	// (the app layer refuses a token acting on tokens; tokens:manage is
+	// also outside the read scope).
+	tk := &tokenHandlers{svc: deps.IAM}
+	mux.Handle("POST /api/v1/tokens", requireCapability(iam.CapManageTokens)(http.HandlerFunc(tk.create)))
+	mux.Handle("GET /api/v1/tokens", requireCapability(iam.CapManageTokens)(http.HandlerFunc(tk.list)))
+	mux.Handle("DELETE /api/v1/tokens/{id}", requireCapability(iam.CapManageTokens)(http.HandlerFunc(tk.revoke)))
+
+	// Ditto Copilot (docs/adr/0015). Proposing a run needs only
+	// copilot:use because it starts nothing; deciding one needs the same
+	// approver-gated emulation:run as POST /api/v1/runs.
+	cp := &copilotHandlers{svc: deps.Copilot}
+	useCopilot := func(h http.HandlerFunc) http.Handler {
+		return cp.requireCopilot(requireCapability(iam.CapUseCopilot)(h))
+	}
+	decideRun := func(h http.HandlerFunc) http.Handler {
+		return cp.requireCopilot(requireCapability(iam.CapRunEmulation)(h))
+	}
+	mux.Handle("GET /api/v1/copilot/status", requireCapability(iam.CapUseCopilot)(http.HandlerFunc(cp.status)))
+	mux.Handle("POST /api/v1/copilot/threads", useCopilot(cp.createThread))
+	mux.Handle("GET /api/v1/copilot/threads", useCopilot(cp.listThreads))
+	mux.Handle("GET /api/v1/copilot/threads/{id}", useCopilot(cp.getThread))
+	mux.Handle("POST /api/v1/copilot/threads/{id}/messages", useCopilot(cp.sendMessage))
+	mux.Handle("POST /api/v1/copilot/approvals/{id}/approve", decideRun(cp.approve))
+	mux.Handle("POST /api/v1/copilot/approvals/{id}/deny", decideRun(cp.deny))
 
 	var handler http.Handler = mux
 	handler = sessionAuth(deps.IAM, deps.Secure)(handler)
