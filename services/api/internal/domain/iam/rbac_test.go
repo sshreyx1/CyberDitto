@@ -9,6 +9,7 @@ var allCapabilities = []Capability{
 	CapViewWorkspace, CapManageMembers, CapManageAssets, CapViewAssets,
 	CapManageTwins, CapViewTwins, CapRunAssessment, CapViewAssessments,
 	CapViewEmulation, CapRunEmulation, CapApplyRemediation, CapViewAuditLog,
+	CapUseCopilot, CapManageTokens,
 }
 
 var allRoles = []Role{RoleOwner, RoleAdmin, RoleAnalyst, RoleViewer}
@@ -24,24 +25,28 @@ func TestAuthZMatrix(t *testing.T) {
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: true,
+			CapUseCopilot: true, CapManageTokens: true,
 		},
 		RoleAdmin: {
 			CapViewWorkspace: true, CapManageMembers: true, CapManageAssets: true,
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: true,
+			CapUseCopilot: true, CapManageTokens: true,
 		},
 		RoleAnalyst: {
 			CapViewWorkspace: true, CapManageMembers: false, CapManageAssets: true,
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: false,
+			CapUseCopilot: true, CapManageTokens: true,
 		},
 		RoleViewer: {
 			CapViewWorkspace: true, CapManageMembers: false, CapManageAssets: false,
 			CapViewAssets: true, CapManageTwins: false, CapViewTwins: true,
 			CapRunAssessment: false, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: false, CapApplyRemediation: false, CapViewAuditLog: false,
+			CapUseCopilot: true, CapManageTokens: true,
 		},
 	}
 
@@ -86,5 +91,29 @@ func TestCan_UnknownCapabilityDenied(t *testing.T) {
 	m := Membership{Role: RoleOwner, Approver: true}
 	if Can(m, Capability("made-up:capability")) {
 		t.Error("Can(owner, unknown capability) = true, want false")
+	}
+}
+
+// TestCanScoped_ReadScopeIsViewOnly: a read-scoped API token can never do
+// more than view, whatever role its owner has.
+func TestCanScoped_ReadScopeIsViewOnly(t *testing.T) {
+	view := map[Capability]bool{
+		CapViewWorkspace: true, CapViewAssets: true, CapViewTwins: true,
+		CapViewAssessments: true, CapViewEmulation: true,
+	}
+	for _, role := range allRoles {
+		m := Membership{Role: role, Approver: true}
+		for _, cap := range allCapabilities {
+			want := view[cap] && Can(m, cap)
+			if got := CanScoped(m, ScopeRead, cap); got != want {
+				t.Errorf("CanScoped(%s, read, %s) = %v, want %v", role, cap, got, want)
+			}
+			if got := CanScoped(m, ScopeFull, cap); got != Can(m, cap) {
+				t.Errorf("CanScoped(%s, full, %s) = %v, want Can() = %v", role, cap, got, Can(m, cap))
+			}
+			if CanScoped(m, Scope("admin"), cap) {
+				t.Errorf("unknown scope granted %s", cap)
+			}
+		}
 	}
 }

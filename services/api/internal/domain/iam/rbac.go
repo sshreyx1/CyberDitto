@@ -19,6 +19,8 @@ const (
 	CapRunEmulation     Capability = "emulation:run"     // requires Approver, see Can
 	CapApplyRemediation Capability = "remediation:apply" // requires Approver, see Can
 	CapViewAuditLog     Capability = "audit:view"
+	CapUseCopilot       Capability = "copilot:use"   // ask Ditto Copilot (read-only tools; proposals need CapRunEmulation to approve)
+	CapManageTokens     Capability = "tokens:manage" // create/list/revoke one's own read-only API tokens
 )
 
 // roleCapabilities is the base grant per role, before the Approver overlay.
@@ -29,7 +31,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
-		CapViewAuditLog: true,
+		CapViewAuditLog: true, CapUseCopilot: true, CapManageTokens: true,
 	},
 	RoleAdmin: {
 		CapViewWorkspace: true, CapManageMembers: true,
@@ -37,7 +39,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
-		CapViewAuditLog: true,
+		CapViewAuditLog: true, CapUseCopilot: true, CapManageTokens: true,
 	},
 	RoleAnalyst: {
 		CapViewWorkspace: true,
@@ -45,6 +47,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
+		CapUseCopilot: true, CapManageTokens: true,
 	},
 	RoleViewer: {
 		CapViewWorkspace:   true,
@@ -52,6 +55,8 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapViewTwins:       true,
 		CapViewAssessments: true,
 		CapViewEmulation:   true,
+		CapUseCopilot:      true,
+		CapManageTokens:    true,
 	},
 }
 
@@ -79,4 +84,36 @@ func Can(m Membership, cap Capability) bool {
 		return false
 	}
 	return true
+}
+
+// Scope limits what a credential can do on top of the membership's role.
+// Sessions are unscoped (the full role); API tokens carry ScopeRead.
+type Scope string
+
+const (
+	ScopeFull Scope = ""
+	// ScopeRead allows only the view capabilities: an API token used by the
+	// MCP server can read posture data and nothing else — not even ask the
+	// Copilot, mint tokens, or export anything that changes state.
+	ScopeRead Scope = "read"
+)
+
+var readCapabilities = map[Capability]bool{
+	CapViewWorkspace: true, CapViewAssets: true, CapViewTwins: true,
+	CapViewAssessments: true, CapViewEmulation: true,
+}
+
+// CanScoped is Can intersected with a credential scope.
+func CanScoped(m Membership, scope Scope, cap Capability) bool {
+	if !Can(m, cap) {
+		return false
+	}
+	switch scope {
+	case ScopeFull:
+		return true
+	case ScopeRead:
+		return readCapabilities[cap]
+	default:
+		return false
+	}
 }
