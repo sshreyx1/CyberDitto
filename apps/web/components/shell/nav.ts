@@ -1,4 +1,4 @@
-import { ClipboardCheck, Crosshair, Grid3x3, LayoutDashboard, Layers, Server, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, Crosshair, Grid3x3, LayoutDashboard, Layers, MessagesSquare, Server, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -8,7 +8,12 @@ export interface NavItem {
   goKey: string;
   /** Extra terms the command palette should match on. */
   keywords?: string[];
+  /** Shown only when this optional feature is enabled on the server. */
+  feature?: Feature;
 }
+
+export type Feature = "copilot";
+export type Features = Partial<Record<Feature, boolean>>;
 
 export interface NavSection {
   label: string | null;
@@ -16,8 +21,8 @@ export interface NavSection {
 }
 
 // MASTER_PLAN §8.3. Only routes that exist are linked: Gaps and Reports
-// live inside an assessment for now; Copilot and Settings are added by
-// their own tracks when their pages land.
+// live inside an assessment for now. Optional features are hidden until
+// the server says they're on.
 export const NAV: NavSection[] = [
   {
     label: null,
@@ -38,7 +43,16 @@ export const NAV: NavSection[] = [
       { href: "/attack", label: "ATT&CK", icon: Grid3x3, goKey: "m", keywords: ["matrix", "heatmap", "techniques", "mitre"] },
     ],
   },
+  {
+    label: "Assist",
+    items: [{ href: "/copilot", label: "Copilot", icon: MessagesSquare, goKey: "c", keywords: ["ask", "chat", "assistant", "explain"], feature: "copilot" }],
+  },
 ];
+
+/** The navigation with disabled optional features left out. */
+export function visibleNav(features: Features): NavSection[] {
+  return NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.feature || features[i.feature]) })).filter((s) => s.items.length > 0);
+}
 
 export const NAV_ITEMS: NavItem[] = NAV.flatMap((s) => s.items);
 

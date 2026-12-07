@@ -8,7 +8,7 @@ import { useLocalSetting } from "@/lib/local-store";
 import { useTheme } from "@/lib/theme";
 import { AuthorisedNotice } from "./authorised-notice";
 import { CommandPalette } from "./command-palette";
-import { NAV_ITEMS } from "./nav";
+import { visibleNav, type Features } from "./nav";
 import { ShellContext, useCrumbState } from "./shell-context";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
@@ -37,7 +37,10 @@ export function AppShell({
   children,
   topbarActions,
   aside,
+  features = {},
 }: {
+  /** Optional features the server has enabled (hidden from navigation otherwise). */
+  features?: Features;
   me: Me | null;
   onLogout: () => void;
   children: ReactNode;
@@ -68,7 +71,7 @@ export function AppShell({
       if (pendingGo.current !== null) {
         window.clearTimeout(pendingGo.current);
         pendingGo.current = null;
-        const item = NAV_ITEMS.find((i) => i.goKey === e.key.toLowerCase());
+        const item = visibleNav(features).flatMap((s) => s.items).find((i) => i.goKey === e.key.toLowerCase());
         if (item) {
           e.preventDefault();
           router.push(item.href);
@@ -89,7 +92,7 @@ export function AppShell({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, toggleSidebar]);
+  }, [router, toggleSidebar, features]);
 
   const ctx = useMemo(
     () => ({
@@ -119,6 +122,7 @@ export function AppShell({
             onOpenPalette={() => setPaletteOpen(true)}
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onLogout={onLogout}
+            features={features}
           />
           <div className="flex min-w-0 flex-1 flex-col">
             <Topbar crumbs={crumbs} onOpenShortcuts={() => setShortcutsOpen(true)} actions={topbarActions} />
@@ -129,7 +133,7 @@ export function AppShell({
           </div>
           {aside}
         </div>
-        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onOpenShortcuts={() => setShortcutsOpen(true)} onLogout={onLogout} />
+        <CommandPalette features={features} open={paletteOpen} onOpenChange={setPaletteOpen} onOpenShortcuts={() => setShortcutsOpen(true)} onLogout={onLogout} />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <Toaster theme={resolved} />
       </TooltipProvider>

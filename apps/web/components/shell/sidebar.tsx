@@ -19,7 +19,7 @@ import {
 } from "@cyberditto/ui";
 import type { Me } from "@/lib/api";
 import { useTheme, type ThemePreference } from "@/lib/theme";
-import { NAV } from "./nav";
+import { visibleNav, type Features } from "./nav";
 import { LogoMark } from "./logo";
 import { ModKbd } from "./mod-key";
 
@@ -34,7 +34,9 @@ export function Sidebar({
   onOpenPalette,
   onOpenShortcuts,
   onLogout,
+  features,
 }: {
+  features: Features;
   collapsed: boolean;
   onToggle: () => void;
   me: Me | null;
@@ -134,7 +136,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3" aria-label="Console">
-        {NAV.map((section, i) => (
+        {visibleNav(features).map((section, i) => (
           <div key={section.label ?? i} className={cn(i > 0 && "mt-4")}>
             {section.label && !collapsed && (
               <div className="mb-1 px-2 text-2xs font-medium uppercase tracking-[0.06em] text-faint">{section.label}</div>

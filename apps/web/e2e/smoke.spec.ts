@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { assets, NOW } from "./fixtures/data";
+import { assets, copilotThreads, NOW } from "./fixtures/data";
 import { mockApi, presetTheme } from "./mock-api";
 import { PAGES } from "./pages";
 
@@ -148,5 +148,59 @@ test.describe("console interactions", () => {
     await sheet.getByRole("button", { name: "Continue" }).click();
     await expect(sheet.getByRole("button", { name: "Build twin" })).toBeVisible();
     await expectNoSeriousViolations(page, "twin builder");
+  });
+
+  test("twin fidelity drawer lists mismatches and known gaps", async ({ page }) => {
+    await page.goto("/twins");
+    await page.getByRole("button", { name: "Fidelity" }).click();
+    const sheet = page.getByRole("dialog", { name: "Fidelity report" });
+    await expect(sheet.getByText("13 of 14 compared")).toBeVisible();
+    await expect(sheet.getByText("ConsentPromptBehaviorAdmin")).toBeVisible();
+    await expect(sheet.getByText("Known gaps")).toBeVisible();
+    await expectNoSeriousViolations(page, "fidelity drawer");
+  });
+
+  test("run evidence drawer explains the outcome", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
+    await page.getByRole("button", { name: /^Evidence for / }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByText("Defender raised an alert, but the command still completed.")).toBeVisible();
+    await expect(sheet.getByText("1116")).toBeVisible();
+    await expectNoSeriousViolations(page, "evidence drawer");
+  });
+
+  test("Copilot stays hidden while it is turned off", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(page.getByText("Top gaps")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Copilot" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ask Copilot" })).toHaveCount(0);
+  });
+});
+
+test.describe("Copilot", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApi(page, { copilot: true });
+  });
+
+  test("full view shows a cited answer and an approval card", async ({ page }) => {
+    await page.goto(`/copilot?thread=${copilotThreads[0]!.id}`);
+    await expect(page.getByRole("link", { name: /Evidence E1/ })).toBeVisible();
+    const card = page.getByRole("region", { name: "Proposed emulation run" });
+    await expect(card.getByRole("button", { name: "Approve and start" })).toBeDisabled();
+    await card.getByRole("checkbox").click();
+    await expect(card.getByRole("button", { name: "Approve and start" })).toBeEnabled();
+    await expectNoSeriousViolations(page, "copilot page");
+  });
+
+  test("side panel opens from the top bar and closes with Escape", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(page.getByRole("link", { name: "Copilot" })).toBeVisible();
+    await page.getByRole("button", { name: "Ask Copilot" }).click();
+    const panel = page.getByRole("complementary", { name: "Copilot" });
+    await expect(panel.getByText("Ask about this workspace")).toBeVisible();
+    await expectNoSeriousViolations(page, "copilot panel");
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
   });
 });

@@ -2,16 +2,62 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { MessagesSquare, SquarePen } from "lucide-react";
+import { Button, cn, EmptyState, Panel, Skeleton, Tooltip } from "@cyberditto/ui";
 import { CopilotChat } from "@/components/copilot/copilot-chat";
-import { useCopilotStatus } from "@/components/copilot/copilot-drawer";
-import { api, type CopilotThread, type Me } from "@/lib/api";
+import { narratorLabel, useCopilotStatus } from "@/components/copilot/copilot-drawer";
+import { Page } from "@/components/page";
+import { useShell } from "@/components/shell/shell-context";
+import { api, type CopilotStatus, type CopilotThread } from "@/lib/api";
+import { formatRelative } from "@/lib/format";
+
+function StatusRow({ label, value, ok, title }: { label: string; value: string; ok: boolean; title?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2" title={title}>
+      <span className="text-faint">{label}</span>
+      <span className={cn("inline-flex items-center gap-1.5 truncate", ok ? "text-muted" : "text-detected")}>
+        <span className={cn("size-1.5 shrink-0 rounded-full", ok ? "bg-blocked" : "bg-detected")} aria-hidden />
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function ModelStatus({ status }: { status: CopilotStatus }) {
+  const used = status.tokens_used_today ?? 0;
+  const budget = status.daily_token_budget ?? 0;
+  return (
+    <div className="space-y-1.5 border-t border-line p-3 text-2xs">
+      <StatusRow
+        label="Narrator"
+        value={status.narrator === "llm" ? (status.model ?? "local model") : "templates"}
+        ok={status.narrator === "llm"}
+        title={status.llm_detail}
+      />
+      <StatusRow label="Intent model" value={status.intent_model_verified ? "verified" : "failed check"} ok={!!status.intent_model_verified} title={status.intent_model_detail} />
+      {budget > 0 && (
+        <div>
+          <div className="flex justify-between text-faint">
+            <span>Tokens today</span>
+            <span className="font-mono">
+              {used.toLocaleString()} / {budget.toLocaleString()}
+            </span>
+          </div>
+          <div className="mt-1 h-1 overflow-hidden rounded-full bg-active">
+            <div className="h-full rounded-full bg-fg/50" style={{ width: `${Math.min(100, (used / budget) * 100)}%` }} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CopilotPageInner() {
   const router = useRouter();
   const threadId = useSearchParams().get("thread") ?? undefined;
   const status = useCopilotStatus();
-  const [me, setMe] = useState<Me | null>(null);
-  const [threads, setThreads] = useState<CopilotThread[]>([]);
+  const { me } = useShell();
+  const [threads, setThreads] = useState<CopilotThread[] | null>(null);
 
   const loadThreads = useCallback(() => {
     api
@@ -21,61 +67,82 @@ function CopilotPageInner() {
   }, []);
 
   useEffect(() => {
-    api.me().then(setMe).catch(() => setMe(null));
-  }, []);
-
-  useEffect(() => {
     if (status?.enabled) loadThreads();
   }, [status?.enabled, loadThreads]);
 
-  if (!status) return <p className="text-sm text-zinc-500">Loading...</p>;
+  if (!status) {
+    return (
+      <Page>
+        <Skeleton className="h-[70vh] rounded-lg" />
+      </Page>
+    );
+  }
   if (!status.enabled) {
     return (
-      <p className="text-sm text-zinc-500">
-        Ditto Copilot is turned off. An administrator can enable it with CD_AI_ENABLED=true (see docs/copilot.md).
-      </p>
+      <Page>
+        <Panel>
+          <EmptyState
+            icon={<MessagesSquare />}
+            title="Copilot is turned off"
+            description="An administrator can turn it on with CD_AI_ENABLED=true. It runs entirely on this machine; see docs/copilot.md."
+          />
+        </Panel>
+      </Page>
     );
   }
 
   const select = (id?: string) => router.replace(id ? `/copilot?thread=${id}` : "/copilot");
 
   return (
-    <div className="grid h-[calc(100vh-9rem)] grid-cols-[14rem_1fr] gap-6">
-      <aside className="flex min-h-0 flex-col gap-2 border-r border-white/10 pr-4">
-        <button
-          onClick={() => select(undefined)}
-          className="rounded-md border border-white/10 px-3 py-1.5 text-left text-sm hover:bg-white/5"
-        >
-          New conversation
-        </button>
-        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto text-sm">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <button
-                onClick={() => select(t.id)}
-                className={`w-full truncate rounded px-2 py-1 text-left hover:bg-white/5 ${
-                  t.id === threadId ? "bg-white/10 text-zinc-100" : "text-zinc-400"
-                }`}
-                title={t.title}
-              >
-                {t.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="space-y-1 border-t border-white/10 pt-2 text-[11px] text-zinc-500">
-          <p title={status.llm_detail}>
-            Model: {status.narrator === "llm" ? `${status.model} (local)` : "none, template answers"}
-          </p>
-          <p>
-            Intent model: {status.intent_model_verified ? "verified" : "FAILED verification"}
-          </p>
-          <p>
-            Tokens today: {status.tokens_used_today ?? 0} / {status.daily_token_budget ?? 0}
-          </p>
+    <div className="flex h-[calc(100dvh-5rem)] min-h-[480px]">
+      <aside aria-label="Conversations" className="hidden w-64 shrink-0 flex-col border-r border-line bg-sidebar md:flex">
+        <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-2">
+          <div className="min-w-0">
+            <p className="text-sm font-medium leading-tight text-fg">Copilot</p>
+            <p className="truncate text-2xs leading-tight text-faint">{narratorLabel(status)}</p>
+          </div>
+          <Tooltip content="New conversation">
+            <Button size="sm" variant="ghost" onClick={() => select(undefined)} aria-label="New conversation">
+              <SquarePen />
+            </Button>
+          </Tooltip>
         </div>
+        <nav className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Past conversations">
+          {threads === null ? (
+            <div className="space-y-1.5 p-1">
+              <Skeleton className="h-7" />
+              <Skeleton className="h-7" />
+            </div>
+          ) : threads.length === 0 ? (
+            <p className="px-2 py-3 text-xs text-subtle">No conversations yet.</p>
+          ) : (
+            <ul className="space-y-px">
+              {threads.map((t) => {
+                const active = t.id === threadId;
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => select(t.id)}
+                      aria-current={active ? "page" : undefined}
+                      title={t.title}
+                      className={cn(
+                        "flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors duration-100",
+                        active ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg",
+                      )}
+                    >
+                      <span className="w-full truncate text-sm">{t.title || "Untitled"}</span>
+                      <span className="text-2xs text-faint">{formatRelative(t.updated_at)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </nav>
+        <ModelStatus status={status} />
       </aside>
-      <section className="min-h-0">
+      <section className="min-w-0 flex-1" aria-label="Conversation">
         <CopilotChat
           threadId={threadId}
           context={{ page: "/copilot" }}
@@ -92,7 +159,13 @@ function CopilotPageInner() {
 
 export default function CopilotPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-zinc-500">Loading...</p>}>
+    <Suspense
+      fallback={
+        <Page>
+          <Skeleton className="h-[70vh] rounded-lg" />
+        </Page>
+      }
+    >
       <CopilotPageInner />
     </Suspense>
   );

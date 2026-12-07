@@ -7,6 +7,10 @@ import type {
   Assessment,
   AssessmentDiff,
   AttackCatalog,
+  CopilotApproval,
+  CopilotMessage,
+  CopilotStatus,
+  CopilotThread,
   EmulationRun,
   Finding,
   GapsResult,
@@ -436,4 +440,84 @@ export const twinEvents = [
   { sequence: 1, state: "requested", message: "build requested" },
   { sequence: 2, state: "imaging", message: "base image ready" },
   { sequence: 3, state: "provisioning", message: "creating VM on the internal switch" },
+];
+
+// ---- Copilot (synthetic) -------------------------------------------------
+
+export const copilotStatus: CopilotStatus = {
+  enabled: true,
+  provider: "local",
+  model: "qwen3:4b",
+  llm_reachable: true,
+  narrator: "llm",
+  intent_model_verified: true,
+  daily_token_budget: 200000,
+  tokens_used_today: 18420,
+};
+
+export const copilotThreads: CopilotThread[] = [
+  { id: id("ct", 1), title: "What are my top gaps right now?", created_at: "2026-12-07T09:40:00Z", updated_at: "2026-12-07T09:42:00Z" },
+  { id: id("ct", 2), title: "Run the credential access scenario", created_at: "2026-12-06T15:00:00Z", updated_at: "2026-12-06T15:01:00Z" },
+];
+
+const msg = (n: number, role: CopilotMessage["role"], content: string, extra: Partial<CopilotMessage> = {}): CopilotMessage => ({
+  id: id("cm", n),
+  thread_id: copilotThreads[0]!.id,
+  role,
+  content,
+  intent: "",
+  confidence: 0,
+  evidence: [],
+  tool_trace: [],
+  model: "",
+  prompt_tokens: 0,
+  completion_tokens: 0,
+  meta: { narrator: "" },
+  created_at: "2026-12-07T09:41:00Z",
+  ...extra,
+});
+
+export const copilotMessages: CopilotMessage[] = [
+  msg(1, "user", "What are my top gaps right now?"),
+  msg(2, "assistant", "Your highest-priority gap is LSA protection being off [E1]: the last credential-access run dumped LSASS without being blocked [E2]. Next is UAC [E3].", {
+    intent: "top_gaps",
+    confidence: 0.97,
+    model: "qwen3:4b",
+    meta: { narrator: "llm" },
+    evidence: [
+      { id: "E1", kind: "finding", ref_id: "CD-LSA-001", title: "LSA protection (RunAsPPL) is enabled", detail: "failed, priority 15", link: `/assessments/${assessments[0]!.id}` },
+      { id: "E2", kind: "run", ref_id: id("r", 1), title: "credential-access run", detail: "T1003.001 missed", link: `/emulation/runs/${id("r", 1)}` },
+      { id: "E3", kind: "finding", ref_id: "CD-UAC-001", title: "User Account Control is enabled", detail: "failed, priority 10" },
+    ],
+    tool_trace: [{ name: "get_gaps", args: { assessment: "latest" }, ok: true, evidence: ["E1", "E3"], duration_ms: 12 }, { name: "list_runs", args: { limit: "5" }, ok: true, evidence: ["E2"], duration_ms: 8 }],
+  }),
+  msg(3, "user", "Run the credential access scenario on the lab twin"),
+  msg(4, "assistant", "I can propose that run; an approver has to start it.", { intent: "propose_run", confidence: 0.93, meta: { narrator: "template" } }),
+];
+
+export const copilotApprovals: CopilotApproval[] = [
+  {
+    id: id("ca", 1),
+    thread_id: copilotThreads[0]!.id,
+    message_id: id("cm", 4),
+    requested_by: id("u", 1),
+    status: "pending",
+    proposal: {
+      twin_id: id("t", 1),
+      twin_state: "ready",
+      scenario_id: "credential-access",
+      scenario_name: "Credential access",
+      rationale: "The twin is ready and isolated; every test is benign or intrusive, none destructive.",
+      tests: [
+        { guid: "a1b2c3d4-0000-4000-8000-000000000001", name: "Dump LSASS with a built-in tool", technique_id: "T1003.001", risk_tier: "intrusive", executor: "powershell", command: "" },
+        { guid: "a1b2c3d4-0000-4000-8000-000000000002", name: "Enumerate saved credentials", technique_id: "T1555", risk_tier: "benign", executor: "command_prompt", command: "" },
+      ],
+    },
+    decided_by: null,
+    decided_at: null,
+    run_id: null,
+    note: "",
+    created_at: "2026-12-07T09:42:00Z",
+    authorisation_statement: catalog.authorisation_statement,
+  },
 ];

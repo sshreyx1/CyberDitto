@@ -9,7 +9,7 @@ import { Kbd } from "@cyberditto/ui";
 import { api, type Asset, type Assessment, type AttackCatalog, type EmulationRun, type Twin } from "@/lib/api";
 import { formatDateTime, formatScore, shortId } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
-import { NAV_ITEMS } from "./nav";
+import { visibleNav, type Features } from "./nav";
 
 interface Entities {
   assets: Asset[];
@@ -56,7 +56,9 @@ export function CommandPalette({
   onOpenChange,
   onOpenShortcuts,
   onLogout,
+  features,
 }: {
+  features: Features;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenShortcuts: () => void;
@@ -125,7 +127,7 @@ export function CommandPalette({
               </Command.Empty>
 
               <Command.Group heading="Go to" className={groupClass}>
-                {NAV_ITEMS.map((item) => {
+                {visibleNav(features).flatMap((s) => s.items).map((item) => {
                   const Icon = item.icon;
                   return (
                     <Item key={item.href} value={`go ${item.label}`} keywords={item.keywords} onSelect={() => go(item.href)} icon={<Icon />} hint={<Kbd>G {item.goKey.toUpperCase()}</Kbd>}>

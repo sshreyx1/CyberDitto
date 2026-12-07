@@ -8,6 +8,8 @@ export interface MockOptions {
   empty?: boolean;
   /** Every request fails with 500 (API error state). */
   failing?: boolean;
+  /** The Copilot is enabled (it is off by default, as on a fresh install). */
+  copilot?: boolean;
 }
 
 function json(route: Route, body: unknown, status = 200) {
@@ -44,6 +46,19 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
     }
 
     switch (seg[0]) {
+      case "copilot":
+        if (!opts.copilot) return path === "/copilot/status" ? json(route, { enabled: false }) : problem(route, 404, "Not Found");
+        if (seg[1] === "status") return json(route, data.copilotStatus);
+        if (seg[1] === "threads" && seg.length === 2) return json(route, { threads: data.copilotThreads });
+        if (seg[1] === "threads") {
+          const own = seg[2] === data.copilotThreads[0]!.id;
+          return json(route, {
+            thread: data.copilotThreads.find((t) => t.id === seg[2]) ?? data.copilotThreads[0],
+            messages: own ? data.copilotMessages : [],
+            approvals: own ? data.copilotApprovals : [],
+          });
+        }
+        return problem(route, 404, "Not Found");
       case "assets":
         if (seg.length === 1) return json(route, { assets: empty ? [] : data.assets });
         if (seg[2] === "snapshots") return json(route, { snapshots: empty ? [] : data.snapshots });

@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { ArrowUpRight, ShieldAlert } from "lucide-react";
+import { Badge, Button, Checkbox, cn } from "@cyberditto/ui";
 import { api, ApiError, type CopilotApproval } from "@/lib/api";
 
-// A run the Copilot proposed. Nothing runs until an approver approves it
-// here and confirms the authorised-use statement; the server enforces both.
+const STATUS_TONE = { pending: "detected", approved: "blocked", denied: "neutral" } as const;
+
+/**
+ * A run the Copilot proposed. Nothing runs until an approver ticks the
+ * authorised-use statement and approves it here; the server enforces both.
+ */
 export function ApprovalCard({
   approval,
   canApprove,
@@ -16,12 +22,14 @@ export function ApprovalCard({
   onChange: (a: CopilotApproval) => void;
 }) {
   const [acknowledged, setAcknowledged] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const ackId = useId();
   const p = approval.proposal;
+  const pending = approval.status === "pending";
 
   async function decide(approve: boolean) {
-    setBusy(true);
+    setBusy(approve ? "approve" : "deny");
     setError(null);
     try {
       const res = approve ? await api.approveCopilotRun(approval.id) : await api.denyCopilotRun(approval.id, "");
@@ -29,69 +37,73 @@ export function ApprovalCard({
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Request failed.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
-      <div className="flex items-center justify-between">
-        <span className="font-medium">
-          Proposed run: {p.scenario_name || p.scenario_id || "custom selection"} ({p.tests.length} test
-          {p.tests.length === 1 ? "" : "s"})
-        </span>
-        <span className="text-xs uppercase tracking-wide text-zinc-400">{approval.status}</span>
-      </div>
-      <p className="text-xs text-zinc-400">
-        Target twin <span className="font-mono">{p.twin_id.slice(0, 8)}</span> ({p.twin_state}). {p.rationale}
-      </p>
-      <ul className="space-y-0.5 text-xs">
+    <section
+      aria-label="Proposed emulation run"
+      className={cn("overflow-hidden rounded-lg border bg-surface", pending ? "border-detected/40" : "border-line")}
+    >
+      <header className="flex items-start gap-2.5 border-b border-line px-3 py-2.5">
+        <ShieldAlert className={cn("mt-0.5 size-4 shrink-0", pending ? "text-detected" : "text-subtle")} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-fg">
+            Proposed run: {p.scenario_name || p.scenario_id || "custom selection"}
+          </p>
+          <p className="mt-0.5 text-xs text-subtle">
+            {p.tests.length} test{p.tests.length === 1 ? "" : "s"} on twin <span className="font-mono">{p.twin_id.slice(0, 8)}</span> ({p.twin_state})
+          </p>
+        </div>
+        <Badge tone={STATUS_TONE[approval.status]} size="sm">
+          {approval.status}
+        </Badge>
+      </header>
+
+      {p.rationale && <p className="border-b border-line px-3 py-2 text-xs text-muted">{p.rationale}</p>}
+
+      <ul className="divide-y divide-line">
         {p.tests.map((t) => (
-          <li key={t.guid}>
-            <span className="font-mono text-zinc-300">{t.technique_id}</span> {t.name}{" "}
-            <span className={t.risk_tier === "intrusive" ? "text-amber-300" : "text-zinc-500"}>[{t.risk_tier}]</span>
+          <li key={t.guid} className="flex items-center gap-2.5 px-3 py-1.5 text-xs">
+            <span className="w-[74px] shrink-0 font-mono text-subtle">{t.technique_id}</span>
+            <span className="min-w-0 flex-1 truncate text-fg">{t.name}</span>
+            <Badge tone={t.risk_tier === "intrusive" ? "detected" : "outline"} size="sm">
+              {t.risk_tier}
+            </Badge>
           </li>
         ))}
       </ul>
-      {approval.status === "pending" && canApprove && (
-        <>
-          <label className="flex items-start gap-2 text-xs text-zinc-300">
-            <input
-              type="checkbox"
-              checked={acknowledged}
-              onChange={(e) => setAcknowledged(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>{approval.authorisation_statement}</span>
-          </label>
-          <div className="flex gap-2">
-            <button
-              onClick={() => decide(true)}
-              disabled={busy || !acknowledged}
-              className="rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
-            >
-              Approve and start
-            </button>
-            <button
-              onClick={() => decide(false)}
-              disabled={busy}
-              className="rounded-md border border-white/10 px-3 py-1 text-xs hover:bg-white/5 disabled:opacity-50"
-            >
-              Deny
-            </button>
-          </div>
-        </>
-      )}
-      {approval.status === "pending" && !canApprove && (
-        <p className="text-xs text-zinc-500">Waiting for an approver. Only members with the approver flag can start runs.</p>
-      )}
-      {approval.run_id && (
-        <Link href={`/emulation/runs/${approval.run_id}`} className="text-xs text-sky-300 hover:underline">
-          View the run
-        </Link>
-      )}
-      {approval.status === "denied" && <p className="text-xs text-zinc-500">Denied. Nothing was run.</p>}
-      {error && <p className="text-xs text-rose-400">{error}</p>}
-    </div>
+
+      <footer className="space-y-2.5 border-t border-line bg-inset px-3 py-2.5">
+        {pending && canApprove && (
+          <>
+            <div className="flex items-start gap-2">
+              <Checkbox id={ackId} checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} className="mt-0.5" />
+              <label htmlFor={ackId} className="text-xs leading-5 text-muted">
+                {approval.authorisation_statement}
+              </label>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="primary" onClick={() => decide(true)} disabled={!acknowledged || busy !== null} loading={busy === "approve"}>
+                Approve and start
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => decide(false)} disabled={busy !== null} loading={busy === "deny"}>
+                Deny
+              </Button>
+            </div>
+          </>
+        )}
+        {pending && !canApprove && <p className="text-xs text-subtle">Waiting for an approver. Only members with the approver flag can start runs.</p>}
+        {approval.status === "denied" && <p className="text-xs text-subtle">Denied. Nothing was run.</p>}
+        {approval.run_id && (
+          <Link href={`/emulation/runs/${approval.run_id}`} className="inline-flex items-center gap-1 text-xs font-medium text-fg hover:underline">
+            Open the run
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        )}
+        {error && <p className="text-xs text-danger">{error}</p>}
+      </footer>
+    </section>
   );
 }

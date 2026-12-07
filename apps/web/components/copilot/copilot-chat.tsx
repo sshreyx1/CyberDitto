@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, ChevronRight, CircleCheck, CircleX, Square } from "lucide-react";
+import { Badge, cn, IconButton, Tooltip } from "@cyberditto/ui";
 import {
   api,
   ApiError,
@@ -22,76 +24,128 @@ interface Pending {
   text: string;
 }
 
-function IntentBadge({ intent, confidence }: { intent: string; confidence: number }) {
-  if (!intent) return null;
+const SUGGESTIONS = [
+  "What are my top gaps right now?",
+  "Why did my score change since the last assessment?",
+  "Which techniques did the last run miss?",
+  "How do I fix the highest-priority finding?",
+];
+
+const INTENT_LABEL: Record<string, string> = {
+  posture_summary: "Posture",
+  top_gaps: "Top gaps",
+  explain_finding: "Finding",
+  explain_score: "Score",
+  compare_assessments: "Comparison",
+  remediation_help: "Remediation",
+  run_status: "Runs",
+  technique_info: "ATT&CK",
+  twin_status: "Twins",
+  catalog_search: "Catalog",
+  propose_run: "Run proposal",
+  greeting_help: "Help",
+  unsafe_request: "Refused",
+  out_of_scope: "Out of scope",
+};
+
+function intentLabel(intent: string): string {
+  return INTENT_LABEL[intent] ?? intent.replaceAll("_", " ");
+}
+
+function Disclosure({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-zinc-400">
-      {intent} · {Math.round(confidence * 100)}%
-    </span>
+    <details className="group">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded text-xs text-subtle hover:text-fg [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3 transition-transform duration-100 group-open:rotate-90" aria-hidden />
+        {label}
+      </summary>
+      <div className="mt-1.5">{children}</div>
+    </details>
   );
 }
 
 function ToolTrace({ tools }: { tools: CopilotToolCall[] }) {
   if (tools.length === 0) return null;
   return (
-    <details className="text-xs text-zinc-500">
-      <summary className="cursor-pointer select-none hover:text-zinc-300">
-        {tools.length} tool call{tools.length === 1 ? "" : "s"} (read-only)
-      </summary>
-      <ul className="mt-1 space-y-0.5 font-mono">
+    <Disclosure label={`${tools.length} read-only lookup${tools.length === 1 ? "" : "s"}`}>
+      <ul className="space-y-1 rounded-md border border-line bg-inset p-2 font-mono text-2xs">
         {tools.map((t, i) => (
-          <li key={i}>
-            <span className={t.ok ? "text-emerald-400" : "text-rose-400"}>{t.ok ? "ok" : "err"}</span> {t.name}(
-            {Object.entries(t.args ?? {})
-              .map(([k, v]) => `${k}=${v}`)
-              .join(", ")}
-            ) {t.duration_ms}ms{t.evidence?.length ? ` → ${t.evidence.join(", ")}` : ""}
-            {t.error ? ` (${t.error})` : ""}
+          <li key={i} className="flex gap-1.5">
+            {t.ok ? <CircleCheck className="mt-px size-3 shrink-0 text-blocked" aria-label="ok" /> : <CircleX className="mt-px size-3 shrink-0 text-missed" aria-label="failed" />}
+            <span className="min-w-0 break-words text-muted">
+              <span className="text-fg">{t.name}</span>(
+              {Object.entries(t.args ?? {})
+                .map(([k, v]) => `${k}=${String(v)}`)
+                .join(", ")}
+              ) <span className="text-faint">{t.duration_ms}ms</span>
+              {t.evidence?.length ? <span className="text-accent"> → {t.evidence.join(" ")}</span> : null}
+              {t.error ? <span className="text-missed"> {t.error}</span> : null}
+            </span>
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 
-function AssistantMessage({ m }: { m: CopilotMessage }) {
+function AssistantMeta({ intent, confidence, narrator }: { intent: string; confidence: number; narrator?: string }) {
+  if (!intent) return null;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <IntentBadge intent={m.intent} confidence={m.confidence} />
-        {m.meta.narrator && (
-          <span className="text-[11px] text-zinc-500">
-            {m.meta.narrator === "llm" ? `written by ${m.model}` : `${m.meta.narrator} answer`}
-            {m.meta.fallback_reason ? ` (${m.meta.fallback_reason})` : ""}
-          </span>
-        )}
-      </div>
-      <MessageContent text={m.content} evidence={m.evidence} />
-      <ToolTrace tools={m.tool_trace} />
-      {m.evidence.length > 0 && (
-        <details className="text-xs text-zinc-500">
-          <summary className="cursor-pointer select-none hover:text-zinc-300">Evidence ({m.evidence.length})</summary>
-          <div className="mt-1">
-            <EvidenceList evidence={m.evidence} />
-          </div>
-        </details>
-      )}
+    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+      <Tooltip content={`Classified by the local intent model with ${Math.round(confidence * 100)}% confidence`}>
+        <Badge tone="outline" size="sm" tabIndex={0}>
+          {intentLabel(intent)}
+          <span className="font-mono text-faint">{Math.round(confidence * 100)}%</span>
+        </Badge>
+      </Tooltip>
+      {narrator && <span className="text-2xs text-faint">{narrator}</span>}
     </div>
   );
 }
 
-// The conversation view. With no threadId it starts a new thread on the
-// first message and reports it through onThread.
+function AssistantMessage({ m }: { m: CopilotMessage }) {
+  const narrator = m.meta.narrator === "llm" ? `written by ${m.model}` : m.meta.narrator ? `${m.meta.narrator} answer` : undefined;
+  return (
+    <div className="space-y-2">
+      <AssistantMeta intent={m.intent} confidence={m.confidence} narrator={narrator ? `${narrator}${m.meta.fallback_reason ? ` (${m.meta.fallback_reason})` : ""}` : undefined} />
+      <MessageContent text={m.content} evidence={m.evidence} />
+      <div className="flex flex-col gap-1">
+        {m.evidence.length > 0 && (
+          <Disclosure label={`${m.evidence.length} source${m.evidence.length === 1 ? "" : "s"}`}>
+            <EvidenceList evidence={m.evidence} />
+          </Disclosure>
+        )}
+        <ToolTrace tools={m.tool_trace} />
+      </div>
+    </div>
+  );
+}
+
+function UserMessage({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <p className="max-w-[85%] whitespace-pre-wrap rounded-lg rounded-br-sm border border-line bg-raised px-3 py-2 text-sm text-fg">{text}</p>
+    </div>
+  );
+}
+
+/**
+ * The conversation view. With no threadId it starts a new thread on the
+ * first message and reports it through onThread.
+ */
 export function CopilotChat({
   threadId,
   context,
   canApprove,
   onThread,
+  compact,
 }: {
   threadId?: string;
   context?: CopilotPageContext;
   canApprove: boolean;
   onThread?: (id: string) => void;
+  /** Tighter spacing for the side panel. */
+  compact?: boolean;
 }) {
   const [thread, setThread] = useState<string | undefined>(threadId);
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
@@ -100,7 +154,8 @@ export function CopilotChat({
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const bottom = useRef<HTMLDivElement | null>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const field = useRef<HTMLTextAreaElement | null>(null);
 
   const load = useCallback(async (id: string) => {
     try {
@@ -118,22 +173,32 @@ export function CopilotChat({
   useEffect(() => {
     if (threadId === current.current) return;
     current.current = threadId;
+    /* eslint-disable react-hooks/set-state-in-effect -- resetting the view when the parent picks another thread */
     setThread(threadId);
     setMessages([]);
     setApprovals({});
     setError(null);
     if (threadId) load(threadId);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [threadId, load]);
 
+  // Follow the conversation inside its own scroller (never the page).
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages, pending]);
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const question = input.trim();
+  // Grow the composer with its content, up to a limit.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
+  async function ask(question: string) {
     if (!question || pending) return;
     setError(null);
     setInput("");
@@ -192,69 +257,128 @@ export function CopilotChat({
       }
     } finally {
       setPending(null);
+      field.current?.focus();
     }
   }
 
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    ask(input.trim());
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      ask(input.trim());
+    }
+  }
+
+  const empty = messages.length === 0 && !pending;
+  const pad = compact ? "px-4" : "px-6";
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-        {messages.length === 0 && !pending && (
-          <p className="text-sm text-zinc-500">
-            Ask about your posture, top gaps, a finding, why a score changed, remediation, twins, runs or ATT&CK
-            techniques. Answers cite your own records; run requests need an approver.
-          </p>
-        )}
-        {messages.map((m) =>
-          m.role === "user" ? (
-            <div key={m.id} className="ml-8 rounded-lg bg-white/5 px-3 py-2 text-sm">
-              {m.content}
-            </div>
-          ) : (
-            <div key={m.id} className="space-y-2">
-              <AssistantMessage m={m} />
-              {approvals[m.id] && (
-                <ApprovalCard
-                  approval={approvals[m.id]!}
-                  canApprove={canApprove}
-                  onChange={(a) => setApprovals((as) => ({ ...as, [a.message_id]: a }))}
-                />
-              )}
-            </div>
-          ),
-        )}
-        {pending && (
-          <>
-            <div className="ml-8 rounded-lg bg-white/5 px-3 py-2 text-sm">{pending.question}</div>
-            <div className="space-y-2">
-              {pending.intent && <IntentBadge intent={pending.intent.intent} confidence={pending.intent.confidence} />}
-              {pending.text ? (
-                <MessageContent text={pending.text} evidence={pending.evidence} />
+      <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto py-4", pad)}>
+        {empty ? (
+          <div className={cn("flex h-full flex-col", compact ? "justify-end" : "mx-auto max-w-2xl justify-center")}>
+            <h2 className="text-base font-semibold tracking-tight text-fg">Ask about this workspace</h2>
+            <p className="mt-1 text-sm text-subtle">
+              Answers come from your own assessments, twins and runs, and cite them. Nothing leaves this machine, and a run is only ever
+              proposed: an approver has to start it.
+            </p>
+            <ul className="mt-4 grid gap-1.5">
+              {SUGGESTIONS.map((s) => (
+                <li key={s}>
+                  <button
+                    type="button"
+                    onClick={() => ask(s)}
+                    className="group flex w-full items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg"
+                  >
+                    {s}
+                    <ArrowUp className="size-3.5 shrink-0 rotate-45 text-faint group-hover:text-fg" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className={cn("space-y-6", !compact && "mx-auto max-w-2xl")} role="log" aria-live="polite" aria-label="Conversation">
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <UserMessage key={m.id} text={m.content} />
               ) : (
-                <p className="text-sm text-zinc-500">{pending.tools.length ? "Writing the answer..." : "Thinking..."}</p>
-              )}
-              <ToolTrace tools={pending.tools} />
-            </div>
-          </>
+                <div key={m.id} className="space-y-3">
+                  <AssistantMessage m={m} />
+                  {approvals[m.id] && (
+                    <ApprovalCard approval={approvals[m.id]!} canApprove={canApprove} onChange={(a) => setApprovals((as) => ({ ...as, [a.message_id]: a }))} />
+                  )}
+                </div>
+              ),
+            )}
+            {pending && (
+              <>
+                <UserMessage text={pending.question} />
+                <div className="space-y-2">
+                  {pending.intent && <AssistantMeta intent={pending.intent.intent} confidence={pending.intent.confidence} />}
+                  {pending.text ? (
+                    <MessageContent text={pending.text} evidence={pending.evidence} />
+                  ) : (
+                    <p className="inline-flex items-center gap-2 text-sm text-subtle">
+                      <span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
+                      {pending.tools.length ? "Writing the answer" : "Looking up your records"}
+                    </p>
+                  )}
+                  <ToolTrace tools={pending.tools} />
+                </div>
+              </>
+            )}
+          </div>
         )}
-        <div ref={bottom} />
       </div>
-      {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
-      <form onSubmit={send} className="mt-3 flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          maxLength={2000}
-          placeholder="Ask the Copilot..."
-          className="flex-1 rounded-md border border-white/10 bg-transparent px-3 py-2 text-sm outline-none focus:border-white/30"
-        />
-        <button
-          type="submit"
-          disabled={!!pending || !input.trim()}
-          className="rounded-md bg-white/10 px-4 py-2 text-sm hover:bg-white/15 disabled:opacity-50"
-        >
-          Send
-        </button>
-      </form>
+
+      <div className={cn("border-t border-line py-3", pad)}>
+        <div className={cn(!compact && "mx-auto max-w-2xl")}>
+          {error && (
+            <p role="alert" className="mb-2 text-xs text-danger">
+              {error}
+            </p>
+          )}
+          <form
+            onSubmit={onSubmit}
+            className="flex items-end gap-2 rounded-lg border border-line-strong bg-surface p-1.5 pl-3 transition-colors focus-within:border-fg/30"
+          >
+            <label htmlFor="copilot-input" className="sr-only">
+              Message the Copilot
+            </label>
+            <textarea
+              id="copilot-input"
+              ref={field}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={onKeyDown}
+              maxLength={2000}
+              placeholder="Ask about gaps, findings, runs or a technique…"
+              className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1 text-sm text-fg outline-none placeholder:text-faint"
+            />
+            {pending ? (
+              <IconButton type="button" variant="secondary" aria-label="Stop" onClick={() => abort.current?.abort()}>
+                <Square className="fill-current" />
+              </IconButton>
+            ) : (
+              <IconButton
+                type="submit"
+                aria-label="Send"
+                disabled={!input.trim()}
+                className="bg-primary text-primary-fg hover:bg-primary-hover hover:text-primary-fg"
+              >
+                <ArrowUp />
+              </IconButton>
+            )}
+          </form>
+          <p className="mt-1.5 text-2xs text-faint">Enter to send, Shift+Enter for a new line. Answers can be wrong: check the cited records.</p>
+        </div>
+      </div>
     </div>
   );
 }
