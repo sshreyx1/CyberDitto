@@ -52,12 +52,16 @@ var outros = map[string]string{
 // every item, and never adds anything the evidence doesn't contain. It is
 // the answer when no model is configured or reachable, and the draft a
 // model rewrites when one is.
+//
+// empty, when set, is a deterministic statement from the tools ("there's
+// nothing to compare yet"): it is the answer, followed by whatever
+// evidence the tools did gather so it stays cited.
 func Template(intent string, evidence []Evidence, empty string) string {
-	if len(evidence) == 0 {
-		if empty == "" {
-			empty = "I couldn't find any data in this workspace to answer that."
-		}
-		return empty
+	if len(evidence) == 0 && empty == "" {
+		empty = "I couldn't find any data in this workspace to answer that."
+	}
+	if empty != "" {
+		return empty + EvidenceFooter(evidence)
 	}
 	var b strings.Builder
 	if intro, ok := intros[intent]; ok {
