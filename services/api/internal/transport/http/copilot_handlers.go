@@ -205,6 +205,12 @@ func writeCopilotEvent(w http.ResponseWriter, e appcopilot.Event) {
 		data = map[string]any{"text": s}
 	case "reset":
 		data = map[string]any{}
+	case "evidence":
+		ev, _ := e.Data.([]copilot.Evidence)
+		if ev == nil {
+			ev = []copilot.Evidence{}
+		}
+		data = ev
 	case "done":
 		d, _ := e.Data.(appcopilot.Done)
 		out := map[string]any{"user_message": messageResponse(d.UserMessage), "message": messageResponse(d.Message), "approval": nil}

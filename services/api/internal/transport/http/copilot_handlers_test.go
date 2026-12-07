@@ -28,8 +28,8 @@ func parseSSE(t *testing.T, body string) []sseFrame {
 			cur.Event = strings.TrimPrefix(line, "event: ")
 		case strings.HasPrefix(line, "data: "):
 			cur.Data = json.RawMessage(strings.TrimPrefix(line, "data: "))
-			if !json.Valid(cur.Data) {
-				t.Fatalf("SSE data is not JSON: %s", cur.Data)
+			if !json.Valid(cur.Data) || string(cur.Data) == "null" {
+				t.Fatalf("SSE data is not a JSON value: %s", cur.Data)
 			}
 		case line == "":
 			if cur.Event != "" {
