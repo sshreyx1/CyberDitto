@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, CircleX, Info, OctagonX, SquareTerminal } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleX, Info, OctagonX, SquareTerminal } from "lucide-react";
 import {
   Button,
   Callout,
@@ -14,10 +14,11 @@ import {
   Skeleton,
   Tooltip,
 } from "@cyberditto/ui";
-import { api, ApiError, type EmulationRun, type Outcome } from "@/lib/api";
+import { api, ApiError, type EmulationRun, type Execution, type Outcome } from "@/lib/api";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { OUTCOME, OutcomePill, RunStatusPill } from "@/lib/status";
 import { OutcomeSummary } from "@/components/outcome-summary";
+import { ExecutionEvidenceSheet } from "@/components/execution-evidence";
 import { IdText, Page } from "@/components/page";
 import { useCrumb } from "@/components/shell/shell-context";
 
@@ -138,6 +139,7 @@ export default function RunDetailPage() {
   const [run, setRun] = useState<EmulationRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aborting, setAborting] = useState(false);
+  const [inspect, setInspect] = useState<Execution | null>(null);
 
   useCrumb(id, run ? run.scenario_id || "custom run" : null);
 
@@ -226,7 +228,7 @@ export default function RunDetailPage() {
         <Callout icon={<Info />} className="mb-4">
           Nothing was actually executed. This instance uses the fake lab provider, which has no virtual machine, so every test
           is recorded as <code className="text-fg">not_executed</code> rather than guessed. Real outcomes (blocked, detected,
-          logged, missed) need the Hyper-V provider.
+          logged, missed) need the QEMU lab provider (docs/lab.md).
         </Callout>
       )}
 
@@ -258,6 +260,12 @@ export default function RunDetailPage() {
                         {time(e.started_at)} · {formatDuration(e.started_at, e.finished_at)}
                       </p>
                     </div>
+                    {e.evidence && (
+                      <Button size="sm" variant="ghost" onClick={() => setInspect(e)} aria-label={`Evidence for ${e.test_name}`}>
+                        Evidence
+                        <ChevronRight aria-hidden />
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -310,6 +318,8 @@ export default function RunDetailPage() {
           </Panel>
         </div>
       </div>
+
+      <ExecutionEvidenceSheet execution={inspect} onClose={() => setInspect(null)} />
     </Page>
   );
 }

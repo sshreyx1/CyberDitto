@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardCheck, Layers, Play, Plus, Square, Trash2 } from "lucide-react";
+import { ClipboardCheck, Gauge, Layers, Play, Plus, Square, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -25,8 +25,9 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 import { TWIN_BUILD_STATES, TwinStatePill } from "@/lib/status";
 import { IdText, Page, PageHeader } from "@/components/page";
 import { TwinBuilder } from "@/components/twin-builder";
+import { FidelityReportSheet } from "@/components/fidelity-report";
 
-// States in which the fake lab provider is still stepping a twin toward
+// States in which the lab provider is still stepping a twin toward
 // Ready, and so is still worth an SSE subscription for (docs/MASTER_PLAN.md
 // §5.7). Terminal/steady states (ready, running, stopped, failed,
 // destroyed) have nothing more to stream.
@@ -57,6 +58,7 @@ export default function TwinsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [confirmDestroy, setConfirmDestroy] = useState<Twin | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
   // Per twin: build log lines keyed by event sequence, so a reconnecting
   // stream (which replays from the start) can't duplicate lines.
   const [logs, setLogs] = useState<Record<string, Record<number, string>>>({});
@@ -135,8 +137,8 @@ export default function TwinsPage() {
         title="Twins"
         description={
           <>
-            Isolated lab copies of your assets. Built by the fake lab provider — no real hypervisor yet. You can also build one
-            from an{" "}
+            Isolated lab copies of your assets: a Windows VM configured to match a snapshot, on a network that reaches nothing.
+            Build one here or from an{" "}
             <Link href="/assets" className="text-muted underline underline-offset-2 hover:text-fg">
               asset&apos;s snapshot list
             </Link>
@@ -204,7 +206,12 @@ export default function TwinsPage() {
                           created {formatRelative(t.created_at)}
                         </span>
                         <span className="text-xs text-subtle">
-                          fidelity {t.fidelity_score === null ? "not measured" : `${t.fidelity_score}`}
+                          fidelity{" "}
+                          {t.fidelity_report
+                            ? `${t.fidelity_report.matched}/${t.fidelity_report.compared} settings matched`
+                            : t.fidelity_score === null
+                              ? "not measured"
+                              : `${t.fidelity_score}`}
                         </span>
                       </div>
                       {building && (
@@ -214,6 +221,11 @@ export default function TwinsPage() {
                       )}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
+                      {t.fidelity_report && (
+                        <Button size="sm" variant="ghost" onClick={() => setReportFor(t.id)} leadingIcon={<Gauge />}>
+                          Fidelity
+                        </Button>
+                      )}
                       <Button size="sm" disabled={busyId === t.id || !built} onClick={() => onAssess(t.id)} leadingIcon={<ClipboardCheck />}>
                         Assess
                       </Button>
@@ -267,6 +279,8 @@ export default function TwinsPage() {
           refresh();
         }}
       />
+
+      <FidelityReportSheet twin={twins?.find((t) => t.id === reportFor) ?? null} onClose={() => setReportFor(null)} />
 
       <Dialog open={confirmDestroy !== null} onOpenChange={(o) => !o && setConfirmDestroy(null)}>
         <DialogContent>

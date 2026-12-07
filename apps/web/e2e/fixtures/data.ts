@@ -293,11 +293,36 @@ export const catalog: AttackCatalog = {
   ],
 };
 
+// A measured twin: 13 of 14 comparable settings matched (synthetic).
+const twinReport: NonNullable<Twin["fidelity_report"]> = {
+  score: 92.9,
+  matched: 13,
+  compared: 14,
+  plan_size: 9,
+  plan_failures: 0,
+  items: [
+    { category: "firewall", setting: "Domain.Enabled", source: "true", twin: "true", status: "match" },
+    { category: "firewall", setting: "Private.Enabled", source: "true", twin: "true", status: "match" },
+    { category: "firewall", setting: "Public.Enabled", source: "false", twin: "false", status: "match" },
+    { category: "defender", setting: "RealTimeProtectionEnabled", source: "true", twin: "true", status: "match" },
+    { category: "defender", setting: "AntivirusSignatureAge", source: "2", twin: "", status: "unknown" },
+    { category: "lsa", setting: "RunAsPPL", source: "0", twin: "0", status: "match" },
+    { category: "uac", setting: "EnableLUA", source: "1", twin: "1", status: "match" },
+    { category: "uac", setting: "ConsentPromptBehaviorAdmin", source: "0", twin: "5", status: "mismatch" },
+    { category: "logging", setting: "EnableScriptBlockLogging", source: "0", twin: "0", status: "match" },
+    { category: "software", setting: "installed", source: "47 packages", twin: "", status: "not_replicated" },
+  ],
+  known_gaps: [
+    { category: "software", reason: "installed applications are not copied into the twin" },
+    { category: "vbs", reason: "virtualisation-based security needs nested virtualisation the lab does not expose" },
+  ],
+};
+
 export const twins: Twin[] = [
-  { id: id("t", 1), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "fake", state: "ready", fidelity_score: null, created_at: "2026-12-06T16:30:00Z", updated_at: "2026-12-06T16:31:00Z" },
-  { id: id("t", 2), workspace_id: WS, snapshot_id: snapshots[1]!.id, provider: "fake", state: "running", fidelity_score: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
-  { id: id("t", 3), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "fake", state: "provisioning", fidelity_score: null, created_at: "2026-12-07T09:58:00Z", updated_at: "2026-12-07T09:59:00Z" },
-  { id: id("t", 4), workspace_id: WS, snapshot_id: snapshots[2]!.id, provider: "fake", state: "destroyed", fidelity_score: null, created_at: "2026-11-13T10:00:00Z", updated_at: "2026-11-20T10:00:00Z" },
+  { id: id("t", 1), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "qemu", state: "ready", fidelity_score: 92.9, fidelity_report: twinReport, created_at: "2026-12-06T16:30:00Z", updated_at: "2026-12-06T16:31:00Z" },
+  { id: id("t", 2), workspace_id: WS, snapshot_id: snapshots[1]!.id, provider: "fake", state: "running", fidelity_score: null, fidelity_report: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
+  { id: id("t", 3), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "fake", state: "provisioning", fidelity_score: null, fidelity_report: null, created_at: "2026-12-07T09:58:00Z", updated_at: "2026-12-07T09:59:00Z" },
+  { id: id("t", 4), workspace_id: WS, snapshot_id: snapshots[2]!.id, provider: "fake", state: "destroyed", fidelity_score: null, fidelity_report: null, created_at: "2026-11-13T10:00:00Z", updated_at: "2026-11-20T10:00:00Z" },
 ];
 
 const preflight = (allPass: boolean) => [
@@ -309,13 +334,15 @@ const preflight = (allPass: boolean) => [
   { id: "approver", name: "Approver acknowledged authorisation", passed: allPass, detail: allPass ? "" : "authorisation was not acknowledged" },
 ];
 
-const exec = (t: (typeof tests)[number], outcome: EmulationRun["executions"][number]["outcome"], at: string, detail = "") => ({
+type Ex = EmulationRun["executions"][number];
+const exec = (t: (typeof tests)[number], outcome: Ex["outcome"], at: string, detail = "", evidence: Ex["evidence"] = null) => ({
   test_guid: t.guid,
   technique_id: t.technique_id,
   test_name: t.name,
   risk_tier: t.risk_tier,
   outcome,
   detail,
+  evidence,
   started_at: at,
   finished_at: new Date(new Date(at).getTime() + 7000).toISOString(),
 });
@@ -337,7 +364,7 @@ export const runs: EmulationRun[] = [
     status: "running",
     detail: "Executing tests on the twin.",
     preflight: preflight(true),
-    provider: "hyperv",
+    provider: "qemu",
     executions: [exec(tests[4]!, "blocked", "2026-12-07T09:59:10Z", "Blocked by policy.")],
     created_at: "2026-12-07T09:59:00Z",
     finished_at: null,
@@ -351,10 +378,18 @@ export const runs: EmulationRun[] = [
     status: "completed",
     detail: "All tests reported.",
     preflight: preflight(true),
-    provider: "hyperv",
+    provider: "qemu",
     executions: [
       exec(tests[0]!, "missed", "2026-12-06T17:00:05Z", "No prevention, no telemetry."),
-      exec(tests[1]!, "detected", "2026-12-06T17:00:15Z", "Alert raised."),
+      exec(tests[1]!, "detected", "2026-12-06T17:00:15Z", "Alert raised.", {
+        rule: "defender_detect_completed",
+        exit_code: 0,
+        timed_out: false,
+        stdout: "Operation completed.",
+        defender_events: [
+          { log: "Microsoft-Windows-Windows Defender/Operational", event_id: 1116, time: "2026-12-06T17:00:17Z", summary: "Microsoft Defender Antivirus has detected suspicious behaviour." },
+        ],
+      }),
       exec(tests[3]!, "logged", "2026-12-06T17:00:25Z", "Script block logged, no alert."),
       exec(tests[2]!, "missed", "2026-12-06T17:00:35Z"),
       exec(tests[5]!, "detected", "2026-12-06T17:00:45Z"),
@@ -389,7 +424,7 @@ export const runs: EmulationRun[] = [
     status: "preflight_failed",
     detail: "Preflight refused the run: authorisation was not acknowledged.",
     preflight: preflight(false),
-    provider: "hyperv",
+    provider: "qemu",
     authorisation_statement: "",
     executions: [],
     created_at: "2026-12-04T15:00:00Z",

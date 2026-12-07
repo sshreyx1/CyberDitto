@@ -91,8 +91,22 @@ export interface Twin {
   provider: string;
   state: TwinState;
   fidelity_score: number | null;
+  fidelity_report: FidelityReport | null;
   created_at: string;
   updated_at: string;
+}
+
+export type FidelityItemStatus = "match" | "mismatch" | "unknown" | "not_replicated";
+
+/** Measured inside the twin after configuration (docs/lab.md). */
+export interface FidelityReport {
+  score: number | null;
+  matched: number;
+  compared: number;
+  plan_size: number;
+  plan_failures: number;
+  items: { category: string; setting: string; source: string; twin: string; status: FidelityItemStatus }[] | null;
+  known_gaps: { category: string; reason: string }[] | null;
 }
 
 export interface Asset {
@@ -210,8 +224,30 @@ export interface Execution {
   risk_tier: RiskTier;
   outcome: Outcome;
   detail: string;
+  evidence: ExecutionEvidence | null;
   started_at: string;
   finished_at: string;
+}
+
+export interface LabEvent {
+  log: string;
+  event_id: number;
+  time: string;
+  summary: string;
+}
+
+/** What the twin recorded for one test (docs/outcome-classification.md). */
+export interface ExecutionEvidence {
+  rule: string;
+  exit_code: number;
+  timed_out: boolean;
+  stdout?: string;
+  stderr?: string;
+  cleanup_exit?: number;
+  defender_events?: LabEvent[];
+  process_events?: LabEvent[];
+  script_block_events?: LabEvent[];
+  telemetry_errors?: string[];
 }
 
 export interface EmulationRun {
