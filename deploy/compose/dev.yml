@@ -24,8 +24,10 @@ services:
       retries: 10
 
   # Local model for Ditto Copilot (docs/adr/0015). Opt-in:
-  #   docker compose -f deploy/compose/dev.yml --profile ai up -d ollama
-  #   docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b
+  #   docker compose -f deploy/compose/dev.yml --env-file .env --profile ai up -d ollama
+  #   docker compose -f deploy/compose/dev.yml --env-file .env exec ollama ollama pull qwen3:4b
+  # CD_AI_HOST_PORT moves the host side off 11434 where Windows has reserved
+  # that port range (netsh interface ipv4 show excludedportrange protocol=tcp).
   # Bound to loopback only; nothing here calls a hosted model. Tag checked
   # against Docker Hub (latest stable, 2026-12-04).
   ollama:
@@ -33,7 +35,7 @@ services:
     profiles: ["ai"]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:11434:11434"
+      - "127.0.0.1:${CD_AI_HOST_PORT:-11434}:11434"
     volumes:
       - cyberditto_ollama:/root/.ollama
 

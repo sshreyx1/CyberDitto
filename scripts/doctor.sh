@@ -82,7 +82,8 @@ else
 fi
 
 section Ports
-for p in 3000:console 8080:API 5432:Postgres 7070:labd 11434:model; do
+mport=$(sed -n 's/^CD_AI_HOST_PORT=\([0-9][0-9]*\).*/\1/p' .env 2>/dev/null); mport=${mport:-11434}
+for p in 3000:console 8080:API 5432:Postgres 7070:labd ${mport:-11434}:model; do
 	port=${p%%:*} what=${p#*:}
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then warn "$port in use ($what needs it; fine if it is ours)"; else pass "$port free ($what)"; fi
 done
@@ -102,6 +103,7 @@ if [ $dockerOK = 1 ]; then
 	elif [ $FIX = 1 ] && [ $LAB = 1 ]; then docker compose -f deploy/compose/lab.yml build && pass "lab image built"
 	else warn "lab image not built" "docker compose -f deploy/compose/lab.yml build"; fi
 	if docker run --rm -v cyberditto-lab:/lab debian:trixie-slim test -f /lab/golden/.complete >/dev/null 2>&1; then pass "golden Windows image built"
+	elif docker ps --no-trunc --format '{{.Command}}' | grep -q golden-build; then pass "golden image build in progress"
 	elif docker run --rm -v cyberditto-lab:/lab debian:trixie-slim test -s /lab/iso/win11-ltsc-eval.iso >/dev/null 2>&1; then
 		warn "ISO present, golden image not built" "docker run --rm --device /dev/kvm -v cyberditto-lab:/lab --entrypoint golden-build cyberditto-lab:dev"
 	else
@@ -113,11 +115,11 @@ if [ $dockerOK = 1 ]; then
 	fi
 
 	section "Ditto Copilot (local model)"
-	if curl -fs http://127.0.0.1:11434/api/tags 2>/dev/null | grep -q "\"$MODEL\""; then pass "local model server up with $MODEL"
+	if curl -fs "http://127.0.0.1:$mport/api/tags" 2>/dev/null | grep -q "\"$MODEL\""; then pass "local model server up with $MODEL"
 	elif [ $FIX = 1 ]; then
-		docker compose -f deploy/compose/dev.yml --profile ai up -d ollama >/dev/null && sleep 5 &&
-			docker compose -f deploy/compose/dev.yml --profile ai exec ollama ollama pull "$MODEL" && pass "pulled $MODEL"
-	else warn "local model not running; the Copilot uses template answers" "docker compose -f deploy/compose/dev.yml --profile ai up -d ollama"; fi
+		docker compose -f deploy/compose/dev.yml --env-file .env --profile ai up -d ollama >/dev/null && sleep 5 &&
+			docker compose -f deploy/compose/dev.yml --env-file .env --profile ai exec ollama ollama pull "$MODEL" && pass "pulled $MODEL"
+	else warn "local model not running; the Copilot uses template answers" "docker compose -f deploy/compose/dev.yml --env-file .env --profile ai up -d ollama"; fi
 fi
 
 echo

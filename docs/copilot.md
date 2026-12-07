@@ -19,6 +19,7 @@ Every turn is stored with its intent, evidence, tool trace, model and token coun
 CD_AI_ENABLED=true
 CD_AI_PROVIDER=local             # or "off" for template answers only
 CD_AI_LOCAL_URL=http://localhost:11434
+CD_AI_HOST_PORT=11434            # change both if Windows has reserved 11434 (the doctor checks)
 CD_AI_MODEL=qwen3:4b
 ```
 

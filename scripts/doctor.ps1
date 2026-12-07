@@ -38,6 +38,31 @@ function Pass($m) { Write-Host "  [ok]   $m" -ForegroundColor Green }
 function Warn($m, $fix) { $script:warns++; Write-Host "  [warn] $m" -ForegroundColor Yellow; if ($fix) { Write-Host "         -> $fix" -ForegroundColor DarkGray } }
 function Fail($m, $fix) { $script:fails++; Write-Host "  [fail] $m" -ForegroundColor Red; if ($fix) { Write-Host "         -> $fix" -ForegroundColor DarkGray } }
 function Section($m) { Write-Host ""; Write-Host $m -ForegroundColor Cyan }
+
+# Windows (WinNAT, Hyper-V, WSL) reserves TCP port ranges that nothing can
+# bind, Docker included. Returns the reserved range containing $port, if any.
+function Get-ReservedRange([int]$port) {
+  $lines = netsh interface ipv4 show excludedportrange protocol=tcp 2>$null
+  foreach ($l in $lines) {
+    if ($l -match '^\s*(\d+)\s+(\d+)') {
+      if ($port -ge [int]$Matches[1] -and $port -le [int]$Matches[2]) { return "$($Matches[1])-$($Matches[2])" }
+    }
+  }
+  return $null
+}
+
+# A port outside every reserved range, for moving a service's host port.
+function Get-FreePort([int]$start) {
+  for ($p = $start; $p -lt 65000; $p++) {
+    if (-not (Get-ReservedRange $p) -and -not (Get-NetTCPConnection -LocalPort $p -ErrorAction SilentlyContinue)) { return $p }
+  }
+}
+
+function Set-EnvValue([string]$key, [string]$value) {
+  $text = Get-Content .env -Raw
+  if ($text -match "(?m)^$key=") { $text = $text -replace "(?m)^$key=.*$", "$key=$value" } else { $text = $text.TrimEnd() + "`n$key=$value`n" }
+  [System.IO.File]::WriteAllText((Join-Path $Root '.env'), $text, (New-Object System.Text.UTF8Encoding $false))
+}
 function Has($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Ver($s) { try { [version](($s -replace '[^\d\.]', '').Trim('.')) } catch { [version]'0.0' } }
 
@@ -108,24 +133,48 @@ else { Warn 'commits would be authored with a personal email address' 'git confi
 
 if (-not (Test-Path .env)) {
   if ($Fix) {
-    $rand = { -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ }) }
-    (Get-Content .env.example) `
+    # Get-Random is not a cryptographic generator; secrets come from the OS CSPRNG.
+    $rand = {
+      $alphabet = [char[]](([char]'0'..[char]'9') + ([char]'A'..[char]'Z') + ([char]'a'..[char]'z'))
+      $bytes = New-Object byte[] 48
+      [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+      -join ($bytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+    }
+    $lines = (Get-Content .env.example) `
       -replace '^CD_DATABASE_URL=.*', 'CD_DATABASE_URL=postgres://cyberditto:dev_only_password_change_me@localhost:5432/cyberditto?sslmode=disable' `
       -replace '^CD_APP_DATABASE_URL=.*', 'CD_APP_DATABASE_URL=postgres://cyberditto_app:dev_only_app_password_change_me@localhost:5432/cyberditto?sslmode=disable' `
-      -replace '^CD_LAB_TOKEN=.*', "CD_LAB_TOKEN=$(& $rand)" |
-      Set-Content -Encoding utf8 .env
+      -replace '^CD_LAB_TOKEN=.*', "CD_LAB_TOKEN=$(& $rand)"
+    # UTF-8 without a BOM: a BOM would corrupt the first key for parsers.
+    [System.IO.File]::WriteAllText((Join-Path $Root '.env'), (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
     Pass '.env written from .env.example with a fresh random lab token'
   } else { Fail '.env is missing' 'Run with -Fix to generate it from .env.example' }
 } else {
   $envText = Get-Content .env -Raw
-  if ($envText -match 'CHANGE_ME') { Warn '.env still contains CHANGE_ME placeholders' }
+  if ($envText -cmatch 'CHANGE_ME') { Warn '.env still contains CHANGE_ME placeholders' }
   if ($envText -match '(?m)^CD_LAB_TOKEN=(.{32,})$') { Pass '.env present with a lab token' }
   else { Warn '.env has no CD_LAB_TOKEN of 32+ characters (needed for the real lab)' }
 }
 
 # ---------------------------------------------------------------- ports
 Section 'Ports'
-foreach ($p in @(@{n = 3000; w = 'web console' }, @{n = 8080; w = 'API' }, @{n = 5432; w = 'Postgres' }, @{n = 7070; w = 'lab daemon' }, @{n = 11434; w = 'local model server' })) {
+$ModelPort = 11434
+if ((Test-Path .env) -and ((Get-Content .env -Raw) -match '(?m)^CD_AI_HOST_PORT=(\d+)')) { $ModelPort = [int]$Matches[1] }
+foreach ($p in @(@{n = 3000; w = 'web console' }, @{n = 8080; w = 'API' }, @{n = 5432; w = 'Postgres' }, @{n = 7070; w = 'lab daemon' }, @{n = $ModelPort; w = 'local model server'; key = 'CD_AI_HOST_PORT' })) {
+  $reserved = Get-ReservedRange $p.n
+  if ($reserved) {
+    if ($p.key -and $Fix -and (Test-Path .env)) {
+      $new = Get-FreePort 21434
+      Set-EnvValue $p.key $new
+      Set-EnvValue 'CD_AI_LOCAL_URL' "http://localhost:$new"
+      $script:ModelPort = $new
+      Pass "$($p.n) is reserved by Windows ($reserved); moved the $($p.w) to $new in .env"
+    } elseif ($p.key) {
+      Fail "$($p.n) is reserved by Windows ($reserved); the $($p.w) cannot bind it" "re-run with -Fix, or set $($p.key) and CD_AI_LOCAL_URL in .env to a free port"
+    } else {
+      Fail "$($p.n) is reserved by Windows ($reserved); the $($p.w) cannot bind it" 'netsh interface ipv4 show excludedportrange protocol=tcp (restarting WinNAT as admin usually frees it)'
+    }
+    continue
+  }
   $c = Get-NetTCPConnection -LocalPort $p.n -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $c) { Pass "$($p.n) free ($($p.w))" }
   else {
@@ -168,6 +217,7 @@ if ($dockerOK) {
     docker run --rm -v cyberditto-lab:/lab debian:trixie-slim test -f /lab/golden/.complete; $golden = ($LASTEXITCODE -eq 0)
   }
   if ($golden) { Pass 'golden Windows image built' }
+  elseif (docker ps --no-trunc --format '{{.Command}}' | Select-String 'golden-build') { Pass 'golden image build in progress (docker cp <container>:/lab/golden/screen.png . shows its screen)' }
   elseif ($iso) { Warn 'Windows ISO present, golden image not built yet' 'docker run --rm --device /dev/kvm -v cyberditto-lab:/lab --entrypoint golden-build cyberditto-lab:dev   (~30-60 min)' }
   else {
     Warn 'no Windows evaluation ISO in the lab volume' 'Official source: https://www.microsoft.com/evalcenter/download-windows-11-enterprise (Windows 11 Enterprise LTSC, 90-day evaluation)'
@@ -185,19 +235,19 @@ if ($dockerOK) {
 
   Section 'Ditto Copilot (local model)'
   try {
-    $tags = Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:11434/api/tags
+    $tags = Invoke-RestMethod -TimeoutSec 3 "http://127.0.0.1:$ModelPort/api/tags"
     if ($tags.models.name -contains $Model) { Pass "local model server up with $Model" }
     else {
       Warn "model $Model not pulled"
-      if ($Fix) { docker compose -f deploy/compose/dev.yml --profile ai exec ollama ollama pull $Model; Pass "pulled $Model" }
+      if ($Fix) { docker compose -f deploy/compose/dev.yml --env-file .env --profile ai exec ollama ollama pull $Model; Pass "pulled $Model" }
     }
   } catch {
     if ($Fix) {
-      docker compose -f deploy/compose/dev.yml --profile ai up -d ollama | Out-Null
+      docker compose -f deploy/compose/dev.yml --env-file .env --profile ai up -d ollama | Out-Null
       Start-Sleep 5
-      docker compose -f deploy/compose/dev.yml --profile ai exec ollama ollama pull $Model
+      docker compose -f deploy/compose/dev.yml --env-file .env --profile ai exec ollama ollama pull $Model
       Pass "local model server started and $Model pulled (no data leaves this machine)"
-    } else { Warn 'local model server not running; the Copilot falls back to template answers' 'docker compose -f deploy/compose/dev.yml --profile ai up -d ollama' }
+    } else { Warn 'local model server not running; the Copilot falls back to template answers' 'docker compose -f deploy/compose/dev.yml --env-file .env --profile ai up -d ollama' }
   }
 }
 
