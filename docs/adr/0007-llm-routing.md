@@ -1,6 +1,6 @@
 # 0007: LLM integration and model routing
 
-- **Status:** accepted
+- **Status:** accepted; provider and model routing superseded by [0015](0015-local-copilot.md) (local-only Copilot, no hosted API). The approval-gating, server-side orchestration and off-by-default decisions below still stand.
 - **Date:** 2026-11-10
 
 ## Context

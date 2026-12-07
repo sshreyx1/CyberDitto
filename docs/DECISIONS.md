@@ -18,6 +18,7 @@ Running index of decisions taken autonomously during the build. Full rationale a
 | 12 | Integration tests run against a real Postgres (CI service container), connecting as the non-superuser app role so RLS is actually exercised | [0012](adr/0012-integration-test-strategy.md) |
 | 13 | Functionality first: console stays plain through Phase 6; a dedicated UI design phase follows before the marketing site (owner instruction, 2026-11-23) | [0013](adr/0013-functionality-before-visual-design.md) |
 | 14 | Build the emulation pipeline before the real lab exists; the fake provider records `not_executed` and never simulates outcomes | [0014](adr/0014-emulation-without-a-real-lab.md) |
+| 15 | Ditto Copilot runs entirely locally: self-trained intent router, deterministic read-only tools and evidence, optional local Ollama model; read-only MCP server via scoped API tokens (owner decision, supersedes 0007's provider choice) | [0015](adr/0015-local-copilot.md) |
 | 16 | Console visual language: one solid violet accent (no fuchsia or gradients), monochrome primary actions, OKLCH tokens, Geist, hairlines, and an axe gate in both themes | [0016](adr/0016-console-visual-language.md) |
 | 17 | Real lab on QEMU/KVM in a container driven by a key-less lab daemon (Secure Boot + vTPM, `restrict=on` networking, signed jobs); works on Windows Home via WSL2 | [0017](adr/0017-qemu-kvm-lab-provider.md) |
 

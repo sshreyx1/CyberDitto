@@ -21,7 +21,7 @@ Things only the project owner can do. Each item lists the phase it unblocks.
 
 ## Unblocks: Phase 6 (AI features)
 
-8. Supply `ANTHROPIC_API_KEY` in your own shell/secret manager when you want to test the Copilot. The app is fully functional with `CD_AI_ENABLED=false` (the default) until then.
+8. Optional: to get LLM-written Copilot prose instead of the template narrator, run a local model (`docker compose -f deploy/compose/dev.yml --profile ai up -d ollama`, then `ollama pull qwen3:4b` inside it) and set `CD_AI_ENABLED=true`. No API key is needed or used (ADR 0015, `docs/copilot.md`). The Copilot also works with no model at all.
 
 ## Unblocks: Phase 7 (website)
 
