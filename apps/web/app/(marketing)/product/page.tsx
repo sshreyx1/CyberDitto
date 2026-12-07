@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Command, Contrast, FileClock, Keyboard, Server, Users } from "lucide-react";
+import { copilotData } from "@/lib/marketing-data";
 import { CopilotLoop } from "@/components/marketing/copilot-loop";
 import { AssessPreview, AttackPreview, CollectPreview, FixPreview, MiniHeatmap, RetestPreview, TwinPreview } from "@/components/marketing/previews";
 import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
@@ -223,7 +224,7 @@ export default function ProductPage() {
               ))}
             </ul>
           </div>
-          <CopilotLoop />
+          <CopilotLoop data={copilotData} />
         </div>
       </Section>
 

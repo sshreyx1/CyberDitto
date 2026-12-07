@@ -5,7 +5,6 @@ import { cn, ScoreGauge, StatusPill } from "@cyberditto/ui";
 import type { Outcome } from "@/lib/api";
 import { OUTCOME, TWIN_STATE } from "@/lib/status";
 import { useInView, useLoopingStep } from "@/lib/motion";
-import { snapshots, twins } from "@/fixtures/demo-data";
 
 // The hero: a synthetic machine's settings are copied into its twin, then
 // techniques run against the twin and light up an ATT&CK grid. All values
@@ -70,13 +69,19 @@ const LOG_TONE: Record<string, string> = {
   missed: "text-missed",
 };
 
-const twin = twins[0]!;
-const snap = snapshots[0]!;
 const COPY_STEPS = SETTINGS.length; // phase 1..6: settings copied
 const BUILD_STEP = COPY_STEPS + 1; // phase 7: twin ready
 const TOTAL = BUILD_STEP + RUN_ORDER.length; // then one test per phase
 
-export function HeroVisual() {
+export interface HeroVisualData {
+  snapshotVersion: number;
+  snapshotSha256: string;
+  twinId: string;
+  fidelity: number | null;
+}
+
+/** The animated hero. Fixture values come from the (server) page as props. */
+export function HeroVisual({ data }: { data: HeroVisualData }) {
   const [ref, inView] = useInView<HTMLDivElement>();
   const phase = useLoopingStep(TOTAL, 520, 3600, inView);
   const copied = Math.min(phase, COPY_STEPS);
@@ -94,7 +99,7 @@ export function HeroVisual() {
           <span className="font-mono text-2xs text-faint">read-only</span>
         </div>
         <p className="mt-1 font-mono text-2xs text-subtle">
-          lab-ws-01 · snapshot v{snap.version} · sha256 {snap.sha256.slice(0, 10)}…
+          lab-ws-01 · snapshot v{data.snapshotVersion} · sha256 {data.snapshotSha256.slice(0, 10)}…
         </p>
         <ul className="mt-4 divide-y divide-line rounded-md border border-line bg-surface">
           {SETTINGS.map((s, i) => (
@@ -129,9 +134,9 @@ export function HeroVisual() {
             <StatusPill tone="accent" icon={<CircleDashed className="animate-spin" />} label={copied < COPY_STEPS ? "Applying config" : "Verifying"} />
           )}
         </div>
-        <p className="mt-1 font-mono text-2xs text-subtle">qemu · {twin.id.slice(0, 8)} · clean snapshot sealed</p>
+        <p className="mt-1 font-mono text-2xs text-subtle">qemu · {data.twinId.slice(0, 8)} · clean snapshot sealed</p>
         <div className="mt-4 flex items-center gap-4">
-          <ScoreGauge value={ready ? (twin.fidelity_score ?? null) : null} size={92} label="Twin fidelity" caption="fidelity" />
+          <ScoreGauge value={ready ? data.fidelity : null} size={92} label="Twin fidelity" caption="fidelity" />
           <div className="min-w-0 text-xs text-subtle">
             <p className="text-fg">{ready ? "13 of 14 settings matched" : "Measuring…"}</p>
             <p className="mt-1">Measured inside the twin, setting by setting. Unknowns are excluded, never guessed.</p>

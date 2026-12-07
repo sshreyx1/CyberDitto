@@ -9,6 +9,7 @@ import { LOOP_STEPS } from "@/components/marketing/loop-steps";
 import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
 import { ArchitectureDiagram, Bento, InvariantList, Transparency } from "@/components/marketing/sections";
 import { DESCRIPTION, GITHUB_URL, TAGLINE } from "@/lib/site";
+import { copilotData, heroData } from "@/lib/marketing-data";
 
 export const metadata: Metadata = {
   title: { absolute: `CyberDitto · ${TAGLINE}` },
@@ -52,7 +53,7 @@ export default function LandingPage() {
           <p className="mt-4 text-xs text-subtle">The demo is the real console on synthetic data, running entirely in your browser.</p>
 
           <ProductFrame path="console / twins / lab-ws-01 / run credential-access" label="Animated product view: a source machine's settings are applied to its twin, then attack techniques light up an ATT&CK grid" className="mt-12">
-            <HeroVisual />
+            <HeroVisual data={heroData} />
           </ProductFrame>
         </div>
       </section>
@@ -146,7 +147,7 @@ export default function LandingPage() {
               ))}
             </ul>
           </div>
-          <CopilotLoop />
+          <CopilotLoop data={copilotData} />
         </div>
       </Section>
 

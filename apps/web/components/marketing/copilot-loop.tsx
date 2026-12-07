@@ -3,7 +3,6 @@
 import { ArrowUp, CircleCheck, ShieldAlert } from "lucide-react";
 import { Badge, cn } from "@cyberditto/ui";
 import { useInView, useLoopingStep } from "@/lib/motion";
-import { catalog, copilotApprovals, gaps } from "@/fixtures/demo-data";
 
 // A short scripted replay of a Copilot conversation, built from the demo
 // fixtures: one cited answer, then a run proposal that waits for an
@@ -54,12 +53,23 @@ function Answer({ chars }: { chars: number }) {
   );
 }
 
-export function CopilotLoop() {
+/**
+ * What the loop shows, passed in by the (server) page so the fixture
+ * catalog never ships to the browser.
+ */
+export interface CopilotLoopData {
+  gapControls: [string, string];
+  scenarioName: string;
+  twinId: string;
+  authorisationStatement: string;
+  tests: { guid: string; technique_id: string; name: string; risk_tier: string }[];
+}
+
+export function CopilotLoop({ data }: { data: CopilotLoopData }) {
   const [ref, inView] = useInView<HTMLDivElement>();
   const phase = useLoopingStep(TOTAL, 650, 5200, inView);
   const streamed = phase < 3 ? 0 : Math.min(A1_LEN, Math.round(((phase - 2) / STREAM_STEPS) * A1_LEN));
-  const approval = copilotApprovals[0]!;
-  const tests = catalog.scenarios.find((s) => s.id === "credential-access")!.test_guids.map((g) => catalog.tests.find((t) => t.guid === g)!);
+  const { tests } = data;
 
   return (
     <div ref={ref} className="flex h-[520px] flex-col overflow-hidden rounded-lg border border-line-strong bg-bg" aria-label="Copilot conversation replay" role="img">
@@ -101,7 +111,7 @@ export function CopilotLoop() {
             {streamed > 0 && <Answer chars={streamed} />}
             {streamed >= A1_LEN && (
               <p className="text-2xs text-subtle">
-                3 sources · {gaps.gaps[0]!.control_id}, credential-access run, {gaps.gaps[1]!.control_id}
+                3 sources · {data.gapControls[0]}, credential-access run, {data.gapControls[1]}
               </p>
             )}
           </div>
@@ -116,9 +126,9 @@ export function CopilotLoop() {
             <header className="flex items-start gap-2.5 border-b border-line px-3 py-2.5">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-detected" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-fg">Proposed run: {approval.proposal.scenario_name}</p>
+                <p className="text-sm font-medium text-fg">Proposed run: {data.scenarioName}</p>
                 <p className="mt-0.5 text-xs text-subtle">
-                  {tests.length} tests on twin <span className="font-mono">{approval.proposal.twin_id.slice(0, 8)}</span> (ready)
+                  {tests.length} tests on twin <span className="font-mono">{data.twinId.slice(0, 8)}</span> (ready)
                 </p>
               </div>
               <Badge tone="detected" size="sm">
@@ -139,7 +149,7 @@ export function CopilotLoop() {
             <footer className="space-y-2.5 border-t border-line bg-inset px-3 py-2.5">
               <div className="flex items-start gap-2">
                 <span className="mt-0.5 inline-block size-4 shrink-0 rounded-[4px] border border-line-strong bg-surface" />
-                <span className="text-xs leading-5 text-muted">{approval.authorisation_statement}</span>
+                <span className="text-xs leading-5 text-muted">{data.authorisationStatement}</span>
               </div>
               <div className="flex gap-2">
                 <span className={cn("inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-fg opacity-45")}>Approve and start</span>
