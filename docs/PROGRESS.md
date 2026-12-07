@@ -2,8 +2,8 @@
 
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
-**Current phase:** 5 done as far as it can go without a real lab; Phase 6 (Copilot/MCP) next. Phases 2–5 are complete except the parts that need the owner-blocked real `LabProvider` (`docs/OWNER_TODO.md` items 6–7): Hyper-V twins, Fidelity Score, Wazuh SCA, real test execution, Caldera, and the re-test loop. Console UI is deliberately plain until the Phase 6.5 design phase (`docs/adr/0013`).
-**Last updated:** 2026-11-23.
+**Current phase:** 6 (Ditto Copilot + MCP) built on branch `phase-6/copilot-local`, local-only per ADR 0015; Phase 6.5 (console design) next. Phases 2–5 are complete except the parts that need the owner-blocked real `LabProvider` (`docs/OWNER_TODO.md` items 6–7): Hyper-V twins, Fidelity Score, Wazuh SCA, real test execution, Caldera, and the re-test loop. Console UI is deliberately plain until the Phase 6.5 design phase (`docs/adr/0013`).
+**Last updated:** 2026-12-08.
 
 ## Phase 0 checklist
 
@@ -92,6 +92,22 @@ Phase 1 is otherwise complete: the full journey (login → create a fake twin �
 - [ ] Re-test loop (apply on a twin, re-assess, re-run techniques) — needs the real lab.
 - [ ] PDF report.
 
+## Phase 6 checklist (local-only Copilot, ADR 0015)
+
+- [x] **Self-trained intent router** (`domain/copilot/intent`): pure-Go logistic regression over hashed features, 14 intents, 585 hand-written training / 156 disjoint test examples; held-out accuracy 0.942; `cmd/train-intent` retrains byte-for-byte; embedded `model.json` pinned by SHA-256; safety rules run before the model; low confidence falls back to clarify.
+- [x] **Local LLM port** (`ports.LLM`, `adapters/ollama`): `/api/chat` NDJSON streaming, `think:false`, loopback/compose-only URLs (checked at config and dial time) unless `CD_AI_ALLOW_REMOTE_LLM=true`; template narrator fallback.
+- [x] **Grounded orchestration** (`app/copilot`): deterministic tools per intent, evidence `E1..En`, pseudonymised prompts with nonce-delimited untrusted evidence, citation post-validation, refusals, tool-call cap, timeout, per-user rate limit, per-workspace daily token budget. `propose_run` only creates a pending approval; approve needs `emulation:run` + acknowledgement and still goes through preflight. Evals: grounding, injection in evidence and in the message, unsafe refusals, schema validity, no hostname/user/secret leakage.
+- [x] **Persistence**: migration 0005 (threads, messages, approvals with RLS; `api_tokens` hashed, read scope only), `copilot:use` and `tokens:manage` capabilities.
+- [x] **HTTP**: `/api/v1/copilot/*` (SSE turns), `/api/v1/tokens`; 404 while `CD_AI_ENABLED=false`; authz matrix covers every new route and runs again with a read-scoped bearer token.
+- [x] **MCP server** (`cmd/mcp`, `transport/mcp`): hand-written stdio JSON-RPC (initialize, ping, tools/list, tools/call), 12 read-only tools via the API with a read token. Docs: `docs/copilot.md`.
+- [x] **Console**: `/copilot` page and a page-aware drawer (streaming, intent/confidence, tool trace, citation chips, approval cards); hidden when disabled.
+- [x] **Compose**: opt-in `ollama` service (`ai` profile, `ollama/ollama:0.40.21`, loopback-bound).
+- [ ] Answer quality with a real local model (no model was pulled or run while building this).
+
+## Phase 6 verification (2026-12-08)
+
+`go vet` and `go test ./... -count=1` clean (no `-race`: gcc isn't installed on this host). Postgres integration suites (including the new Copilot/API-token repos and migration 0005 down/up) pass against a throwaway container, removed afterwards. Real API binary against that database with the Copilot enabled and no model reachable: status reported the template narrator; a turn streamed intent/tool/evidence/token/done over SSE and was stored; a read token minted via the API worked through the MCP binary (initialize, `list_twins`, `search_catalog`) and got 403 on Copilot and run routes. Web: `tsc` clean and `next build` compiled every route, but the Next.js 16.4.3 CLI then exits non-zero (and refuses `next dev`) on a known-vulnerability gate, so the console UI was not exercised in a browser; the pinned `next` version needs a security upgrade.
+
 ## Phase 4–5 verification (2026-11-23)
 
 Fresh Postgres (migrations 0001–0004), real API, real console. Emulation: an unacknowledged run refused at preflight with the reason shown; a completed run with every test `not_executed`; an abort mid-run (status aborted, remaining tests skipped, twin reverted). Gaps and remediation views render for an assessment of the synthetic weak fixture. Reports: all three formats downloaded through the console buttons with server-side filenames; the SARIF output validated against the official SARIF 2.1.0 JSON schema with zero errors (28 rules, 28 results); six `report.export` audit rows written, none for a rejected `format=pdf` (400). All Postgres integration suites pass, including runs. Test data lived in a throwaway container, removed afterwards.
@@ -165,7 +181,7 @@ Visual language recorded in `docs/adr/0016-console-visual-language.md`.
 
 The real lab (Hyper-V `LabProvider`, lab gateway, twin agent, Fidelity Score) is **owner-blocked** (`docs/OWNER_TODO.md` items 6–7). Everything below can proceed without it:
 
-1. **Phase 6, Ditto Copilot + MCP server:** needs an `ANTHROPIC_API_KEY` from the owner to verify against the real API (`docs/OWNER_TODO.md` item 8); AI stays off by default (`CD_AI_ENABLED=false`) and pseudonymised. The MCP server's read-only tools (assets, assessments, gaps, reports) can be built and tested without a key.
+1. **Phase 6 follow-ups:** upgrade `next` past the security advisory, then exercise the Copilot page and drawer in a browser; try answers with a pulled local model (`docs/OWNER_TODO.md` item 8); console page for managing API tokens (API exists).
 2. **Phase 6.5, console UI design** — only after the functionality above is done (ADR 0013).
 3. PDF report; asset criticality so the gap exposure factor stops being 1.0.
 4. Collector: remaining categories (audit policy, scheduled tasks, shares, AppLocker/WDAC, firewall rules), output signing, fuzz tests, `--upload`.
