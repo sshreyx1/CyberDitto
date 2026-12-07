@@ -1,0 +1,152 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { assets, NOW } from "./fixtures/data";
+import { mockApi, presetTheme } from "./mock-api";
+import { PAGES } from "./pages";
+
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+async function expectNoSeriousViolations(page: Page, label: string) {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  const summary = serious.map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
+  expect(summary, `axe violations on ${label}`).toEqual([]);
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`${theme} theme`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(new Date(NOW));
+      await presetTheme(page, theme);
+      await mockApi(page);
+    });
+
+    for (const p of PAGES) {
+      test(`${p.name} renders and passes axe`, async ({ page }) => {
+        await page.goto(p.path);
+        await expect(page.getByText(p.ready).first()).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        if (!p.standalone) {
+          // MASTER_PLAN §6.4 invariant 10: the notice is on every console page.
+          await expect(page.getByRole("note").filter({ hasText: "Authorised testing only." })).toBeVisible();
+        }
+        await expectNoSeriousViolations(page, `${p.name} (${theme})`);
+      });
+    }
+  });
+}
+
+test.describe("empty workspace", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockApi(page, { empty: true });
+  });
+
+  for (const [path, text] of [
+    ["/overview", "Add the first machine you want to assess."],
+    ["/assets", "No assets yet"],
+    ["/twins", "No twins yet"],
+    ["/assessments", "No assessments yet"],
+  ] as const) {
+    test(`${path} shows an empty state`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByText(text).first()).toBeVisible();
+      await expectNoSeriousViolations(page, `${path} (empty)`);
+    });
+  }
+});
+
+test.describe("API errors", () => {
+  test("pages show an error instead of hanging", async ({ page }) => {
+    await mockApi(page, { failing: true });
+    // (Next.js also renders an empty role=alert route announcer, hence the filter.)
+    await page.goto("/assets");
+    await expect(page.getByRole("alert").filter({ hasText: "Internal Server Error" })).toBeVisible();
+    await page.goto("/overview");
+    await expect(page.getByRole("alert").filter({ hasText: "Some data could not be loaded" })).toBeVisible();
+  });
+});
+
+test.describe("console interactions", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApi(page);
+  });
+
+  test("command palette navigates and searches loaded entities", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(page.getByText("Top gaps")).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await page.keyboard.type("kiosk");
+    await expect(palette.getByRole("option", { name: /kiosk-03/ })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/assets/${assets[2]!.id}$`));
+  });
+
+  test("keyboard shortcuts: help dialog and go-to", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(page.getByText("Top gaps")).toBeVisible();
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+    await page.keyboard.press("t");
+    await expect(page).toHaveURL(/\/twins$/);
+  });
+
+  test("theme toggle switches and persists", async ({ page }) => {
+    await page.goto("/assets");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  });
+
+  test("findings table filters, groups and opens the evidence drawer", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "assessment-detail")!.path);
+    await page.getByRole("radio", { name: /Failed/ }).click();
+    await expect(page.getByText("6 of 16 controls")).toBeVisible();
+    await page.getByRole("button", { name: "LSA protection (RunAsPPL) is enabled" }).click();
+    const drawer = page.getByRole("dialog", { name: "LSA protection (RunAsPPL) is enabled" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText("Observed (from the snapshot)")).toBeVisible();
+    await expectNoSeriousViolations(page, "evidence drawer");
+    await page.keyboard.press("Escape");
+    await page.getByRole("combobox", { name: "Group rows" }).click();
+    await page.getByRole("option", { name: "Category" }).click();
+    await expect(page.getByRole("button", { name: /Privilege/ })).toBeVisible();
+  });
+
+  test("ATT&CK heatmap opens a technique drawer", async ({ page }) => {
+    await page.goto("/attack");
+    await page.getByRole("button", { name: /^T1003\.001 .*Missed/ }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByText("Failed controls that enable it (1)")).toBeVisible();
+    await expect(page).toHaveURL(/technique=T1003\.001/);
+    await expectNoSeriousViolations(page, "technique drawer");
+  });
+
+  test("live run keeps the kill switch visible and enabled", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-live")!.path);
+    await expect(page.getByRole("button", { name: "Kill switch: abort and revert" })).toBeEnabled();
+  });
+
+  test("finished run still shows the kill switch, disabled", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
+    await expect(page.getByRole("button", { name: "Kill switch: abort and revert" })).toBeDisabled();
+  });
+
+  test("twin builder walks asset, snapshot and review", async ({ page }) => {
+    await page.goto("/twins");
+    await page.getByRole("button", { name: "New twin" }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Build a twin" });
+    await sheet.getByRole("radio", { name: /lab-ws-01/ }).click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await expect(sheet.getByRole("radio", { name: /v3/ })).toHaveAttribute("aria-checked", "true");
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await expect(sheet.getByRole("button", { name: "Build twin" })).toBeVisible();
+    await expectNoSeriousViolations(page, "twin builder");
+  });
+});

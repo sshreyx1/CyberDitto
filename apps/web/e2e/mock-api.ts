@@ -1,0 +1,80 @@
+import type { Page, Route } from "@playwright/test";
+import * as data from "./fixtures/data";
+
+export const API = "http://localhost:8080";
+
+export interface MockOptions {
+  /** Every list endpoint returns an empty list (first-run state). */
+  empty?: boolean;
+  /** Every request fails with 500 (API error state). */
+  failing?: boolean;
+}
+
+function json(route: Route, body: unknown, status = 200) {
+  return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+}
+
+function problem(route: Route, status: number, title: string) {
+  return route.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify({ title, detail: "" }) });
+}
+
+/** Serves the control-plane API from synthetic fixtures via page.route. */
+export async function mockApi(page: Page, opts: MockOptions = {}) {
+  const empty = opts.empty ?? false;
+
+  await page.route(`${API}/api/v1/**`, async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const method = route.request().method();
+    const seg = path.split("/").filter(Boolean);
+
+    if (path === "/auth/setup-status") return json(route, { initialized: true });
+    if (path === "/me") return json(route, data.me);
+    if (opts.failing) return problem(route, 500, "Internal Server Error");
+
+    if (method === "POST") {
+      if (path === "/auth/logout") return route.fulfill({ status: 204 });
+      return problem(route, 409, "Not available in UI tests");
+    }
+
+    // /twins/:id/events — a short SSE replay of a build.
+    if (seg[0] === "twins" && seg[2] === "events") {
+      const body = data.twinEvents.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+      return route.fulfill({ status: 200, contentType: "text/event-stream", body });
+    }
+
+    switch (seg[0]) {
+      case "assets":
+        if (seg.length === 1) return json(route, { assets: empty ? [] : data.assets });
+        if (seg[2] === "snapshots") return json(route, { snapshots: empty ? [] : data.snapshots });
+        if (seg[2] === "assessments") return json(route, { assessments: empty ? [] : data.assessments });
+        return json(route, data.assets.find((a) => a.id === seg[1]) ?? data.assets[0]);
+      case "assessments":
+        if (seg.length === 1) return json(route, { assessments: empty ? [] : data.assessments });
+        if (seg[2] === "gaps") return json(route, data.gaps);
+        if (seg[2] === "remediation") return json(route, data.remediation);
+        if (seg[2] === "diff") return json(route, data.diff);
+        return json(route, data.latestAssessment);
+      case "attack":
+        return json(route, data.catalog);
+      case "runs":
+        if (seg.length === 1) return json(route, { runs: empty ? [] : data.runs });
+        return json(route, data.runs.find((r) => r.id === seg[1]) ?? data.runs[0]);
+      case "twins":
+        if (seg.length === 1) return json(route, { twins: empty ? [] : data.twins });
+        return json(route, data.twins.find((t) => t.id === seg[1]) ?? data.twins[0]);
+      default:
+        return problem(route, 404, "Not Found");
+    }
+  });
+}
+
+export async function presetTheme(page: Page, theme: "dark" | "light") {
+  await page.addInitScript((t) => {
+    try {
+      localStorage.setItem("cd-theme", t);
+    } catch {
+      // ignore
+    }
+  }, theme);
+}
