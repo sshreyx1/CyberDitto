@@ -32,9 +32,14 @@ type Bundle struct {
 // psQuote renders s as a PowerShell single-quoted literal. Only reviewed
 // constants and IDs reach the script, but quoting is still applied to every
 // string so a stray apostrophe in a title can't break (or alter) it.
+// PowerShell also ends a single-quoted string at the typographic quotes
+// U+2018 to U+201B, so those are normalised to an apostrophe first.
 func psQuote(s string) string {
+	s = psQuoteChars.Replace(s)
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
+
+var psQuoteChars = strings.NewReplacer("‘", "'", "’", "'", "‚", "'", "‛", "'")
 
 // Render builds the bundle for an assessment's failed controls: an
 // automated, reversible fix where a template exists, a manual step

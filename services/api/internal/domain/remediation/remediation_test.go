@@ -252,3 +252,16 @@ func TestRender_ParsesAsPowerShell(t *testing.T) {
 		})
 	}
 }
+
+func TestPSQuote_TypographicQuotesCannotEndTheString(t *testing.T) {
+	for in, want := range map[string]string{
+		"it's":          "'it''s'",
+		"a’; rm -r C:":  "'a''; rm -r C:'",
+		"\u2018x\u201B": "'''x'''",
+		"plain":         "'plain'",
+	} {
+		if got := psQuote(in); got != want {
+			t.Errorf("psQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
