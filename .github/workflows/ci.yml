@@ -62,6 +62,15 @@ jobs:
       - name: Test collector
         working-directory: services/collector
         run: go test ./... -race -count=1
+      - name: Vet lab (labd, twin agent, protocol)
+        working-directory: services/lab
+        run: go vet ./... && GOOS=windows go vet ./...
+      - name: Test lab
+        working-directory: services/lab
+        run: go test ./... -race -count=1
+      - name: Build twin agent for Windows
+        working-directory: services/lab
+        run: GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/twin-agent
 
   web:
     name: Web build / typecheck

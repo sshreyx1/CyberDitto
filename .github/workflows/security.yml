@@ -42,3 +42,6 @@ jobs:
       - name: govulncheck (collector)
         working-directory: services/collector
         run: govulncheck ./...
+      - name: govulncheck (lab)
+        working-directory: services/lab
+        run: govulncheck ./...
