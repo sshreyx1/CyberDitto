@@ -1,0 +1,451 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { CircleDashed, Download, ExternalLink, Grid3x3, TriangleAlert } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  CodeBlock,
+  cn,
+  EmptyState,
+  ErrorNotice,
+  Panel,
+  Segmented,
+  Sheet,
+  SheetContent,
+  SheetSection,
+  Skeleton,
+  toast,
+  type BadgeTone,
+} from "@cyberditto/ui";
+import { api, ApiError, type AttackCatalog, type CatalogTest, type EmulationRun, type GapsResult, type Outcome, type Severity } from "@/lib/api";
+import { attackUrl, tacticsFor, TACTICS, techniqueName, UNMAPPED_TACTIC, type Tactic } from "@/lib/attack";
+import { formatDateTime, formatRelative, newestFirst, plural } from "@/lib/format";
+import { OUTCOME, OUTCOME_RANK, OutcomePill, SeverityLabel } from "@/lib/status";
+import { downloadReport } from "@/components/report-export";
+import { Page, PageHeader } from "@/components/page";
+
+interface Observation {
+  runId: string;
+  testName: string;
+  outcome: Outcome;
+  at: string;
+}
+
+interface TechniqueCell {
+  id: string;
+  name: string;
+  tactics: string[];
+  tests: CatalogTest[];
+  observations: Observation[];
+  gaps: { control_id: string; title: string; severity: Severity }[];
+  best: Outcome | null;
+}
+
+type Layer = "outcome" | "exposure";
+
+const CELL_TONE: Record<BadgeTone, string> = {
+  blocked: "border-blocked/35 bg-blocked/[0.12]",
+  detected: "border-detected/35 bg-detected/[0.12]",
+  logged: "border-logged/35 bg-logged/[0.12]",
+  missed: "border-missed/40 bg-missed/[0.14]",
+  neutral: "border-line-strong bg-active",
+  danger: "border-danger/40 bg-danger/[0.12]",
+  outline: "border-line-strong bg-hover",
+  accent: "border-accent/35 bg-accent-soft",
+};
+
+const ICON_TONE: Record<BadgeTone, string> = {
+  blocked: "text-blocked",
+  detected: "text-detected",
+  logged: "text-logged",
+  missed: "text-missed",
+  neutral: "text-subtle",
+  danger: "text-danger",
+  outline: "text-subtle",
+  accent: "text-accent",
+};
+
+function buildCells(catalog: AttackCatalog | null, runs: EmulationRun[], gaps: GapsResult | null): TechniqueCell[] {
+  const cells = new Map<string, TechniqueCell>();
+  const get = (id: string, name?: string): TechniqueCell => {
+    let c = cells.get(id);
+    if (!c) {
+      c = { id, name: techniqueName(id, name), tactics: tacticsFor(id), tests: [], observations: [], gaps: [], best: null };
+      cells.set(id, c);
+    } else if (name && c.name === id) {
+      c.name = name;
+    }
+    return c;
+  };
+  catalog?.tests.forEach((t) => get(t.technique_id, t.technique_name).tests.push(t));
+  runs.forEach((r) =>
+    r.executions.forEach((e) => get(e.technique_id).observations.push({ runId: r.id, testName: e.test_name, outcome: e.outcome, at: e.started_at })),
+  );
+  gaps?.gaps.forEach((g) => g.techniques.forEach((t) => get(t.technique_id).gaps.push({ control_id: g.control_id, title: g.title, severity: g.severity })));
+  cells.forEach((c) => {
+    const ranks = c.observations.map((o) => OUTCOME_RANK.indexOf(o.outcome));
+    c.best = ranks.length ? (OUTCOME_RANK[Math.min(...ranks)] ?? null) : null;
+  });
+  return [...cells.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function exposureTone(n: number): BadgeTone {
+  if (n === 0) return "outline";
+  if (n >= 3) return "missed";
+  return "logged";
+}
+
+function cellTone(cell: TechniqueCell, layer: Layer): BadgeTone {
+  if (layer === "exposure") return exposureTone(cell.gaps.length);
+  return cell.best ? OUTCOME[cell.best].tone : "outline";
+}
+
+function Cell({ cell, layer, onOpen }: { cell: TechniqueCell; layer: Layer; onOpen: () => void }) {
+  const tone = cellTone(cell, layer);
+  const status =
+    layer === "exposure"
+      ? cell.gaps.length > 0
+        ? `${plural(cell.gaps.length, "failed control")}`
+        : "No failed controls"
+      : cell.best
+        ? OUTCOME[cell.best].label
+        : "Untested";
+  const icon = layer === "exposure" ? (cell.gaps.length > 0 ? <TriangleAlert /> : null) : cell.best ? OUTCOME[cell.best].icon : <CircleDashed />;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "group w-full rounded-md border px-2 py-1.5 text-left transition-[border-color,filter] duration-100 hover:brightness-110 hover:border-fg/40",
+        CELL_TONE[tone],
+      )}
+    >
+      <span className="flex items-center justify-between gap-1">
+        <span className="font-mono text-2xs text-muted">{cell.id}</span>
+        <span className={cn("inline-flex [&_svg]:size-3", ICON_TONE[tone])} aria-hidden>
+          {icon}
+        </span>
+      </span>
+      <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-fg">{cell.name}</span>
+      <span className="sr-only">: {status}.</span>
+      <span className="mt-1 flex items-center gap-2 text-2xs text-subtle">
+        {cell.observations.length > 0 && <span>{plural(cell.observations.length, "result")}</span>}
+        {cell.gaps.length > 0 && layer === "outcome" && (
+          <span className="inline-flex items-center gap-0.5 text-logged">
+            <TriangleAlert className="size-2.5" aria-hidden />
+            {cell.gaps.length}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function Legend({ layer }: { layer: Layer }) {
+  const items: { tone: BadgeTone; icon: React.ReactNode; label: string }[] =
+    layer === "outcome"
+      ? [
+          ...(["blocked", "detected", "logged", "missed", "not_executed"] as Outcome[]).map((o) => ({ tone: OUTCOME[o].tone, icon: OUTCOME[o].icon, label: OUTCOME[o].label })),
+          { tone: "outline", icon: <CircleDashed />, label: "Untested" },
+        ]
+      : [
+          { tone: "missed", icon: <TriangleAlert />, label: "3+ failed controls" },
+          { tone: "logged", icon: <TriangleAlert />, label: "1–2 failed controls" },
+          { tone: "outline", icon: null, label: "None" },
+        ];
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label="Legend">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-1.5 text-xs text-muted">
+          <span className={cn("inline-flex size-4 items-center justify-center rounded-[4px] border [&_svg]:size-2.5", CELL_TONE[i.tone], ICON_TONE[i.tone])} aria-hidden>
+            {i.icon}
+          </span>
+          {i.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TechniqueDrawer({ cell, latestAssessmentId, onClose }: { cell: TechniqueCell | null; latestAssessmentId?: string; onClose: () => void }) {
+  return (
+    <Sheet open={cell !== null} onOpenChange={(o) => !o && onClose()}>
+      {cell && (
+        <SheetContent
+          size="lg"
+          title={cell.name}
+          meta={
+            <>
+              <Badge tone="outline">
+                <span className="font-mono">{cell.id}</span>
+              </Badge>
+              {cell.best ? <OutcomePill outcome={cell.best} /> : <Badge tone="outline">Untested</Badge>}
+            </>
+          }
+          description={
+            cell.tactics.length > 0
+              ? cell.tactics.map((t) => TACTICS.find((x) => x.shortname === t)?.name ?? t).join(" · ")
+              : "Tactic not in the local reference table"
+          }
+        >
+          <SheetSection title={`Results (${cell.observations.length})`}>
+            {cell.observations.length === 0 ? (
+              <p className="text-sm text-subtle">No run has executed a test for this technique yet.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {newestFirst(cell.observations.map((o) => ({ ...o, created_at: o.at }))).map((o, i) => (
+                  <li key={`${o.runId}-${i}`} className="flex items-center gap-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-fg">{o.testName}</span>
+                      <Link href={`/emulation/runs/${o.runId}`} className="text-xs text-subtle hover:text-fg hover:underline">
+                        run <span className="font-mono">{o.runId.slice(0, 8)}</span> · {formatRelative(o.at)}
+                      </Link>
+                    </span>
+                    <OutcomePill outcome={o.outcome} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SheetSection>
+          <SheetSection title={`Failed controls that enable it (${cell.gaps.length})`}>
+            {cell.gaps.length === 0 ? (
+              <p className="text-sm text-subtle">None in the latest assessment.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {cell.gaps.map((g) => (
+                  <li key={g.control_id} className="flex items-center gap-2 text-sm">
+                    <span className="font-mono text-xs text-subtle">{g.control_id}</span>
+                    {latestAssessmentId ? (
+                      <Link href={`/assessments/${latestAssessmentId}`} className="min-w-0 flex-1 truncate text-fg hover:underline">
+                        {g.title}
+                      </Link>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate text-fg">{g.title}</span>
+                    )}
+                    <SeverityLabel severity={g.severity} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SheetSection>
+          <SheetSection title={`Catalog tests (${cell.tests.length})`}>
+            {cell.tests.length === 0 ? (
+              <p className="text-sm text-subtle">The pinned catalog has no curated test for this technique.</p>
+            ) : (
+              <div className="space-y-4">
+                {cell.tests.map((t) => (
+                  <div key={t.guid}>
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-fg">
+                      {t.name}
+                      <Badge size="sm" tone={t.risk_tier === "intrusive" ? "logged" : "outline"}>
+                        {t.risk_tier}
+                      </Badge>
+                      {t.elevation_required && (
+                        <Badge size="sm" tone="outline">
+                          elevated
+                        </Badge>
+                      )}
+                    </p>
+                    {t.description && <p className="mt-1 text-xs text-subtle">{t.description}</p>}
+                    <CodeBlock className="mt-2" caption={`${t.executor} command`}>
+                      {t.command}
+                    </CodeBlock>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SheetSection>
+          <SheetSection title="Reference">
+            <a href={attackUrl(cell.id)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-sm text-fg hover:underline">
+              {cell.id} on attack.mitre.org
+              <ExternalLink className="size-3.5 text-subtle" aria-hidden />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </SheetSection>
+        </SheetContent>
+      )}
+    </Sheet>
+  );
+}
+
+function AttackMatrix() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const selectedId = params.get("technique");
+  const [catalog, setCatalog] = useState<AttackCatalog | null>(null);
+  const [runs, setRuns] = useState<EmulationRun[] | null>(null);
+  const [gaps, setGaps] = useState<GapsResult | null>(null);
+  const [latestId, setLatestId] = useState<string | undefined>();
+  const [latestAt, setLatestAt] = useState<string | undefined>();
+  const [errors, setErrors] = useState<string[]>([]);
+  const [layer, setLayer] = useState<Layer>("outcome");
+  const [showEmpty, setShowEmpty] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.allSettled([api.getAttackCatalog(), api.listRuns(), api.listAssessments()]).then(([c, r, a]) => {
+      if (cancelled) return;
+      const errs: string[] = [];
+      if (c.status === "fulfilled") setCatalog(c.value);
+      else errs.push("Catalog could not be loaded");
+      if (r.status === "fulfilled") setRuns(r.value.runs);
+      else {
+        setRuns([]);
+        errs.push("Runs could not be loaded");
+      }
+      if (a.status === "fulfilled") {
+        const latest = newestFirst(a.value.assessments)[0];
+        setLatestId(latest?.id);
+        setLatestAt(latest?.created_at);
+        if (latest) {
+          api
+            .getGaps(latest.id)
+            .then((g) => !cancelled && setGaps(g))
+            .catch(() => !cancelled && setErrors((e) => [...e, "Gaps could not be loaded"]));
+        }
+      } else errs.push("Assessments could not be loaded");
+      setErrors(errs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const cells = useMemo(() => buildCells(catalog, runs ?? [], gaps), [catalog, runs, gaps]);
+  const loading = runs === null;
+
+  const columns = useMemo(() => {
+    const cols: { tactic: Tactic; cells: TechniqueCell[] }[] = TACTICS.map((t) => ({ tactic: t, cells: cells.filter((c) => c.tactics.includes(t.shortname)) }));
+    const unmapped = cells.filter((c) => c.tactics.length === 0);
+    if (unmapped.length) cols.push({ tactic: UNMAPPED_TACTIC, cells: unmapped });
+    return showEmpty ? cols : cols.filter((c) => c.cells.length > 0);
+  }, [cells, showEmpty]);
+
+  const selected = selectedId ? (cells.find((c) => c.id === selectedId) ?? null) : null;
+  const tested = cells.filter((c) => c.best !== null).length;
+
+  function open(id: string | null) {
+    router.replace(id ? `/attack?technique=${encodeURIComponent(id)}` : "/attack", { scroll: false });
+  }
+
+  async function onExport() {
+    if (!latestId) return;
+    setExporting(true);
+    try {
+      await downloadReport(latestId, "navigator");
+    } catch (err) {
+      toast.error("Export failed", { description: err instanceof ApiError ? err.message : undefined });
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <Page wide>
+      <PageHeader
+        title="ATT&CK coverage"
+        description={
+          loading
+            ? "Loading…"
+            : `${plural(cells.length, "technique")} from the catalog, runs and gaps · ${tested} with results. Each cell shows the strongest defensive outcome any run recorded.`
+        }
+        actions={
+          <Button onClick={onExport} disabled={!latestId} loading={exporting} leadingIcon={<Download />} title={latestId ? "Navigator layer for the latest assessment" : "Needs an assessment"}>
+            Navigator layer
+          </Button>
+        }
+      />
+
+      {errors.length > 0 && <ErrorNotice className="mb-4">{errors.join(" · ")}</ErrorNotice>}
+
+      <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Segmented<Layer>
+          label="Layer"
+          value={layer}
+          onValueChange={setLayer}
+          options={[
+            { value: "outcome", label: "Best outcome" },
+            { value: "exposure", label: "Exposure" },
+          ]}
+        />
+        <Legend layer={layer} />
+        <label className="ml-auto flex items-center gap-2 text-xs text-muted">
+          <Checkbox checked={showEmpty} onCheckedChange={(v) => setShowEmpty(v === true)} />
+          Show empty tactics
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="flex gap-2 overflow-hidden" role="status" aria-label="Loading matrix">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="w-40 shrink-0 space-y-2">
+              <Skeleton className="h-9" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+            </div>
+          ))}
+        </div>
+      ) : cells.length === 0 ? (
+        <Panel>
+          <EmptyState icon={<Grid3x3 />} title="No techniques to show" description="Techniques appear from the attack catalog, from runs, and from gaps in the latest assessment." />
+        </Panel>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label="ATT&CK matrix" tabIndex={0}>
+          <div className="flex min-w-max divide-x divide-line">
+            {columns.map(({ tactic, cells: list }) => (
+              <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0 bg-surface">
+                <header className="sticky top-0 border-b border-line bg-surface px-2.5 py-2">
+                  <h2 className="truncate text-xs font-medium text-fg">{tactic.name}</h2>
+                  <p className="font-mono text-2xs text-faint">
+                    {tactic.id || "—"} · {list.length}
+                  </p>
+                </header>
+                <ul className="space-y-1.5 p-1.5">
+                  {list.length === 0 ? (
+                    <li className="px-1 py-2 text-2xs text-faint">—</li>
+                  ) : (
+                    list.map((c) => (
+                      <li key={c.id}>
+                        <Cell cell={c} layer={layer} onOpen={() => open(c.id)} />
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+      {gaps && latestAt && (
+        <p className="mt-3 text-xs text-subtle">
+          Exposure counts failed controls from the{" "}
+          <Link href={`/assessments/${gaps.assessment_id}`} className="underline underline-offset-2 hover:text-fg">
+            latest assessment
+          </Link>{" "}
+          ({formatDateTime(latestAt)}).
+        </p>
+      )}
+
+      <TechniqueDrawer cell={selected} latestAssessmentId={latestId} onClose={() => open(null)} />
+    </Page>
+  );
+}
+
+export default function AttackPage() {
+  return (
+    <Suspense
+      fallback={
+        <Page wide>
+          <Skeleton className="h-6 w-48" />
+        </Page>
+      }
+    >
+      <AttackMatrix />
+    </Suspense>
+  );
+}
