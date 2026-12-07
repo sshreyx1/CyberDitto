@@ -32,11 +32,12 @@ const (
 )
 
 type Service struct {
-	repo   ports.IAMRepository
-	audit  ports.AuditRepository
-	hasher ports.PasswordHasher
-	tokens ports.TokenGenerator
-	now    func() time.Time
+	apiTokens ports.APITokenRepository // nil: API tokens disabled
+	repo      ports.IAMRepository
+	audit     ports.AuditRepository
+	hasher    ports.PasswordHasher
+	tokens    ports.TokenGenerator
+	now       func() time.Time
 }
 
 func NewService(repo ports.IAMRepository, auditRepo ports.AuditRepository, hasher ports.PasswordHasher, tokens ports.TokenGenerator) *Service {
@@ -165,9 +166,13 @@ func (s *Service) Logout(ctx context.Context, rawToken string) error {
 }
 
 // AuthContext is what middleware attaches to an authenticated request.
+// Scope is iam.ScopeFull for a browser session and the token's scope for
+// an API token; TokenID is set only for API tokens.
 type AuthContext struct {
 	User       iam.User
 	Membership iam.Membership
+	Scope      iam.Scope
+	TokenID    *uuid.UUID
 }
 
 // Authenticate resolves a raw session-cookie token to the user and their
