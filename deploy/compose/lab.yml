@@ -1,0 +1,32 @@
+# The real lab: labd + QEMU/KVM (docs/lab.md). Run alongside dev.yml:
+#
+#   docker compose -f deploy/compose/lab.yml --env-file .env up -d --build
+#
+# Requires /dev/kvm on the Docker host (Linux, or WSL2 / Docker Desktop
+# with nested virtualisation on Windows). labd's control API is published
+# on loopback only; twins have no network route at all except their own
+# agent gateway socket inside this container.
+name: cyberditto-lab
+
+services:
+  lab:
+    build:
+      context: ../..
+      dockerfile: deploy/lab/Dockerfile
+    image: cyberditto-lab:dev
+    restart: unless-stopped
+    devices:
+      - /dev/kvm:/dev/kvm
+    environment:
+      LABD_TOKEN: ${CD_LAB_TOKEN:?set CD_LAB_TOKEN in .env (task doctor -- --fix generates one)}
+      LABD_MAX_RUNNING: ${CD_LAB_MAX_RUNNING:-1}
+    ports:
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - lab:/lab
+
+volumes:
+  lab:
+    # Fixed name so the golden image survives `compose down` and is shared
+    # with the one-off `golden-build` container.
+    name: cyberditto-lab
