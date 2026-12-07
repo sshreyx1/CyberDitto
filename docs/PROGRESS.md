@@ -2,7 +2,7 @@
 
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
-**Current phase:** 7 (website, docs, demo) built on branch `phase-7/website`, see the Phase 7 section below. Before that, 6 (Ditto Copilot + MCP) built on branch `phase-6/copilot-local`, local-only per ADR 0015; Phase 6.5 (console design) next. Phases 2–5 are complete except the parts that need the owner-blocked real `LabProvider` (`docs/OWNER_TODO.md` items 6–7): Hyper-V twins, Fidelity Score, Wazuh SCA, real test execution, Caldera, and the re-test loop. Console UI is deliberately plain until the Phase 6.5 design phase (`docs/adr/0013`).
+**Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). Branch stack, each waiting for a PR into `main`: `phase-2/qemu-lab` → `phase-6.5/console-ui` → `phase-6/copilot-local` → `phase-7/website` → `phase-8/launch`. What is still not built is listed under "Next action".
 **Last updated:** 2026-12-08.
 
 ## Phase 0 checklist
@@ -57,7 +57,7 @@ Phase 1 is otherwise complete: the full journey (login → create a fake twin �
 - [x] **Assets and snapshot upload** (`POST /api/v1/assets/{id}/snapshots`): the collector's file as-is, 5 MiB cap (1 MiB elsewhere), strict schema-v1 validation, immutable gapless versions per asset (advisory lock), SHA-256 of the exact bytes stored, optional `X-Snapshot-SHA256` integrity check (verified: the stored digest equals the one the collector prints; a wrong digest is rejected with 422). Console pages to register assets, upload, and see versions.
 - [x] **Twins persist in Postgres** (`twins` + new `twin_events`, migration 0002, RLS) and require a real snapshot in the caller's workspace (422 otherwise). SSE honours `Last-Event-ID`.
 - [x] authZ matrix covers every gated route × every role × approver on/off, plus a no-session → 401 sweep.
-- [ ] Hyper-V `LabProvider`, mTLS lab gateway, twin-agent enrolment — **owner-blocked**, see `docs/OWNER_TODO.md` items 6–7 (Windows evaluation image/VHDX decision, Wazuh hardware layout decision) and the need for a real Hyper-V-capable host to build/test against.
+- [x] Real `LabProvider`, mTLS lab gateway, twin agent: built on QEMU/KVM instead of Hyper-V (Windows 11 Home has no Hyper-V; `docs/adr/0017-qemu-kvm-lab-provider.md`), branch `phase-2/qemu-lab`. Verified on real hardware 2026-12-08, see "Real lab verification".
 - [ ] `ApplyConfig` from snapshot + re-collect + Fidelity Score — depends on the above.
 - [ ] Twin detail UI (fidelity ring, config diff, resource metrics) — depends on the above.
 
@@ -175,7 +175,7 @@ Visual language recorded in `docs/adr/0016-console-visual-language.md`.
   - topology view
   - config diff view
   - separate Gaps/Reports/Settings pages
-  - running the e2e suite in CI
+  - ~~running the e2e suite in CI~~ (done in Phase 7: `ci.yml` web job)
 
 ## Phase 7 website, docs and demo (2026-12-08, branch `phase-7/website`)
 
@@ -192,17 +192,70 @@ Design and trade-offs in `docs/adr/0018-website-and-demo.md`. Branched from `pha
   - Lighthouse 12.6.1 on `/` against `next start` with Playwright's Chromium: desktop preset 100/100/100/100; default mobile preset performance 92, accessibility 100, best practices 100, SEO 100. The mobile LCP element is the hero heading (render delay under simulated throttling), so the §10 target of ≥ 95 is not met on mobile yet. Only `/` was measured.
 - [ ] Not done:
   - mobile Lighthouse performance ≥ 95 on `/`, and Lighthouse on the other pages
-  - running the e2e suite in CI (unchanged from Phase 6.5)
+  - ~~running the e2e suite in CI~~ (done: `ci.yml` web job runs typecheck, lint, build and the Playwright suite)
   - deployment, domain and analytics (owner items 9–10)
   - the demo was checked in Chromium only
 
+## Real lab verification (2026-12-08)
+
+On this Windows 11 Home host, with the lab in Docker Desktop's WSL2 VM (`docs/lab.md`):
+
+- `task doctor` passes: KVM, Docker, ports (the local model moved to 21434 because Windows reserves 11429–11928), configuration.
+- Golden image: unattended Windows 11 Enterprise LTSC Evaluation install, 115 min, 10.8 GiB, Secure Boot and a software TPM. The evaluation ISO in use is past its licence date; the desktop shows "Windows License is expired". The VM clock was not changed to hide that (`docs/OWNER_TODO.md` item 6).
+- The API on `CD_LAB_PROVIDER=qemu` with a fresh Postgres. This host's pseudonymised snapshot was uploaded, and a twin was built in 5.5 min. It went through requested, imaging, provisioning, applying, verifying and ready.
+- Fidelity 97.06 %: 33 of 34 compared settings match. The one mismatch is the OS build (26100 in the twin, 26300 here). Nine known gaps are listed in the report.
+- Discovery run, six Atomic Red Team tests:
+  - All seven preflight checks passed, including isolation: `restrict=on` user networking, the only forward is the agent socket, and an in-twin egress probe found all 7 targets unreachable.
+  - Each test really ran in `DITTO-TWIN`. Its output is stored as evidence (`net user`, `systeminfo`, `ipconfig /all`, the firewall rules, `tasklist`).
+  - All six were classified `missed`. That is correct for a stock configuration with no process-creation auditing or script-block logging.
+  - The twin was reverted after the run.
+- Copilot against that real data with the local model:
+  - The intent router, tools and citations work, and the unsafe request was refused.
+  - Testing found four problems, all fixed (ADR 0015 amendment):
+    - The `qwen3:4b` tag is now a thinking-only build that ignores `think:false`.
+    - Answers did not fit the 90 s timeout at about 6 tokens a second on CPU.
+    - Uncited answers were stored.
+    - The template printed "missed: missed:" and a wrong fake-provider note.
+  - After the fixes, answers are grounded and cited: 28 s for a short one, 145 s cold for a long one.
+
+## Phase 8 hardening and launch (2026-12-08, branch `phase-8/launch`)
+
+- [x] Self pen-test against an OWASP ASVS 4.0.3 L2 subset, plus LLM and lab questions: `docs/security-assessment.md`.
+  - No high-severity findings.
+  - Fixed: five medium findings (headers and HSTS, atomic setup, session idle and absolute timeouts, rate limiting behind a proxy, security-event logging) and five low ones.
+  - Accepted risks are recorded: no MFA yet, snapshots unencrypted at rest, plain HTTP to labd on a private link.
+  - Migration 0007 adds the session idle clock.
+- [x] Signed releases: `.github/workflows/release.yml` (tag `v*.*.*`).
+  - Images for api, web and lab go to GHCR with BuildKit SBOM and provenance, cosign keyless signatures, SPDX SBOM attestations and GitHub build-provenance attestations.
+  - The collector and MCP binaries come with a signed `SHA256SUMS`.
+  - Verification commands are in `docs/releases.md`.
+  - All action pins were resolved to commit SHAs from the GitHub API.
+  - **Not run yet**: it needs a pushed tag (owner item 11).
+- [x] Self-host guide (`docs/self-host.md`), backed by:
+  - `deploy/compose/selfhost.yml`: Postgres, a one-shot migrate, the API, web and Caddy, with `lab` and `ai` profiles
+  - `deploy/docker/{api,web}.Dockerfile`: non-root
+  - `deploy/caddy/Caddyfile`: TLS and headers, with a single origin
+- [x] Verified on this host: both images build (api 132 MB, web 289 MB), and the stack starts from empty volumes and turns healthy. Checked through Caddy over HTTPS:
+  - setup works once (second attempt 409)
+  - sign-in with a normalised email sets the `__Host-` cookie
+  - an asset can be created
+  - CSRF is refused (415 for text/plain, 403 cross-origin)
+  - a spoofed `X-Forwarded-For` is ignored
+  - CSP, HSTS and frame headers are present on the console and the API
+- [x] Backup and restore runbook (`docs/backup-restore.md`): `pg_dump` and `pg_restore` were run on the self-hosted stack. Data written after the dump was gone after the restore, and RLS and sign-in still worked.
+- [x] Upgrade guide (`docs/upgrade.md`).
+- [x] `.env.example`: removed the settings nothing read (passkey, envelope-key and blob settings suggested protections that don't exist). Added `CD_TRUSTED_PROXIES` and the web build variables.
+- [ ] Not done:
+  - demo video and README GIFs
+  - Scorecard
+  - branch protection (owner item 4)
+  - tag `v2.0.0`: after the PRs are merged, owner item 11
+
 ## Next action
 
-The real lab (Hyper-V `LabProvider`, lab gateway, twin agent, Fidelity Score) is **owner-blocked** (`docs/OWNER_TODO.md` items 6–7). Everything below can proceed without it:
-
-1. **Phase 6 follow-ups:** upgrade `next` past the security advisory, then exercise the Copilot page and drawer in a browser; try answers with a pulled local model (`docs/OWNER_TODO.md` item 8); console page for managing API tokens (API exists).
-2. **Phase 6.5, console UI design** — only after the functionality above is done (ADR 0013).
-3. PDF report; asset criticality so the gap exposure factor stops being 1.0.
-4. Collector: remaining categories (audit policy, scheduled tasks, shares, AppLocker/WDAC, firewall rules), output signing, fuzz tests, `--upload`.
-5. TOTP and WebAuthn passkeys; member management (invite users, change roles) so non-owner roles are reachable without test-only helpers.
-6. River queue / MinIO only when a feature needs them. Branch protection stays on `docs/OWNER_TODO.md` item 4.
+1. **Owner:** open PRs for the branch stack and merge in order (owner item 12), then tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
+2. Passkeys (WebAuthn) for owners and admins, and a password-change flow (security assessment A1). Member management (invite, change roles).
+3. Log the cause of 500s in handlers (A3); envelope encryption for snapshots at rest (A2).
+4. Copilot: accept range citations such as `[E2-E7]`; console page for API tokens (the API exists).
+5. Collector: remaining categories (audit policy, scheduled tasks, shares, AppLocker/WDAC, firewall rules), output signing, `--upload`.
+6. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
