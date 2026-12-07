@@ -1,0 +1,42 @@
+# CyberDitto reverse proxy (deploy/compose/selfhost.yml, docs/self-host.md).
+#
+# CD_SITE_ADDRESS is the public name, e.g. cyberditto.example.org (Caddy
+# gets and renews a certificate automatically), or "localhost" for a
+# machine-local install (Caddy's own local CA; trust it once with
+# `docker compose ... exec caddy caddy trust`).
+{
+	admin off
+}
+
+{$CD_SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		# Content-Security-Policy comes from the upstreams: a strict
+		# default-src 'none' from the API, the console's own from Next.js
+		# (apps/web/next.config.ts).
+		-Server
+		-X-Powered-By
+	}
+
+	# The API: /api/v1/* and its health check. Server-sent events (live run
+	# progress, twin builds, Copilot answers) must not be buffered.
+	handle /api/* {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
+	}
+	handle /healthz {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

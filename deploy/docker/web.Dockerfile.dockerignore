@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/.turbo
+**/test-results
+**/playwright-report
+**/tsconfig.tsbuildinfo
+.git
+docs
+services
+deploy/lab
+**/.env
+**/.env.*
+.secrets
+**/*.iso
+**/*.qcow2

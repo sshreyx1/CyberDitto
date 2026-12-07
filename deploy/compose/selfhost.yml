@@ -1,0 +1,140 @@
+# CyberDitto self-hosted stack (docs/self-host.md).
+#
+#   cp deploy/compose/selfhost.env.example deploy/compose/selfhost.env   # then fill it in
+#   docker compose -f deploy/compose/selfhost.yml --env-file deploy/compose/selfhost.env up -d
+#
+# One origin: Caddy terminates TLS and sends /api/* to the API and
+# everything else to the web app, so session cookies stay first-party and
+# Secure. Postgres and the API are on an internal network with no published
+# ports.
+# Real twins need /dev/kvm: start with --profile lab and set
+# CD_LAB_PROVIDER=qemu (docs/lab.md covers the golden image). Without it the
+# API runs on the fake provider.
+
+name: cyberditto
+
+x-api-env: &api-env
+  CD_ENV: prod
+  CD_API_ADDR: ":8080"
+  CD_APP_DATABASE_URL: postgres://cyberditto_app:${CD_APP_DB_PASSWORD:?set CD_APP_DB_PASSWORD}@postgres:5432/cyberditto?sslmode=disable
+  CD_ALLOWED_ORIGINS: ${CD_PUBLIC_URL:?set CD_PUBLIC_URL}
+  # Believe Caddy's X-Forwarded-For so rate limits and logs see real client
+  # addresses. The API publishes no port, so only containers on this
+  # stack's internal network can reach it; trusting the private ranges
+  # means trusting those, whatever subnet Docker picks.
+  CD_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  CD_LAB_PROVIDER: ${CD_LAB_PROVIDER:-fake}
+  CD_LAB_URL: http://lab:7070
+  CD_LAB_TOKEN: ${CD_LAB_TOKEN:-}
+  CD_AI_ENABLED: ${CD_AI_ENABLED:-false}
+  CD_AI_PROVIDER: ${CD_AI_PROVIDER:-local}
+  CD_AI_LOCAL_URL: http://ollama:11434
+  CD_AI_MODEL: ${CD_AI_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
+
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cyberditto
+      POSTGRES_PASSWORD: ${CD_DB_ADMIN_PASSWORD:?set CD_DB_ADMIN_PASSWORD}
+      POSTGRES_DB: cyberditto
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks: [internal]
+    healthcheck:
+      # Over TCP: on first start the image runs a temporary, socket-only
+      # server while it initialises, which a socket check would accept.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cyberditto -d cyberditto"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot: apply migrations, then give the app role its login. Runs on
+  # every `up`, so an upgrade migrates before the new API starts.
+  migrate:
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:-latest}
+    build: { context: ../.., dockerfile: deploy/docker/api.Dockerfile }
+    entrypoint: ["/bin/sh", "-c", "cyberditto-migrate up && cyberditto-migrate grant-app-login"]
+    environment:
+      CD_DATABASE_URL: postgres://cyberditto:${CD_DB_ADMIN_PASSWORD}@postgres:5432/cyberditto?sslmode=disable
+      CD_APP_DB_PASSWORD: ${CD_APP_DB_PASSWORD}
+    networks: [internal]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:-latest}
+    build: { context: ../.., dockerfile: deploy/docker/api.Dockerfile }
+    restart: unless-stopped
+    environment: *api-env
+    volumes:
+      - api_secrets:/var/lib/cyberditto/secrets
+    networks: [internal]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-web:${CD_VERSION:-latest}
+    build: { context: ../.., dockerfile: deploy/docker/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_SITE_URL: ${CD_PUBLIC_URL}
+    networks: [internal]
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "${CD_HTTP_PORT:-80}:80"
+      - "${CD_HTTPS_PORT:-443}:443"
+    environment:
+      CD_SITE_ADDRESS: ${CD_SITE_ADDRESS:?set CD_SITE_ADDRESS}
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal, edge]
+    depends_on: [api, web]
+
+  # Optional real lab: labd + QEMU/KVM. Twins have no network route except
+  # their own agent socket inside this container (docs/adr/0017).
+  lab:
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-lab:${CD_VERSION:-latest}
+    build: { context: ../.., dockerfile: deploy/lab/Dockerfile }
+    profiles: ["lab"]
+    restart: unless-stopped
+    devices:
+      - /dev/kvm:/dev/kvm
+    environment:
+      LABD_TOKEN: ${CD_LAB_TOKEN:-}
+      LABD_MAX_RUNNING: ${CD_LAB_MAX_RUNNING:-1}
+    volumes:
+      - lab:/lab
+    networks: [internal]
+
+  # Optional local model for the Copilot: --profile ai, then
+  #   docker compose ... exec ollama ollama pull qwen3:4b-instruct-2507-q4_K_M
+  ollama:
+    image: ollama/ollama:0.40.21
+    profiles: ["ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    # edge too, so `ollama pull` can download the model weights.
+    networks: [internal, edge]
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+volumes:
+  pg_data:
+  api_secrets:
+  caddy_data:
+  caddy_config:
+  ollama:
+  lab:
+    name: cyberditto-lab
