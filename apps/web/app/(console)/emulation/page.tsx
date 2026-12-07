@@ -2,16 +2,54 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronRight, Circle, CircleCheck, Crosshair, History, Layers, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  CodeBlock,
+  cn,
+  EmptyState,
+  ErrorNotice,
+  Panel,
+  PanelHeader,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  StatusPill,
+  Table,
+  TableContainer,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@cyberditto/ui";
 import { api, ApiError, type AttackCatalog, type EmulationRun, type Twin } from "@/lib/api";
+import { formatDateTime, formatRelative, plural } from "@/lib/format";
+import { RunStatusPill } from "@/lib/status";
+import { OutcomeSummary } from "@/components/outcome-summary";
+import { Page, PageHeader } from "@/components/page";
 
-const STATUS_COLOR: Record<string, string> = {
-  completed: "text-emerald-400",
-  running: "text-sky-400",
-  aborted: "text-amber-400",
-  failed: "text-rose-400",
-  preflight_failed: "text-rose-400",
-};
+function ReadyItem({ ok, children, pending }: { ok: boolean; pending?: boolean; children: ReactNode }) {
+  return (
+    <li className="flex items-start gap-2 py-1.5 text-sm">
+      {ok ? (
+        <CircleCheck className="mt-0.5 size-4 shrink-0 text-blocked" aria-hidden />
+      ) : (
+        <Circle className={cn("mt-0.5 size-4 shrink-0", pending ? "text-faint" : "text-missed")} aria-hidden />
+      )}
+      <span className={ok ? "text-fg" : "text-muted"}>
+        {children}
+        <span className="sr-only">{ok ? " (done)" : " (not yet)"}</span>
+      </span>
+    </li>
+  );
+}
 
 export default function EmulationPage() {
   const router = useRouter();
@@ -23,6 +61,7 @@ export default function EmulationPage() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openTest, setOpenTest] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([api.getAttackCatalog(), api.listTwins(), api.listRuns()])
@@ -54,159 +93,270 @@ export default function EmulationPage() {
     }
   }
 
-  if (!catalog) return <p className="text-sm text-zinc-500">{error ?? "Loading..."}</p>;
-
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold">Emulation</h1>
-        <p className="text-sm text-zinc-400">
-          Curated Atomic Red Team tests, pinned to{" "}
-          <span className="font-mono">
-            {catalog.repository}@{catalog.commit.slice(0, 12)}
-          </span>{" "}
-          ({catalog.commit_date}, {catalog.license}).{" "}
-          {catalog.verified ? (
-            <span className="text-emerald-400">Catalog verified.</span>
-          ) : (
-            <span className="text-rose-400">Catalog NOT verified — every run will be refused: {catalog.verification_detail}</span>
-          )}
-        </p>
-      </div>
-
-      <form onSubmit={onStart} className="space-y-4 rounded-lg border border-white/10 p-4 text-sm">
-        <h2 className="font-medium">Start a run</h2>
-        <div className="flex flex-wrap gap-4">
-          <label className="block">
-            <span className="mb-1 block text-zinc-400">Twin (built twins only)</span>
-            <select
-              value={twinId}
-              onChange={(e) => setTwinId(e.target.value)}
-              required
-              className="rounded-lg border border-white/10 bg-black/30 px-3 py-2"
-            >
-              <option value="">Choose a twin…</option>
-              {twins.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id.slice(0, 8)} · {t.state}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-zinc-400">Scenario</span>
-            <select
-              value={scenarioId}
-              onChange={(e) => setScenarioId(e.target.value)}
-              className="rounded-lg border border-white/10 bg-black/30 px-3 py-2"
-            >
-              {catalog.scenarios.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.test_guids.length} tests)
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {twins.length === 0 && (
-          <p className="text-zinc-500">
-            No built twins. <Link href="/assets" className="underline">Build one from an asset&apos;s snapshot</Link> first.
-          </p>
-        )}
-
-        {scenario && (
-          <div>
-            <p className="text-zinc-400">{scenario.description}</p>
-            <table className="mt-2 w-full text-left">
-              <thead className="text-zinc-500">
-                <tr>
-                  <th className="py-1">Technique</th>
-                  <th>Test</th>
-                  <th>Tier</th>
-                  <th>Elevated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scenarioTests.map((t) => (
-                  <tr key={t.guid} className="border-t border-white/10 align-top">
-                    <td className="py-1 font-mono text-xs">
-                      {t.technique_id}
-                      <div className="font-sans text-zinc-500">{t.technique_name}</div>
-                    </td>
-                    <td>
-                      <details>
-                        <summary className="cursor-pointer">{t.name}</summary>
-                        <p className="mt-1 text-xs text-zinc-400">{t.curation_note}</p>
-                        <pre className="mt-1 overflow-x-auto rounded bg-black/30 p-2 text-xs">{t.command}</pre>
-                        {t.cleanup && (
-                          <pre className="mt-1 overflow-x-auto rounded bg-black/30 p-2 text-xs">cleanup: {t.cleanup}</pre>
-                        )}
-                      </details>
-                    </td>
-                    <td className={t.risk_tier === "intrusive" ? "text-amber-400" : "text-zinc-300"}>{t.risk_tier}</td>
-                    <td>{t.elevation_required ? "yes" : "no"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+  if (!catalog) {
+    return (
+      <Page>
+        {error ? (
+          <ErrorNotice>{error}</ErrorNotice>
+        ) : (
+          <div role="status" aria-label="Loading emulation">
+            <Skeleton className="mb-2 h-6 w-40" />
+            <Skeleton className="mb-6 h-4 w-96" />
+            <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+              <Skeleton className="h-96 rounded-lg" />
+              <Skeleton className="h-64 rounded-lg" />
+            </div>
           </div>
         )}
+      </Page>
+    );
+  }
 
-        <label className="flex items-start gap-2">
-          <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-1" />
-          <span>{catalog.authorisation_statement}</span>
-        </label>
-        <p className="text-xs text-zinc-500">
-          Preflight checks the twin is built, the lab is isolated, the catalog is verified, every test is from the catalog
-          and not destructive, the run is within limits ({catalog.limits.max_tests_per_run} tests,{" "}
-          {catalog.limits.max_run_seconds / 60} min), and you are an approver who acknowledged the statement above. A refused
-          run is still recorded, with the reason.
-        </p>
-        {error && <p className="text-rose-400">{error}</p>}
-        <button
-          type="submit"
-          disabled={busy || !twinId}
-          className="rounded-lg bg-violet-600 px-4 py-2 font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-        >
-          {busy ? "Starting..." : "Run preflight and start"}
-        </button>
+  const withinLimits = scenarioTests.length > 0 && scenarioTests.length <= catalog.limits.max_tests_per_run;
+  const intrusive = scenarioTests.filter((t) => t.risk_tier === "intrusive").length;
+
+  return (
+    <Page wide>
+      <PageHeader
+        title="Emulation"
+        meta={
+          catalog.verified ? (
+            <StatusPill tone="blocked" icon={<ShieldCheck />} label="Catalog verified" />
+          ) : (
+            <StatusPill tone="danger" icon={<ShieldX />} label="Catalog not verified" />
+          )
+        }
+        description={
+          <>
+            Curated Atomic Red Team tests, pinned to{" "}
+            <span className="font-mono text-xs text-muted">
+              {catalog.repository}@{catalog.commit.slice(0, 12)}
+            </span>{" "}
+            ({catalog.commit_date}, {catalog.license}).
+          </>
+        }
+      />
+
+      {!catalog.verified && (
+        <ErrorNotice className="mb-4" title="Catalog NOT verified — every run will be refused">
+          {catalog.verification_detail}
+        </ErrorNotice>
+      )}
+
+      <form onSubmit={onStart} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
+          <Panel aria-labelledby="twin-h">
+            <PanelHeader id="twin-h" title="1 · Target twin" description="Built twins only. Attacks never run against an asset." />
+            <div className="p-4">
+              {twins.length === 0 ? (
+                <EmptyState
+                  compact
+                  className="px-0 py-2"
+                  icon={<Layers />}
+                  title="No built twins"
+                  description={
+                    <>
+                      <Link href="/assets" className="underline underline-offset-2 hover:text-fg">
+                        Build one from an asset&apos;s snapshot
+                      </Link>{" "}
+                      first.
+                    </>
+                  }
+                />
+              ) : (
+                <Select value={twinId} onValueChange={setTwinId}>
+                  <SelectTrigger className="max-w-md" aria-label="Twin (built twins only)">
+                    <SelectValue placeholder="Choose a twin…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {twins.map((t) => (
+                      <SelectItem key={t.id} value={t.id} description={`${t.provider} · snapshot ${t.snapshot_id.slice(0, 8)}`}>
+                        <span className="font-mono">{t.id.slice(0, 8)}</span> · {t.state}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          </Panel>
+
+          <Panel aria-labelledby="scenario-h">
+            <PanelHeader id="scenario-h" title="2 · Scenario" description="A named set of catalog tests." />
+            <div role="radiogroup" aria-label="Scenario" className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              {catalog.scenarios.map((s) => {
+                const selected = s.id === scenarioId;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setScenarioId(s.id)}
+                    className={cn(
+                      "rounded-md border p-3 text-left transition-colors duration-100",
+                      selected ? "border-fg/40 bg-active" : "border-line hover:border-line-strong hover:bg-hover",
+                    )}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-fg">{s.name}</span>
+                      <span className="text-xs tabular-nums text-subtle">{plural(s.test_guids.length, "test")}</span>
+                    </span>
+                    <span className="mt-1 line-clamp-2 block text-xs text-subtle">{s.description}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {scenario && (
+              <TableContainer className="border-t border-line">
+                <Table>
+                  <THead>
+                    <TR>
+                      <TH className="w-8">
+                        <span className="sr-only">Expand</span>
+                      </TH>
+                      <TH>Technique</TH>
+                      <TH>Test</TH>
+                      <TH>Tier</TH>
+                      <TH>Elevated</TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {scenarioTests.map((t) => {
+                      const open = openTest === t.guid;
+                      return (
+                        <Fragment key={t.guid}>
+                          <TR data-interactive="true" onClick={() => setOpenTest(open ? null : t.guid)}>
+                            <TD>
+                              <button
+                                type="button"
+                                aria-expanded={open}
+                                aria-label={`${open ? "Hide" : "Show"} command for ${t.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenTest(open ? null : t.guid);
+                                }}
+                                className="inline-flex size-5 items-center justify-center rounded text-subtle hover:text-fg"
+                              >
+                                <ChevronRight className={cn("size-3.5 transition-transform duration-100", open && "rotate-90")} aria-hidden />
+                              </button>
+                            </TD>
+                            <TD>
+                              <span className="font-mono text-xs text-muted">{t.technique_id}</span>
+                              <span className="block text-xs text-subtle">{t.technique_name}</span>
+                            </TD>
+                            <TD className="text-fg">{t.name}</TD>
+                            <TD>
+                              {t.risk_tier === "intrusive" ? (
+                                <StatusPill tone="logged" icon={<ShieldAlert />} label="intrusive" />
+                              ) : (
+                                <Badge tone="outline">benign</Badge>
+                              )}
+                            </TD>
+                            <TD className="text-muted">{t.elevation_required ? "yes" : "no"}</TD>
+                          </TR>
+                          {open && (
+                            <TR>
+                              <TD colSpan={5} className="bg-inset py-3">
+                                {t.curation_note && <p className="mb-2 text-xs text-subtle">{t.curation_note}</p>}
+                                <CodeBlock caption={`${t.executor} command`}>{t.command}</CodeBlock>
+                                {t.cleanup && (
+                                  <CodeBlock caption="cleanup" className="mt-2">
+                                    {t.cleanup}
+                                  </CodeBlock>
+                                )}
+                              </TD>
+                            </TR>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </TBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Panel>
+        </div>
+
+        <Panel className="lg:sticky lg:top-16" aria-labelledby="preflight-h">
+          <PanelHeader id="preflight-h" title="3 · Authorise and run" />
+          <div className="p-4">
+            <ul aria-label="Before you start">
+              <ReadyItem ok={twinId !== ""} pending>
+                Twin selected
+              </ReadyItem>
+              <ReadyItem ok={catalog.verified}>Catalog verified</ReadyItem>
+              <ReadyItem ok={withinLimits}>
+                {scenarioTests.length} of max {catalog.limits.max_tests_per_run} tests,{" "}
+                {Math.round(catalog.limits.max_run_seconds / 60)} min limit
+              </ReadyItem>
+              <ReadyItem ok={scenarioTests.length > 0 && scenarioTests.every((t) => t.risk_tier === "benign" || t.risk_tier === "intrusive")}>
+                No destructive tests{intrusive > 0 && <span className="text-subtle"> · {intrusive} intrusive</span>}
+              </ReadyItem>
+              <ReadyItem ok={acknowledged} pending>
+                Authorisation acknowledged
+              </ReadyItem>
+            </ul>
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-inset p-3 text-sm text-fg">
+              <Checkbox checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} className="mt-0.5" aria-label="I acknowledge the authorisation statement" />
+              <span>{catalog.authorisation_statement}</span>
+            </label>
+            <p className="mt-3 text-xs text-subtle">
+              Preflight checks the twin is built, the lab is isolated, the catalog is verified, every test is from the catalog
+              and not destructive, the run is within limits ({catalog.limits.max_tests_per_run} tests,{" "}
+              {catalog.limits.max_run_seconds / 60} min), and you are an approver who acknowledged the statement above. A refused
+              run is still recorded, with the reason.
+            </p>
+            {error && <ErrorNotice className="mt-3">{error}</ErrorNotice>}
+            <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" loading={busy} disabled={!twinId} leadingIcon={<Crosshair />}>
+              {busy ? "Starting..." : "Run preflight and start"}
+            </Button>
+          </div>
+        </Panel>
       </form>
 
-      <div>
-        <h2 className="mb-2 font-medium">Runs</h2>
+      <Panel className="mt-6" aria-labelledby="runs-h">
+        <PanelHeader id="runs-h" title="Runs" description={runs.length > 0 ? plural(runs.length, "run") : undefined} />
         {runs.length === 0 ? (
-          <p className="text-sm text-zinc-500">No runs yet.</p>
+          <EmptyState compact icon={<History />} title="No runs yet" description="Runs you start appear here, including ones preflight refused." />
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="text-zinc-400">
-              <tr>
-                <th className="py-1">Started</th>
-                <th>Scenario</th>
-                <th>Twin</th>
-                <th>Tests</th>
-                <th>Status</th>
-                <th>Provider</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((r) => (
-                <tr key={r.id} className="border-t border-white/10">
-                  <td className="py-2">
-                    <Link href={`/emulation/runs/${r.id}`} className="underline">
-                      {new Date(r.created_at).toLocaleString()}
-                    </Link>
-                  </td>
-                  <td>{r.scenario_id || "custom"}</td>
-                  <td className="font-mono text-xs">{r.twin_id.slice(0, 8)}</td>
-                  <td>{r.test_guids.length}</td>
-                  <td className={STATUS_COLOR[r.status] ?? ""}>{r.status.replace("_", " ")}</td>
-                  <td className="text-xs text-zinc-400">{r.provider}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TableContainer>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Started</TH>
+                  <TH>Scenario</TH>
+                  <TH>Twin</TH>
+                  <TH className="text-right">Tests</TH>
+                  <TH>Outcomes</TH>
+                  <TH>Status</TH>
+                  <TH className="text-right">Provider</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {runs.map((r) => (
+                  <TR key={r.id} data-interactive="true" onClick={() => router.push(`/emulation/runs/${r.id}`)}>
+                    <TD>
+                      <Link href={`/emulation/runs/${r.id}`} className="text-fg hover:underline" onClick={(e) => e.stopPropagation()} title={formatDateTime(r.created_at)}>
+                        {formatRelative(r.created_at)}
+                      </Link>
+                    </TD>
+                    <TD className="text-muted">{r.scenario_id || "custom"}</TD>
+                    <TD className="font-mono text-xs text-muted">{r.twin_id.slice(0, 8)}</TD>
+                    <TD className="text-right tabular-nums text-muted">{r.test_guids.length}</TD>
+                    <TD>
+                      <OutcomeSummary executions={r.executions} />
+                    </TD>
+                    <TD>
+                      <RunStatusPill status={r.status} />
+                    </TD>
+                    <TD className="text-right text-xs text-subtle">{r.provider}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableContainer>
         )}
-      </div>
-    </div>
+      </Panel>
+    </Page>
   );
 }

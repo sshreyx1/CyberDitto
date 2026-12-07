@@ -1,51 +1,53 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, Download, FileCode, FileJson, Grid3x3 } from "lucide-react";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, toast } from "@cyberditto/ui";
 import { api, ApiError, type ReportFormat } from "@/lib/api";
+import { saveBlob } from "@/lib/format";
 
-const FORMATS: { format: ReportFormat; label: string; hint: string }[] = [
-  { format: "json", label: "JSON report", hint: "Findings, gaps and the score, machine-readable" },
-  { format: "sarif", label: "SARIF 2.1.0", hint: "Failed and unknown controls as results, for SARIF viewers" },
-  { format: "navigator", label: "ATT&CK layer", hint: "Open in MITRE ATT&CK Navigator; techniques scored by gap priority" },
+const FORMATS: { format: ReportFormat; label: string; hint: string; icon: React.ReactNode }[] = [
+  { format: "json", label: "JSON report", hint: "Findings, gaps and the score, machine-readable", icon: <FileJson /> },
+  { format: "sarif", label: "SARIF 2.1.0", hint: "Failed and unknown controls as results, for SARIF viewers", icon: <FileCode /> },
+  { format: "navigator", label: "ATT&CK layer", hint: "Open in MITRE ATT&CK Navigator; techniques scored by gap priority", icon: <Grid3x3 /> },
 ];
+
+export async function downloadReport(assessmentId: string, format: ReportFormat): Promise<void> {
+  const { blob, filename } = await api.downloadReport(assessmentId, format);
+  saveBlob(blob, filename);
+}
 
 export function ReportExport({ assessmentId }: { assessmentId: string }) {
   const [busy, setBusy] = useState<ReportFormat | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   async function download(format: ReportFormat) {
     setBusy(format);
-    setError(null);
     try {
-      const { blob, filename } = await api.downloadReport(assessmentId, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadReport(assessmentId, format);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Export failed.");
+      toast.error("Export failed", { description: err instanceof ApiError ? err.message : undefined });
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-zinc-500">Export:</span>
-      {FORMATS.map((f) => (
-        <button
-          key={f.format}
-          title={f.hint}
-          onClick={() => download(f.format)}
-          disabled={busy !== null}
-          className="rounded-md border border-white/10 px-3 py-1 hover:border-violet-500 disabled:opacity-50"
-        >
-          {busy === f.format ? "Preparing..." : f.label}
-        </button>
-      ))}
-      {error && <span className="text-rose-400">{error}</span>}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button loading={busy !== null} leadingIcon={<Download />}>
+          {busy ? "Preparing..." : "Export"}
+          <ChevronDown className="text-subtle" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel>Download report</DropdownMenuLabel>
+        {FORMATS.map((f) => (
+          <DropdownMenuItem key={f.format} icon={f.icon} onSelect={() => download(f.format)} disabled={busy !== null} className="h-auto items-start py-2">
+            <span className="block text-fg">{f.label}</span>
+            <span className="block whitespace-normal text-xs text-subtle">{f.hint}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,13 +1,95 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, ApiError, type GapsResult } from "@/lib/api";
+import { ChevronRight, CircleDashed, ShieldCheck, ShieldX, Target } from "lucide-react";
+import { Badge, cn, EmptyState, ErrorNotice, FactorBar, SkeletonRows, StatusPill, type BadgeTone } from "@cyberditto/ui";
+import { api, ApiError, type Gap, type GapsResult } from "@/lib/api";
+import { techniqueName } from "@/lib/attack";
+import { plural } from "@/lib/format";
+import { SeverityLabel } from "@/lib/status";
 
-const EVIDENCE_COLOR = {
-  succeeded: "text-rose-400",
-  blocked: "text-emerald-400",
-  untested: "text-zinc-500",
-} as const;
+const EVIDENCE: Record<Gap["techniques"][number]["evidence"], { label: string; tone: BadgeTone; icon: React.ReactNode }> = {
+  succeeded: { label: "succeeded", tone: "missed", icon: <ShieldX /> },
+  blocked: { label: "blocked", tone: "blocked", icon: <ShieldCheck /> },
+  untested: { label: "untested", tone: "outline", icon: <CircleDashed /> },
+};
+
+function GapRow({ gap, rank, maxPriority }: { gap: Gap; rank: number; maxPriority: number }) {
+  const [open, setOpen] = useState(rank === 1);
+  const maxFactor = Math.max(1, ...gap.factors.map((f) => f.value));
+  return (
+    <li className="border-b border-line last:border-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="grid w-full grid-cols-[2rem_4.5rem_1fr_auto] items-center gap-3 px-4 py-3 text-left hover:bg-hover"
+      >
+        <span className="font-mono text-xs tabular-nums text-faint">#{rank}</span>
+        <span className="flex flex-col gap-1">
+          <span className="font-medium tabular-nums text-fg">{gap.priority}</span>
+          <span className="h-1 w-12 overflow-hidden rounded-full bg-active" aria-hidden>
+            <span className="block h-full bg-fg/70" style={{ width: `${maxPriority > 0 ? (gap.priority / maxPriority) * 100 : 0}%` }} />
+          </span>
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="font-mono text-xs text-subtle">{gap.control_id}</span>
+            <SeverityLabel severity={gap.severity} />
+          </span>
+          <span className="mt-0.5 block truncate text-sm text-fg">{gap.title}</span>
+        </span>
+        <ChevronRight className={cn("size-4 text-faint transition-transform duration-100", open && "rotate-90")} aria-hidden />
+      </button>
+      {open && (
+        <div className="grid gap-6 border-t border-line bg-inset px-4 py-4 pl-[3.25rem] lg:grid-cols-2">
+          <div className="space-y-4">
+            <div>
+              <h4 className="mb-1 text-2xs font-medium uppercase tracking-[0.06em] text-subtle">Why it failed</h4>
+              <p className="text-sm text-fg">{gap.reason}</p>
+            </div>
+            <div>
+              <h4 className="mb-2 text-2xs font-medium uppercase tracking-[0.06em] text-subtle">Why it ranks here</h4>
+              <div className="space-y-3">
+                {gap.factors.map((f) => (
+                  <FactorBar key={f.name} name={f.name} value={f.value} max={maxFactor} explanation={f.explanation} />
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <h4 className="mb-2 text-2xs font-medium uppercase tracking-[0.06em] text-subtle">Techniques this makes easier</h4>
+              {gap.techniques.length === 0 ? (
+                <p className="text-sm text-subtle">None mapped.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {gap.techniques.map((t) => {
+                    const ev = EVIDENCE[t.evidence];
+                    return (
+                      <li key={t.technique_id} className="flex items-center gap-2 text-sm">
+                        <Link href={`/attack?technique=${encodeURIComponent(t.technique_id)}`} className="w-20 font-mono text-xs text-muted hover:text-fg hover:underline">
+                          {t.technique_id}
+                        </Link>
+                        <span className="min-w-0 flex-1 truncate text-fg">{techniqueName(t.technique_id)}</span>
+                        <StatusPill tone={ev.tone} icon={ev.icon} label={ev.label} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h4 className="mb-1 text-2xs font-medium uppercase tracking-[0.06em] text-subtle">Fix</h4>
+              <p className="text-sm text-fg">{gap.remediation}</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
 
 export function GapsView({ assessmentId }: { assessmentId: string }) {
   const [data, setData] = useState<GapsResult | null>(null);
@@ -20,65 +102,34 @@ export function GapsView({ assessmentId }: { assessmentId: string }) {
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load gaps."));
   }, [assessmentId]);
 
-  if (error) return <p className="text-sm text-rose-400">{error}</p>;
-  if (!data) return <p className="text-sm text-zinc-500">Loading...</p>;
+  if (error) return <ErrorNotice className="m-4">{error}</ErrorNotice>;
+  if (!data) return <SkeletonRows rows={4} />;
 
   const twins = data.evidence_base.twins?.length ?? 0;
+  const maxPriority = Math.max(0, ...data.gaps.map((g) => g.priority));
   return (
-    <div className="space-y-4 text-sm">
-      <p className="text-zinc-400">
-        {data.gaps.length} failed controls, ranked by {data.formula}. Evidence base: {twins} twin
-        {twins === 1 ? "" : "s"} of this snapshot, {data.evidence_base.runs} finished run
-        {data.evidence_base.runs === 1 ? "" : "s"}, {data.evidence_base.observations} test result
-        {data.evidence_base.observations === 1 ? "" : "s"}. Only real executions count as evidence; a technique nobody has
-        executed is &quot;untested&quot;, not assumed to work.
-      </p>
+    <div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-3 text-xs text-subtle">
+        <span>
+          <span className="font-medium text-fg">{plural(data.gaps.length, "failed control")}</span>, ranked by{" "}
+          <span className="font-mono text-muted">{data.formula}</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          Evidence base:
+          <Badge size="sm">{plural(twins, "twin")} of this snapshot</Badge>
+          <Badge size="sm">{plural(data.evidence_base.runs, "finished run")}</Badge>
+          <Badge size="sm">{plural(data.evidence_base.observations, "test result")}</Badge>
+        </span>
+        <span className="basis-full text-faint">
+          Only real executions count as evidence; a technique nobody has executed is &quot;untested&quot;, not assumed to work.
+        </span>
+      </div>
       {data.gaps.length === 0 ? (
-        <p className="text-zinc-500">No failed controls, so no gaps.</p>
+        <EmptyState compact icon={<Target />} title="No gaps" description="No failed controls, so no gaps." />
       ) : (
-        <ol className="space-y-2">
+        <ol>
           {data.gaps.map((g, i) => (
-            <li key={g.control_id} className="rounded-lg border border-white/10 p-3">
-              <details>
-                <summary className="cursor-pointer list-none">
-                  <span className="mr-2 text-zinc-500">#{i + 1}</span>
-                  <span className="mr-2 font-medium">{g.priority}</span>
-                  <span className="mr-2 font-mono text-xs text-zinc-500">{g.control_id}</span>
-                  {g.title}
-                  <span className="ml-2 text-xs text-zinc-500">{g.severity}</span>
-                </summary>
-                <div className="mt-3 space-y-2 text-zinc-300">
-                  <p>
-                    <span className="text-zinc-500">Why it failed: </span>
-                    {g.reason}
-                  </p>
-                  <table className="text-xs">
-                    <tbody>
-                      {g.factors.map((f) => (
-                        <tr key={f.name}>
-                          <td className="pr-3 text-zinc-500">{f.name}</td>
-                          <td className="pr-3 font-mono">× {f.value}</td>
-                          <td className="text-zinc-400">{f.explanation}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="text-xs">
-                    <span className="text-zinc-500">Techniques this makes easier: </span>
-                    {g.techniques.map((t) => (
-                      <span key={t.technique_id} className="mr-3">
-                        <span className="font-mono">{t.technique_id}</span>{" "}
-                        <span className={EVIDENCE_COLOR[t.evidence]}>({t.evidence})</span>
-                      </span>
-                    ))}
-                  </div>
-                  <p>
-                    <span className="text-zinc-500">Fix: </span>
-                    {g.remediation}
-                  </p>
-                </div>
-              </details>
-            </li>
+            <GapRow key={g.control_id} gap={g} rank={i + 1} maxPriority={maxPriority} />
           ))}
         </ol>
       )}

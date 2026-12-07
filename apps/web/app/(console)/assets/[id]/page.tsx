@@ -2,8 +2,33 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ClipboardCheck, FileCode, GitCompareArrows, History, Layers, Upload } from "lucide-react";
+import {
+  Badge,
+  Button,
+  CodeBlock,
+  EmptyState,
+  ErrorNotice,
+  Panel,
+  PanelHeader,
+  Skeleton,
+  SkeletonRows,
+  Sparkline,
+  Table,
+  TableContainer,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@cyberditto/ui";
 import { api, ApiError, type Asset, type Assessment, type SnapshotSummary } from "@/lib/api";
+import { formatDateTime, formatRelative, formatScore, plural } from "@/lib/format";
+import { IdText, Page, PageHeader } from "@/components/page";
+import { useCrumb } from "@/components/shell/shell-context";
+
+const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
 
 export default function AssetDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -13,6 +38,9 @@ export default function AssetDetailPage() {
   const [history, setHistory] = useState<Assessment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useCrumb(id, asset?.name);
 
   const refresh = useCallback(async () => {
     try {
@@ -26,6 +54,7 @@ export default function AssetDetailPage() {
   }, [id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount; state is set after the request resolves
     refresh();
   }, [refresh]);
 
@@ -69,116 +98,163 @@ export default function AssetDetailPage() {
     }
   }
 
+  const trend = [...history]
+    .reverse()
+    .map((a) => a.score)
+    .filter((s): s is number => s !== null);
+
+  const uploadButton = (
+    <>
+      <input ref={fileInput} type="file" accept="application/json,.json" onChange={onUpload} disabled={busy} aria-label="Snapshot file" className="sr-only" tabIndex={-1} />
+      <Button variant="primary" leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
+        Upload snapshot
+      </Button>
+    </>
+  );
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">{asset?.name ?? "Asset"}</h1>
-        <p className="font-mono text-xs text-zinc-500">{id}</p>
-      </div>
+    <Page>
+      <PageHeader
+        title={asset ? asset.name : error ? "Asset" : <Skeleton className="h-6 w-48" />}
+        description={<IdText label="asset" id={id} full />}
+        actions={uploadButton}
+      />
 
-      <div className="space-y-2 rounded-lg border border-white/10 p-4 text-sm">
-        <p className="font-medium">Upload a snapshot</p>
-        <p className="text-zinc-400">
-          Run the collector on the machine (<code className="font-mono">collector --consent --output snapshot.json</code>)
-          and upload the file it writes.
-        </p>
-        <input type="file" accept="application/json,.json" onChange={onUpload} disabled={busy} aria-label="Snapshot file" />
-      </div>
+      {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
 
-      {error && <p className="text-sm text-rose-400">{error}</p>}
+      <div className="grid gap-4">
+        <Panel aria-labelledby="snapshots-h">
+          <PanelHeader
+            id="snapshots-h"
+            title="Snapshots"
+            description="Each upload is a new version. Assess a snapshot directly, or build a twin from it."
+          />
+          {snapshots === null ? (
+            error ? null : <SkeletonRows rows={3} />
+          ) : snapshots.length === 0 ? (
+            <EmptyState
+              icon={<FileCode />}
+              title="No snapshots yet"
+              description={
+                <>
+                  <p>Run the collector on the machine and upload the file it writes.</p>
+                  <CodeBlock className="mt-3">{COLLECTOR_COMMAND}</CodeBlock>
+                </>
+              }
+            />
+          ) : (
+            <TableContainer>
+              <Table>
+                <THead>
+                  <TR>
+                    <TH className="w-20">Version</TH>
+                    <TH>Uploaded</TH>
+                    <TH>SHA-256</TH>
+                    <TH className="text-right">
+                      <span className="sr-only">Actions</span>
+                    </TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {snapshots.map((s, i) => (
+                    <TR key={s.id}>
+                      <TD>
+                        <span className="font-mono text-sm text-fg">v{s.version}</span>
+                        {i === 0 && (
+                          <Badge size="sm" className="ml-2">
+                            latest
+                          </Badge>
+                        )}
+                      </TD>
+                      <TD className="text-muted" title={formatDateTime(s.created_at)}>
+                        {formatRelative(s.created_at)}
+                      </TD>
+                      <TD className="font-mono text-xs text-subtle" title={s.sha256}>
+                        {s.sha256.slice(0, 16)}…
+                      </TD>
+                      <TD className="text-right">
+                        <div className="inline-flex gap-1.5">
+                          <Button size="sm" onClick={() => onAssess(s.id)} disabled={busy} leadingIcon={<ClipboardCheck />}>
+                            Assess
+                          </Button>
+                          <Button size="sm" onClick={() => onBuildTwin(s.id)} disabled={busy} leadingIcon={<Layers />}>
+                            Build twin
+                          </Button>
+                        </div>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Panel>
 
-      <div>
-        <h2 className="mb-2 font-medium">Snapshots</h2>
-        {snapshots === null ? (
-          <p className="text-sm text-zinc-500">Loading...</p>
-        ) : snapshots.length === 0 ? (
-          <p className="text-sm text-zinc-500">No snapshots yet.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="text-zinc-400">
-              <tr>
-                <th className="py-1">Version</th>
-                <th>Uploaded</th>
-                <th>SHA-256</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {snapshots.map((s) => (
-                <tr key={s.id} className="border-t border-white/10">
-                  <td className="py-2">v{s.version}</td>
-                  <td>{new Date(s.created_at).toLocaleString()}</td>
-                  <td className="font-mono text-xs" title={s.sha256}>
-                    {s.sha256.slice(0, 16)}…
-                  </td>
-                  <td className="space-x-2 text-right">
-                    <button
-                      onClick={() => onAssess(s.id)}
-                      disabled={busy}
-                      className="rounded-md border border-white/10 px-3 py-1 text-xs hover:bg-white/5 disabled:opacity-30"
-                    >
-                      Assess
-                    </button>
-                    <button
-                      onClick={() => onBuildTwin(s.id)}
-                      disabled={busy}
-                      className="rounded-md border border-white/10 px-3 py-1 text-xs hover:bg-white/5 disabled:opacity-30"
-                    >
-                      Build twin
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <Panel aria-labelledby="history-h">
+          <PanelHeader
+            id="history-h"
+            title="Assessment history"
+            description={history.length > 0 ? plural(history.length, "assessment") : undefined}
+            actions={trend.length >= 2 ? <Sparkline values={trend} domain={[0, 100]} label={`Score trend over ${trend.length} assessments`} width={140} /> : undefined}
+          />
+          {snapshots === null && !error ? (
+            <SkeletonRows rows={2} />
+          ) : history.length === 0 ? (
+            <EmptyState compact icon={<History />} title="No assessments yet" description="Assess a snapshot above to get a posture score." />
+          ) : (
+            <TableContainer>
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>When</TH>
+                    <TH>Snapshot</TH>
+                    <TH>Target</TH>
+                    <TH className="text-right">Score</TH>
+                    <TH className="text-right">Failed</TH>
+                    <TH className="text-right">
+                      <span className="sr-only">Compare</span>
+                    </TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {history.map((a, i) => {
+                    const previous = history[i + 1];
+                    const version = snapshots?.find((s) => s.id === a.snapshot_id)?.version;
+                    return (
+                      <TR key={a.id}>
+                        <TD>
+                          <Link href={`/assessments/${a.id}`} className="text-fg hover:underline">
+                            {formatDateTime(a.created_at)}
+                          </Link>
+                        </TD>
+                        <TD className="font-mono text-xs text-muted">{version ? `v${version}` : "—"}</TD>
+                        <TD>
+                          <Badge size="sm" tone="outline">
+                            {a.twin_id ? "twin" : "snapshot"}
+                          </Badge>
+                        </TD>
+                        <TD className="text-right font-medium tabular-nums">{formatScore(a.score)}</TD>
+                        <TD className="text-right tabular-nums text-muted">{a.counts.failed}</TD>
+                        <TD className="text-right">
+                          {previous && previous.engine_version === a.engine_version && (
+                            <Link
+                              href={`/assessments/${a.id}/diff?against=${previous.id}`}
+                              className="inline-flex items-center gap-1 text-xs text-subtle hover:text-fg"
+                            >
+                              <GitCompareArrows className="size-3.5" aria-hidden />
+                              Compare with previous
+                            </Link>
+                          )}
+                        </TD>
+                      </TR>
+                    );
+                  })}
+                </TBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Panel>
       </div>
-
-      <div>
-        <h2 className="mb-2 font-medium">Assessment history</h2>
-        {history.length === 0 ? (
-          <p className="text-sm text-zinc-500">No assessments yet.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="text-zinc-400">
-              <tr>
-                <th className="py-1">When</th>
-                <th>Snapshot</th>
-                <th>Target</th>
-                <th>Score</th>
-                <th>Failed</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((a, i) => {
-                const previous = history[i + 1];
-                const version = snapshots?.find((s) => s.id === a.snapshot_id)?.version;
-                return (
-                  <tr key={a.id} className="border-t border-white/10">
-                    <td className="py-2">
-                      <Link href={`/assessments/${a.id}`} className="underline">
-                        {new Date(a.created_at).toLocaleString()}
-                      </Link>
-                    </td>
-                    <td>{version ? `v${version}` : "—"}</td>
-                    <td className="text-xs text-zinc-400">{a.twin_id ? "twin" : "snapshot"}</td>
-                    <td className="font-medium">{a.score ?? "n/a"}</td>
-                    <td>{a.counts.failed}</td>
-                    <td className="text-right">
-                      {previous && previous.engine_version === a.engine_version && (
-                        <Link href={`/assessments/${a.id}/diff?against=${previous.id}`} className="text-xs underline">
-                          compare with previous
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+    </Page>
   );
 }

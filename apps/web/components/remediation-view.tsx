@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CircleCheck, Download, Hand, RotateCcw, Wrench } from "lucide-react";
+import { Badge, Button, Callout, EmptyState, ErrorNotice, SkeletonRows } from "@cyberditto/ui";
 import { api, ApiError, type RemediationPlan } from "@/lib/api";
+import { saveBlob } from "@/lib/format";
 
 export function RemediationView({ assessmentId }: { assessmentId: string }) {
   const [plan, setPlan] = useState<RemediationPlan | null>(null);
@@ -21,12 +24,7 @@ export function RemediationView({ assessmentId }: { assessmentId: string }) {
     setError(null);
     try {
       const blob = await api.downloadRemediationScript(assessmentId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = plan.filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveBlob(blob, plan.filename);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Download failed.");
     } finally {
@@ -34,56 +32,70 @@ export function RemediationView({ assessmentId }: { assessmentId: string }) {
     }
   }
 
-  if (error) return <p className="text-sm text-rose-400">{error}</p>;
-  if (!plan) return <p className="text-sm text-zinc-500">Loading...</p>;
+  if (error && !plan) return <ErrorNotice className="m-4">{error}</ErrorNotice>;
+  if (!plan) return <SkeletonRows rows={4} />;
   if (plan.automated.length === 0 && plan.manual.length === 0) {
-    return <p className="text-sm text-zinc-500">Nothing failed, so there is nothing to remediate.</p>;
+    return <EmptyState compact icon={<CircleCheck />} title="Nothing to remediate" description="Nothing failed, so there is nothing to remediate." />;
   }
 
   return (
-    <div className="space-y-5 text-sm">
-      <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-zinc-300">
-        The bundle is a PowerShell script for the real machine. Run it with no parameters first: that is a dry run and
-        changes nothing. Running it with <span className="font-mono">-Apply</span> (as an administrator) saves every current
-        value to a rollback file before changing anything, then verifies each fix;{" "}
-        <span className="font-mono">-Rollback &lt;file&gt;</span> undoes it. CyberDitto never runs it for you. Try it on a
-        twin first once a real lab is available.
+    <div className="space-y-5 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <Callout icon={<RotateCcw />} className="max-w-3xl flex-1">
+          The bundle is a PowerShell script for the real machine. Run it with no parameters first: that is a dry run and
+          changes nothing. Running it with <code className="text-fg">-Apply</code> (as an administrator) saves every current
+          value to a rollback file before changing anything, then verifies each fix; <code className="text-fg">-Rollback &lt;file&gt;</code>{" "}
+          undoes it. CyberDitto never runs it for you. Try it on a twin first once a real lab is available.
+        </Callout>
+        <Button variant="primary" onClick={onDownload} loading={busy} disabled={plan.automated.length === 0} leadingIcon={<Download />}>
+          {busy ? "Preparing..." : `Download ${plan.filename}`}
+        </Button>
       </div>
-      <button
-        onClick={onDownload}
-        disabled={busy || plan.automated.length === 0}
-        className="rounded-lg bg-violet-600 px-4 py-2 font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-      >
-        {busy ? "Preparing..." : `Download ${plan.filename}`}
-      </button>
+      {error && <ErrorNotice>{error}</ErrorNotice>}
 
-      <div>
-        <h3 className="mb-2 font-medium">Automated, reversible fixes ({plan.automated.length})</h3>
-        <ul className="space-y-2">
+      <section aria-labelledby="auto-h">
+        <h3 id="auto-h" className="mb-2 flex items-center gap-2 text-sm font-medium text-fg">
+          <Wrench className="size-4 text-subtle" aria-hidden />
+          Automated, reversible fixes
+          <span className="tabular-nums text-subtle">{plan.automated.length}</span>
+        </h3>
+        <ul className="divide-y divide-line rounded-lg border border-line">
           {plan.automated.map((f) => (
-            <li key={f.control_id} className="rounded-lg border border-white/10 p-3">
-              <span className="mr-2 font-mono text-xs text-zinc-500">{f.control_id}</span>
-              {f.summary}
-              {f.reboot_required && <span className="ml-2 text-xs text-amber-400">reboot required</span>}
-              {f.risk && <p className="mt-1 text-xs text-zinc-400">Risk: {f.risk}</p>}
+            <li key={f.control_id} className="px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-subtle">{f.control_id}</span>
+                <span className="text-sm text-fg">{f.summary}</span>
+                {f.reboot_required && (
+                  <Badge size="sm" tone="logged">
+                    reboot required
+                  </Badge>
+                )}
+              </div>
+              {f.risk && <p className="mt-1 text-xs text-subtle">Risk: {f.risk}</p>}
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
       {plan.manual.length > 0 && (
-        <div>
-          <h3 className="mb-2 font-medium">Needs manual work ({plan.manual.length})</h3>
-          <ul className="space-y-2">
+        <section aria-labelledby="manual-h">
+          <h3 id="manual-h" className="mb-2 flex items-center gap-2 text-sm font-medium text-fg">
+            <Hand className="size-4 text-subtle" aria-hidden />
+            Needs manual work
+            <span className="tabular-nums text-subtle">{plan.manual.length}</span>
+          </h3>
+          <ul className="divide-y divide-line rounded-lg border border-line">
             {plan.manual.map((m) => (
-              <li key={m.control_id} className="rounded-lg border border-white/10 p-3">
-                <span className="mr-2 font-mono text-xs text-zinc-500">{m.control_id}</span>
-                {m.title}
-                <p className="mt-1 text-xs text-zinc-400">{m.remediation}</p>
+              <li key={m.control_id} className="px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-subtle">{m.control_id}</span>
+                  <span className="text-sm text-fg">{m.title}</span>
+                </div>
+                <p className="mt-1 text-xs text-subtle">{m.remediation}</p>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   );
