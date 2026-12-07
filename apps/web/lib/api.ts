@@ -304,6 +304,168 @@ export interface GapsResult {
   gaps: Gap[];
 }
 
+// --- Ditto Copilot (docs/copilot.md) ---
+
+export interface CopilotStatus {
+  enabled: boolean;
+  provider?: "local" | "off";
+  model?: string;
+  llm_reachable?: boolean;
+  llm_detail?: string;
+  narrator?: "llm" | "template";
+  intent_model_verified?: boolean;
+  intent_model_detail?: string;
+  daily_token_budget?: number;
+  tokens_used_today?: number;
+  intents?: string[];
+}
+
+export interface CopilotThread {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// Where the user is in the console, so "this assessment" resolves.
+export interface CopilotPageContext {
+  page?: string;
+  entity_type?: "assessment" | "finding" | "run" | "twin" | "asset" | "technique";
+  entity_id?: string;
+  control_id?: string;
+}
+
+export interface CopilotEvidence {
+  id: string;
+  kind: string;
+  ref_id: string;
+  title: string;
+  detail: string;
+  link?: string;
+}
+
+export interface CopilotToolCall {
+  name: string;
+  args?: Record<string, string>;
+  ok: boolean;
+  error?: string;
+  evidence?: string[];
+  duration_ms: number;
+}
+
+export interface CopilotMessage {
+  id: string;
+  thread_id: string;
+  role: "user" | "assistant";
+  content: string;
+  intent: string;
+  confidence: number;
+  evidence: CopilotEvidence[];
+  tool_trace: CopilotToolCall[];
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  meta: {
+    narrator: string;
+    fallback_reason?: string;
+    invalid_citations?: string[];
+    appended_evidence?: boolean;
+    clarify?: boolean;
+    safety_rule?: string;
+    predicted_intent?: string;
+    tool_calls_truncated?: boolean;
+  };
+  created_at: string;
+}
+
+export interface CopilotProposedTest {
+  guid: string;
+  name: string;
+  technique_id: string;
+  risk_tier: RiskTier;
+  executor: string;
+  command: string;
+}
+
+export interface CopilotApproval {
+  id: string;
+  thread_id: string;
+  message_id: string;
+  requested_by: string;
+  status: "pending" | "approved" | "denied";
+  proposal: {
+    twin_id: string;
+    twin_state: string;
+    scenario_id?: string;
+    scenario_name?: string;
+    tests: CopilotProposedTest[];
+    rationale: string;
+  };
+  decided_by: string | null;
+  decided_at: string | null;
+  run_id: string | null;
+  note: string;
+  created_at: string;
+  authorisation_statement: string;
+}
+
+export interface CopilotIntentEvent {
+  intent: string;
+  confidence: number;
+  clarify: boolean;
+  rule: string;
+  predicted: string;
+  alternatives: { intent: string; probability: number }[] | null;
+}
+
+// One server-sent event of a Copilot turn.
+export type CopilotEvent =
+  | { type: "intent"; data: CopilotIntentEvent }
+  | { type: "tool"; data: CopilotToolCall }
+  | { type: "evidence"; data: CopilotEvidence[] }
+  | { type: "token"; data: { text: string } }
+  | { type: "reset"; data: Record<string, never> }
+  | {
+      type: "done";
+      data: { user_message: CopilotMessage; message: CopilotMessage; approval: CopilotApproval | null };
+    }
+  | { type: "error"; data: { message: string } };
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  scope: "read";
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+// Parses a text/event-stream body into events. Every data line the API
+// sends is a single JSON value.
+async function readSSE(body: ReadableStream<Uint8Array>, onEvent: (e: CopilotEvent) => void): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buffer += decoder.decode(value, { stream: true });
+    let sep: number;
+    while ((sep = buffer.indexOf("\n\n")) >= 0) {
+      const frame = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      let type = "";
+      let data = "";
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event: ")) type = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (type && data) onEvent({ type, data: JSON.parse(data) } as CopilotEvent);
+    }
+    if (done) return;
+  }
+}
+
 export const api = {
   setupStatus: () => request<{ initialized: boolean }>("/api/v1/auth/setup-status"),
 
@@ -416,4 +578,68 @@ export const api = {
   // Not a plain request(): this is a stream URL for the caller to hand to
   // an EventSource, not a JSON response to decode.
   twinEventsUrl: (id: string) => `${API_BASE}/api/v1/twins/${id}/events`,
+
+  copilotStatus: () => request<CopilotStatus>("/api/v1/copilot/status"),
+
+  createCopilotThread: (title?: string) =>
+    request<CopilotThread>("/api/v1/copilot/threads", { method: "POST", body: JSON.stringify({ title: title ?? "" }) }),
+
+  listCopilotThreads: () => request<{ threads: CopilotThread[] }>("/api/v1/copilot/threads"),
+
+  getCopilotThread: (id: string) =>
+    request<{ thread: CopilotThread; messages: CopilotMessage[]; approvals: CopilotApproval[] }>(
+      `/api/v1/copilot/threads/${id}`,
+    ),
+
+  // Streams one turn. Errors before the stream opens (validation, rate
+  // limit, disabled) throw ApiError like any other request.
+  sendCopilotMessage: async (
+    threadId: string,
+    content: string,
+    context: CopilotPageContext,
+    onEvent: (e: CopilotEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    const res = await fetch(`${API_BASE}/api/v1/copilot/threads/${threadId}/messages`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ content, context }),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      let problem: Problem = {};
+      try {
+        problem = (await res.json()) as Problem;
+      } catch {
+        // no body
+      }
+      throw new ApiError(res.status, problem.title ?? `request failed (${res.status})`, problem.detail);
+    }
+    await readSSE(res.body, onEvent);
+  },
+
+  approveCopilotRun: (approvalId: string) =>
+    request<{ approval: CopilotApproval; run: EmulationRun | null }>(`/api/v1/copilot/approvals/${approvalId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ authorisation_acknowledged: true }),
+    }),
+
+  denyCopilotRun: (approvalId: string, note: string) =>
+    request<{ approval: CopilotApproval }>(`/api/v1/copilot/approvals/${approvalId}/deny`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+
+  // Read-only API tokens for the MCP server. The plaintext token is only
+  // in createApiToken's response.
+  createApiToken: (name: string, expiresInDays?: number) =>
+    request<ApiToken & { token: string }>("/api/v1/tokens", {
+      method: "POST",
+      body: JSON.stringify({ name, expires_in_days: expiresInDays ?? 0 }),
+    }),
+
+  listApiTokens: () => request<{ tokens: ApiToken[] }>("/api/v1/tokens"),
+
+  revokeApiToken: (id: string) => request<void>(`/api/v1/tokens/${id}`, { method: "DELETE" }),
 };
