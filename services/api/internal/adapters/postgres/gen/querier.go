@@ -21,9 +21,15 @@ type Querier interface {
 	CreateTwin(ctx context.Context, arg CreateTwinParams) (Twin, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkspace(ctx context.Context, name string) (Workspace, error)
+	// Conditional on status = 'pending', so two approvers acting at once can't
+	// both decide the same request.
+	DecideCopilotApproval(ctx context.Context, arg DecideCopilotApprovalParams) (CopilotApproval, error)
 	FinishRun(ctx context.Context, arg FinishRunParams) (int64, error)
+	GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiToken, error)
 	GetAssessment(ctx context.Context, arg GetAssessmentParams) (Assessment, error)
 	GetAsset(ctx context.Context, arg GetAssetParams) (Asset, error)
+	GetCopilotApproval(ctx context.Context, arg GetCopilotApprovalParams) (CopilotApproval, error)
+	GetCopilotThread(ctx context.Context, arg GetCopilotThreadParams) (CopilotThread, error)
 	GetLastAuditHash(ctx context.Context, workspaceID pgtype.UUID) (string, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (Membership, error)
 	GetMembershipsForUser(ctx context.Context, userID uuid.UUID) ([]Membership, error)
@@ -33,16 +39,24 @@ type Querier interface {
 	GetTwin(ctx context.Context, arg GetTwinParams) (Twin, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) (ApiToken, error)
 	InsertAssessment(ctx context.Context, arg InsertAssessmentParams) (Assessment, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error)
+	InsertCopilotApproval(ctx context.Context, arg InsertCopilotApprovalParams) (CopilotApproval, error)
+	InsertCopilotMessage(ctx context.Context, arg InsertCopilotMessageParams) (CopilotMessage, error)
+	InsertCopilotThread(ctx context.Context, arg InsertCopilotThreadParams) (CopilotThread, error)
 	InsertExecution(ctx context.Context, arg InsertExecutionParams) error
 	InsertFinding(ctx context.Context, arg InsertFindingParams) error
 	InsertRun(ctx context.Context, arg InsertRunParams) (EmulationRun, error)
 	InsertTwinEvent(ctx context.Context, arg InsertTwinEventParams) (TwinEvent, error)
+	ListAPITokensForUser(ctx context.Context, userID uuid.UUID) ([]ApiToken, error)
 	ListAssessments(ctx context.Context, arg ListAssessmentsParams) ([]Assessment, error)
 	ListAssessmentsForAsset(ctx context.Context, arg ListAssessmentsForAssetParams) ([]Assessment, error)
 	ListAssets(ctx context.Context, workspaceID uuid.UUID) ([]Asset, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
+	ListCopilotApprovalsForThread(ctx context.Context, arg ListCopilotApprovalsForThreadParams) ([]CopilotApproval, error)
+	ListCopilotMessages(ctx context.Context, arg ListCopilotMessagesParams) ([]CopilotMessage, error)
+	ListCopilotThreads(ctx context.Context, arg ListCopilotThreadsParams) ([]CopilotThread, error)
 	ListExecutions(ctx context.Context, arg ListExecutionsParams) ([]RunExecution, error)
 	ListFindings(ctx context.Context, arg ListFindingsParams) ([]Finding, error)
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]EmulationRun, error)
@@ -51,8 +65,13 @@ type Querier interface {
 	ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin, error)
 	NextSnapshotVersion(ctx context.Context, assetID uuid.UUID) (int32, error)
 	NextTwinEventSequence(ctx context.Context, twinID uuid.UUID) (int32, error)
+	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (int64, error)
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
+	SetCopilotApprovalRun(ctx context.Context, arg SetCopilotApprovalRunParams) (int64, error)
+	SumCopilotTokensSince(ctx context.Context, arg SumCopilotTokensSinceParams) (int64, error)
+	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
+	TouchCopilotThread(ctx context.Context, arg TouchCopilotThreadParams) (int64, error)
 	UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelityParams) (Twin, error)
 	UpdateTwinState(ctx context.Context, arg UpdateTwinStateParams) (Twin, error)
 }

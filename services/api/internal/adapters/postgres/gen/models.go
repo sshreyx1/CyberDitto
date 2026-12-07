@@ -9,6 +9,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiToken struct {
+	ID          uuid.UUID          `json:"id"`
+	WorkspaceID uuid.UUID          `json:"workspace_id"`
+	UserID      uuid.UUID          `json:"user_id"`
+	Name        string             `json:"name"`
+	TokenHash   string             `json:"token_hash"`
+	Scope       string             `json:"scope"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt  pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type Assessment struct {
 	ID            uuid.UUID          `json:"id"`
 	WorkspaceID   uuid.UUID          `json:"workspace_id"`
@@ -44,6 +57,47 @@ type AuditEvent struct {
 	PrevHash    string             `json:"prev_hash"`
 	Hash        string             `json:"hash"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type CopilotApproval struct {
+	ID           uuid.UUID          `json:"id"`
+	WorkspaceID  uuid.UUID          `json:"workspace_id"`
+	ThreadID     uuid.UUID          `json:"thread_id"`
+	MessageID    uuid.UUID          `json:"message_id"`
+	RequestedBy  pgtype.UUID        `json:"requested_by"`
+	Status       string             `json:"status"`
+	Proposal     []byte             `json:"proposal"`
+	DecidedBy    pgtype.UUID        `json:"decided_by"`
+	DecidedAt    pgtype.Timestamptz `json:"decided_at"`
+	DecisionNote string             `json:"decision_note"`
+	RunID        pgtype.UUID        `json:"run_id"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type CopilotMessage struct {
+	ID               uuid.UUID          `json:"id"`
+	WorkspaceID      uuid.UUID          `json:"workspace_id"`
+	ThreadID         uuid.UUID          `json:"thread_id"`
+	Role             string             `json:"role"`
+	Content          string             `json:"content"`
+	Intent           string             `json:"intent"`
+	Confidence       float64            `json:"confidence"`
+	Evidence         []byte             `json:"evidence"`
+	ToolTrace        []byte             `json:"tool_trace"`
+	Meta             []byte             `json:"meta"`
+	Model            string             `json:"model"`
+	PromptTokens     int32              `json:"prompt_tokens"`
+	CompletionTokens int32              `json:"completion_tokens"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type CopilotThread struct {
+	ID          uuid.UUID          `json:"id"`
+	WorkspaceID uuid.UUID          `json:"workspace_id"`
+	UserID      uuid.UUID          `json:"user_id"`
+	Title       string             `json:"title"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type EmulationRun struct {
