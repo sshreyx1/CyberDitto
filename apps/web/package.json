@@ -6,19 +6,31 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "echo 'eslint not wired up yet (tracked in docs/PROGRESS.md)' && exit 0",
-    "typecheck": "tsc --noEmit"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test --project=smoke",
+    "screenshots": "playwright test --project=screenshots"
   },
   "dependencies": {
+    "@cyberditto/ui": "workspace:*",
+    "@tanstack/react-table": "9.3.1",
+    "cmdk": "1.1.1",
+    "geist": "1.9.2",
+    "lucide-react": "1.88.0",
     "next": "16.4.3",
+    "radix-ui": "1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cyberditto/eslint-config": "workspace:*",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2"
   }

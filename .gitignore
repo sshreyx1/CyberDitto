@@ -25,6 +25,9 @@ build/
 *.tsbuildinfo
 .vercel/
 .env.local
+playwright-report/
+test-results/
+blob-report/
 
 # --- Go ---
 /bin/
