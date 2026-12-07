@@ -136,6 +136,31 @@ Full manual E2E pass in a real browser, against the real Go API (not a mock), wi
 
 Fresh Postgres (migrations 0001–0003), real API, real console: owner setup and login; asset created; this machine's real pseudonymised collector snapshot uploaded through the API with the collector's printed digest (stored digest matched; a tampered digest was rejected 422); snapshot assessed in the console (84.71/100, evidence rendered per finding); twin built from the snapshot and assessed from the Twins page (same result, twin id recorded). No browser console errors; nothing in localStorage/sessionStorage; the session cookie isn't readable from JavaScript. All Postgres integration suites (IAM, audit chain, assets/snapshots incl. concurrent versioning, twins/events, assessments) pass against a real database with RLS. The real snapshot and its pseudonymisation map were deleted from scratch space afterwards; no real scan data is in the repo.
 
+## Phase 6.5 console UI (2026-12-07, branch `phase-6.5/console-ui`)
+
+Visual language recorded in `docs/adr/0016-console-visual-language.md`.
+
+- [x] `packages/ui` (`@cyberditto/ui`): dark and light OKLCH tokens plus Radix-based components. Includes buttons, form controls, pills, panels, tables, tabs, dialog/sheet, menus, tooltip, toast, skeleton, empty/error states, gauge, sparkline, factor/stacked bars and code block.
+- [x] `packages/eslint-config`: flat config (`next` + `typescript-eslint`, `any` banned). `lint` now runs for `apps/web` and `packages/ui`.
+- [x] Console shell: collapsible sidebar, workspace menu, breadcrumbs, ⌘K palette (navigation plus entity search), theme toggle, `?` shortcut help and `g` go-keys. The persistent "Authorised testing only" notice is kept (§6.4). Copilot slots are left free in the top bar and the right-side region.
+- [x] New pages:
+  - Overview dashboard (real API data only)
+  - ATT&CK heatmap: best outcome per technique including not executed, technique drawer, Navigator layer download
+- [x] Restyled pages, same API calls and routes:
+  - findings table with filter, sort, group and an evidence drawer
+  - gap factor bars
+  - twin builder
+  - terminal-style run console with an always-visible kill switch
+  - split-layout sign-in and setup
+- [x] Playwright and axe smoke tests (`pnpm --filter web test:e2e`) against a mocked API with synthetic fixtures. They cover every page in both themes plus empty, error and interaction flows, and fail on any serious or critical WCAG A/AA violation. Screenshots: `docs/screenshots/`.
+- [ ] Not done:
+  - Storybook/Ladle
+  - virtualised tables
+  - topology view
+  - config diff view
+  - separate Gaps/Reports/Settings pages
+  - running the e2e suite in CI
+
 ## Next action
 
 The real lab (Hyper-V `LabProvider`, lab gateway, twin agent, Fidelity Score) is **owner-blocked** (`docs/OWNER_TODO.md` items 6–7). Everything below can proceed without it:
