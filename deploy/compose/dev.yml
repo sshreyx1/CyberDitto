@@ -23,5 +23,20 @@ services:
       timeout: 5s
       retries: 10
 
+  # Local model for Ditto Copilot (docs/adr/0015). Opt-in:
+  #   docker compose -f deploy/compose/dev.yml --profile ai up -d ollama
+  #   docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b
+  # Bound to loopback only; nothing here calls a hosted model. Tag checked
+  # against Docker Hub (latest stable, 2026-12-04).
+  ollama:
+    image: ollama/ollama:0.40.21
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - cyberditto_ollama:/root/.ollama
+
 volumes:
   cyberditto_pg_data:
+  cyberditto_ollama:
