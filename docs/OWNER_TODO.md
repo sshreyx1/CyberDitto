@@ -25,4 +25,5 @@ Things only the project owner can do. Each item lists the phase it unblocks.
 
 ## Unblocks: Phase 7 (website)
 
-9. Pick and pay for a domain + hosting (Vercel/Cloudflare Pages) if you want the marketing site live publicly; otherwise it stays buildable/deployable locally.
+9. Pick and pay for a domain + hosting (Vercel/Cloudflare Pages) if you want the marketing site live publicly; otherwise it stays buildable/deployable locally. When you deploy, set `NEXT_PUBLIC_SITE_URL` to the public origin (canonical URLs, sitemap and OG images use it). The site needs a Node server (`next start`), not a static export, because the console routes are dynamic.
+10. Analytics: none is installed (ADR 0018). If you want one, choose a self-hosted, cookie-free option (Plausible or Umami) and a host for it; the footer line "No analytics and no tracking cookies on this site" must then be updated.

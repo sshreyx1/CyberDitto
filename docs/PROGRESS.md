@@ -2,7 +2,7 @@
 
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
-**Current phase:** 6 (Ditto Copilot + MCP) built on branch `phase-6/copilot-local`, local-only per ADR 0015; Phase 6.5 (console design) next. Phases 2–5 are complete except the parts that need the owner-blocked real `LabProvider` (`docs/OWNER_TODO.md` items 6–7): Hyper-V twins, Fidelity Score, Wazuh SCA, real test execution, Caldera, and the re-test loop. Console UI is deliberately plain until the Phase 6.5 design phase (`docs/adr/0013`).
+**Current phase:** 7 (website, docs, demo) built on branch `phase-7/website`, see the Phase 7 section below. Before that, 6 (Ditto Copilot + MCP) built on branch `phase-6/copilot-local`, local-only per ADR 0015; Phase 6.5 (console design) next. Phases 2–5 are complete except the parts that need the owner-blocked real `LabProvider` (`docs/OWNER_TODO.md` items 6–7): Hyper-V twins, Fidelity Score, Wazuh SCA, real test execution, Caldera, and the re-test loop. Console UI is deliberately plain until the Phase 6.5 design phase (`docs/adr/0013`).
 **Last updated:** 2026-12-08.
 
 ## Phase 0 checklist
@@ -176,6 +176,25 @@ Visual language recorded in `docs/adr/0016-console-visual-language.md`.
   - config diff view
   - separate Gaps/Reports/Settings pages
   - running the e2e suite in CI
+
+## Phase 7 website, docs and demo (2026-12-08, branch `phase-7/website`)
+
+Design and trade-offs in `docs/adr/0018-website-and-demo.md`. Branched from `phase-6/copilot-local` (5bee5e2), which carries the console design system, the real lab and the Copilot.
+
+- [x] Marketing pages in `apps/web/app/(marketing)`: `/` (hero, text-only "built on" strip, loop stepper, bento, before/after slider, Copilot replay with approval card, safety invariants, architecture diagram, public code and CI block), `/product`, `/how-it-works`, `/security`, `/changelog` (from `git log`), `/about`, `/blog` with three posts. Product imagery is console components rendering the synthetic fixtures. `/` is now the landing page; the old setup/login gate moved into `/login`.
+- [x] `/demo`: the real console on MSW in the browser, per-tab, with a "Demo data" badge, a seven-step tour, reset and exit. Runs are recorded not executed; uploads, new assessments and downloads are refused with a reason.
+- [x] Docs at `/docs` (plain MDX, not Fumadocs; see ADR 0018): quickstart, concepts, safety model, lab guide, Copilot and MCP, outcome classification, FAQ, acceptable use. Static in-browser search. No hosted docs chatbot.
+- [x] Per-page metadata, generated OG images, `sitemap.xml`, `robots.txt`. No analytics (`docs/OWNER_TODO.md` item 10).
+- Verified on this Windows host, from `apps/web`, with `npx -y pnpm@12.15.0`:
+  - `run typecheck`, `run lint`, `run build`: clean (44 static pages, including OG images).
+  - `run test:e2e`: 71 passed. That is the existing console suite plus `e2e/site.smoke.spec.ts`: every marketing and docs page in both themes renders its h1 with no serious or critical axe WCAG A/AA violation; `/demo` in both themes lands on the console with the badge, tour and authorised-use notice, passes axe, and makes no request to `http://localhost:8080`; the tour walks all seven steps; reset and exit work; docs search navigates; sitemap, robots and the OG image respond.
+  - `run screenshots`: 32 passed; new `docs/screenshots/site-*.png` and `demo-*.png`, reviewed by eye in both themes.
+  - Lighthouse 12.6.1 on `/` against `next start` with Playwright's Chromium: desktop preset 100/100/100/100; default mobile preset performance 92, accessibility 100, best practices 100, SEO 100. The mobile LCP element is the hero heading (render delay under simulated throttling), so the §10 target of ≥ 95 is not met on mobile yet. Only `/` was measured.
+- [ ] Not done:
+  - mobile Lighthouse performance ≥ 95 on `/`, and Lighthouse on the other pages
+  - running the e2e suite in CI (unchanged from Phase 6.5)
+  - deployment, domain and analytics (owner items 9–10)
+  - the demo was checked in Chromium only
 
 ## Next action
 
