@@ -2,7 +2,35 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { copilotThreads, NOW } from "./fixtures/data";
 import { mockApi, presetTheme } from "./mock-api";
-import { PAGES } from "./pages";
+import { PAGES, SITE_PAGES } from "./pages";
+
+// Public site: the first screen of each page, and the offline demo with its tour.
+const SITE_SHOTS = ["home", "product", "how-it-works", "security", "docs-outcomes"];
+
+for (const theme of ["dark", "light"] as const) {
+  for (const name of SITE_SHOTS) {
+    const p = SITE_PAGES.find((x) => x.name === name)!;
+    test(`site ${name} (${theme})`, async ({ page }) => {
+      await presetTheme(page, theme);
+      await page.goto(p.path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(OUT, `site-${name}-${theme}.png`) });
+    });
+  }
+
+  test(`demo (${theme})`, async ({ page }) => {
+    await presetTheme(page, theme);
+    await page.goto("/demo");
+    await page.waitForURL("**/overview");
+    await expect(page.getByText("Top gaps").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, `demo-${theme}.png`) });
+  });
+}
 
 // Writes README screenshots from the mocked (synthetic) API into
 // docs/screenshots/. Run with `pnpm --filter @cyberditto/web screenshots`.

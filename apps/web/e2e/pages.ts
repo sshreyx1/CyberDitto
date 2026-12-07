@@ -24,3 +24,17 @@ export const PAGES: PageCase[] = [
   { name: "run-live", path: `/emulation/runs/${runs[0]!.id}`, ready: "waiting for results" },
   { name: "attack", path: "/attack", ready: "Credential Access" },
 ];
+
+/** Public site pages: path and the text of their h1. */
+export const SITE_PAGES: { name: string; path: string; h1: string | RegExp }[] = [
+  { name: "home", path: "/", h1: "Attack your twin, not your production." },
+  { name: "product", path: "/product", h1: "A security assessment you can rerun on a copy." },
+  { name: "how-it-works", path: "/how-it-works", h1: "Six steps, one machine, zero attacks on production." },
+  { name: "security", path: "/security", h1: /stricter than the machines it tests/ },
+  { name: "changelog", path: "/changelog", h1: "What changed, and when." },
+  { name: "about", path: "/about", h1: "Proof over guesses." },
+  { name: "blog", path: "/blog", h1: "Notes from the build." },
+  { name: "blog-post", path: "/blog/closing-the-loop", h1: /./ },
+  { name: "docs", path: "/docs", h1: "Quickstart" },
+  { name: "docs-outcomes", path: "/docs/outcome-classification", h1: "Outcome classification" },
+];
