@@ -43,7 +43,7 @@ func runResponse(run emulation.Run) map[string]any {
 	for _, e := range run.Executions {
 		execs = append(execs, map[string]any{
 			"test_guid": e.TestGUID, "technique_id": e.TechniqueID, "test_name": e.TestName,
-			"risk_tier": e.RiskTier, "outcome": e.Outcome, "detail": e.Detail,
+			"risk_tier": e.RiskTier, "outcome": e.Outcome, "detail": e.Detail, "evidence": e.Evidence,
 			"started_at": e.StartedAt, "finished_at": e.FinishedAt,
 		})
 	}

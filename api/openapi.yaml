@@ -840,10 +840,60 @@ components:
                 type: string
                 enum: [blocked, detected, logged, missed, not_executed, error, skipped]
               detail: {type: string}
+              evidence:
+                $ref: '#/components/schemas/ExecutionEvidence'
               started_at: {type: string, format: date-time}
               finished_at: {type: string, format: date-time}
         created_at: {type: string, format: date-time}
         finished_at: {type: string, format: date-time, nullable: true}
+    LabEvent:
+      type: object
+      properties:
+        log: {type: string}
+        event_id: {type: integer}
+        time: {type: string, format: date-time}
+        summary: {type: string}
+    ExecutionEvidence:
+      type: object
+      nullable: true
+      description: What the twin recorded for one test (null when nothing executed). The classification rules are in docs/outcome-classification.md.
+      properties:
+        rule: {type: string, example: defender_action}
+        exit_code: {type: integer}
+        timed_out: {type: boolean}
+        stdout: {type: string}
+        stderr: {type: string}
+        cleanup_exit: {type: integer}
+        defender_events: {type: array, items: {$ref: '#/components/schemas/LabEvent'}}
+        process_events: {type: array, items: {$ref: '#/components/schemas/LabEvent'}}
+        script_block_events: {type: array, items: {$ref: '#/components/schemas/LabEvent'}}
+        telemetry_errors: {type: array, items: {type: string}}
+    FidelityReport:
+      type: object
+      nullable: true
+      properties:
+        score: {type: number, nullable: true}
+        matched: {type: integer}
+        compared: {type: integer}
+        plan_size: {type: integer}
+        plan_failures: {type: integer}
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              category: {type: string}
+              setting: {type: string}
+              source: {type: string}
+              twin: {type: string}
+              status: {type: string, enum: [match, mismatch, unknown, not_replicated]}
+        known_gaps:
+          type: array
+          items:
+            type: object
+            properties:
+              category: {type: string}
+              reason: {type: string}
     Twin:
       type: object
       required: [id, workspace_id, snapshot_id, provider, state, created_at, updated_at]
@@ -866,7 +916,9 @@ components:
         fidelity_score:
           type: number
           nullable: true
-          description: Not populated until the Phase 2 real lab provider lands.
+          description: Matched ÷ compared settings × 100, measured inside the twin after configuration. Null for the fake provider or when nothing could be compared.
+        fidelity_report:
+          $ref: '#/components/schemas/FidelityReport'
         created_at:
           type: string
           format: date-time
