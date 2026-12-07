@@ -73,7 +73,7 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/twin-agent
 
   web:
-    name: Web build / typecheck
+    name: Web typecheck / lint / build / e2e
     runs-on: ubuntu-latest
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -91,8 +91,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm --filter @cyberditto/web typecheck
+      - name: Lint
+        run: pnpm --filter @cyberditto/web lint && pnpm --filter @cyberditto/ui lint
       - name: Build
         run: pnpm --filter @cyberditto/web build
+      - name: Install Playwright Chromium
+        run: pnpm --filter @cyberditto/web exec playwright install --with-deps chromium
+      - name: Smoke and accessibility tests (mocked API, synthetic fixtures)
+        run: pnpm --filter @cyberditto/web test:e2e
+        env:
+          CI: "true"
 
   repo-hygiene:
     name: Repo hygiene guard
