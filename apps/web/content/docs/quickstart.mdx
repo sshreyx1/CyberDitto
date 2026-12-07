@@ -1,0 +1,70 @@
+# Quickstart
+
+CyberDitto runs on one machine: a Go control plane, PostgreSQL, the Next.js console and, if you want real twins, a lab container with QEMU/KVM. This page gets the console running against the `fake` lab provider, which needs no virtual machines. The [lab guide](/docs/lab) adds real twins.
+
+> **Just looking?** The [demo](/demo) is the real console running in your browser on synthetic data. Nothing to install.
+
+## Requirements
+
+| | Minimum | Comfortable |
+|---|---|---|
+| CPU | 4 threads with VT-x / AMD-V | 8 threads |
+| RAM | 8 GB (one twin uses 4 GB) | 16 GB |
+| Free disk | 25 GB for the lab | 40 GB or more |
+| OS | Windows 10/11 (any edition) with WSL2, or Linux | |
+| Software | Docker, Go 1.26+, Node 24+, pnpm | |
+
+Windows Home is fine: the lab does not use Hyper-V. macOS can run the console and the `fake` provider; the lab itself needs KVM, so it would run on a separate Linux machine.
+
+## 1. Run the doctor
+
+The doctor checks everything above and prints the exact fix for anything missing. With `--fix` it also does the safe, repository-local setup: it writes `.env` from `.env.example` with a fresh random lab token, enables the commit hooks, starts Postgres and runs the migrations.
+
+```sh
+task doctor                 # check only
+task doctor -- --fix        # check and set up
+```
+
+Without `task`, run the scripts directly:
+
+```powershell
+./scripts/doctor.ps1 -Fix   # Windows
+```
+
+```sh
+scripts/doctor.sh --fix     # Linux, macOS, WSL
+```
+
+It never changes Windows features, firmware settings or anything outside the repository and Docker. Those are printed as instructions instead. What it checks:
+
+- **Host:** RAM, free disk, and whether hardware virtualisation is on.
+- **Tools:** WSL (on Windows), the Docker engine, whether a container can open `/dev/kvm`, Go, Node and pnpm.
+- **Repository:** the commit hooks, a no-reply commit identity, and `.env` with a lab token of at least 32 characters.
+- **Ports and services:** that the API, console and Postgres ports are free or already ours, and the Postgres container.
+- **Lab and model:** the lab image, golden image and lab daemon, and the local model server if you enabled the Copilot.
+
+## 2. Start the stack
+
+```sh
+task dev
+```
+
+This runs the Go API on `:8080` and the console on `:3000`. Open [localhost:3000/login](http://localhost:3000/login). On a fresh instance it sends you to first-run setup, where you create the owner account. Setup exists only until the first owner is created; there are no default credentials.
+
+## 3. Collect a snapshot
+
+On a Windows machine you are allowed to assess:
+
+```powershell
+cd services/collector
+go run ./cmd/collector --dry-run                                   # shows exactly what would be read
+go run ./cmd/collector --consent --pseudonymise --output snapshot.json
+```
+
+Run it from an elevated prompt to include BitLocker and TPM state. In the console, add an asset, upload `snapshot.json`, then assess it. With the `fake` provider you can also build twins and start runs: every test is recorded as **not executed**, because no VM exists to run it in. The fake provider never invents an outcome.
+
+## Next
+
+- [Concepts](/docs/concepts): what each object in the console is.
+- [Lab guide](/docs/lab): real Windows twins on QEMU/KVM.
+- [Safety model](/docs/safety): what keeps attack tooling inside the lab.

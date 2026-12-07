@@ -1,0 +1,25 @@
+A product that runs attacker techniques has to be stricter than the machines it tests. The lab is where that strictness lives, and its design starts from a simple rule: no single component should be able to cause harm on its own.
+
+## Three processes, three trust levels
+
+The **control plane** decides what runs. It holds the only signing key. The **lab daemon** runs virtual machines: it creates disks, boots and reverts VMs, and relays jobs. It has no signing key, so it cannot create work, only pass along work it was given. The **agent** inside each twin executes. It never listens on a port; it dials out to the lab gateway over mutual TLS, pins the gateway's certificate, and presents a client certificate whose name must match the twin that owns the connection.
+
+Every job is Ed25519-signed by the control plane, addressed to one twin, short-lived, and checked against replay. There is a closed set of job kinds with typed payloads. A configuration job carries registry, firewall and Defender settings under an allow-list, not a script. A test job carries exactly one test from the pinned catalog. There is no "run this command" job, because that would be the one job an attacker would want.
+
+## A network that reaches nothing
+
+Each twin runs under QEMU/KVM with one network card: QEMU user-mode networking with `restrict=on`. The guest cannot reach the host, the LAN or the internet. The only exception is a single forward to that twin's own agent socket inside the lab container.
+
+Configuration can drift, so isolation is verified rather than trusted. Before every run, the lab daemon inspects the running VM's actual command line, and the agent inside the twin tries to reach public DNS, public IP addresses, the host and a typical LAN gateway. Every attempt has to fail. If any succeeds, preflight refuses the run.
+
+## Clean state, every time
+
+Twins are copy-on-write disks layered on a golden image: golden, then a sealed clean layer with the twin's configuration, then a throwaway run layer. Every run boots a fresh run layer and discards it afterwards. The kill switch powers the VM off hard and throws away everything since the seal. Disk snapshots, not memory snapshots, keep a twin to a few gigabytes on a laptop.
+
+## Why QEMU and not Hyper-V
+
+The original plan used Hyper-V. The development machine runs Windows 11 Home, which has no Hyper-V, but it does run WSL2, and Windows exposes KVM inside the WSL2 VM to Docker containers. QEMU/KVM in a container works on Windows Home, Pro and Linux with only Docker installed, so every user can run it. The VM boots under UEFI Secure Boot with a software TPM 2.0, so hardware-security settings match a modern Windows 11 machine. Virtualisation-based security needs nested features the lab doesn't expose, and the fidelity report says so.
+
+## Rules that sit above the lab
+
+The lab is one layer. Above it, preflight refuses any run that targets something other than a twin, uses an unverified catalog, includes a destructive technique, exceeds its limits, or lacks an approver's acknowledgement of authorised use. Each of those is a code invariant with a test that fails the build if it breaks. None of them is a configuration flag, because a safety rule that can be switched off is a default, not a rule.

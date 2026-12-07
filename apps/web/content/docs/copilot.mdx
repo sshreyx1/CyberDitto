@@ -1,0 +1,71 @@
+# Copilot and MCP
+
+Ditto Copilot answers questions about your own workspace: posture, gaps, findings, score changes, remediation, twins, emulation runs and the ATT&CK test catalog. Everything runs on your machine. No hosted model API is called and there is no API key to configure.
+
+## How an answer is produced
+
+1. **Intent.** A small classifier trained in the repository labels the question with one of 14 intents. Safety rules run first: requests to attack a real host, tamper with telemetry, approve a run, exfiltrate data, or follow instructions planted in data are refused outright. When the classifier isn't confident, the Copilot asks you to rephrase instead of guessing.
+2. **Entities.** IDs in your message and the page you are on ("this assessment") pick the records.
+3. **Read-only tools.** A fixed set of tools per intent fetches those records. Each becomes numbered evidence, `E1`, `E2` and so on, linking back to the console. The tool trace is shown under the answer.
+4. **Narration.** A template writes a correct, fully cited draft. If a local model is configured and reachable, it rewrites the draft for readability. It sees pseudonymised names and evidence marked as untrusted data. Citations are then checked: an `[E#]` that doesn't exist becomes `[unverified]`, and an answer that cites nothing gets its evidence appended.
+5. **Run proposals.** "Run the UAC bypass scenario on my twin" produces an **approval card**. Nothing starts until someone with the approver-only run capability approves it and confirms the authorised-use statement. The run then goes through the same preflight as any other.
+
+Every turn is stored with its intent, evidence, tool trace, model and token counts, and audited.
+
+## Why the model never plans
+
+A small local model is a fluent writer but an unreliable planner: it picks the wrong tool, invents IDs and follows instructions embedded in data. So correctness does not depend on it. A deterministic pipeline picks the tools and builds the cited draft; the model only rewrites prose. The intent classifier is multinomial logistic regression over hashed word, bigram and character-trigram features, in pure Go. Retraining from the hand-written examples is deterministic, the embedded model is pinned by SHA-256, and tests require held-out accuracy of at least 0.9.
+
+## Turning it on
+
+```sh
+# .env
+CD_AI_ENABLED=true
+CD_AI_PROVIDER=local             # or "off" for template answers only
+CD_AI_LOCAL_URL=http://localhost:11434
+CD_AI_MODEL=qwen3:4b
+```
+
+To run a local model with the dev stack:
+
+```sh
+docker compose -f deploy/compose/dev.yml --profile ai up -d ollama
+docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b
+```
+
+If the model is unreachable, times out, or the workspace's daily token budget is used up, the Copilot still answers with the template narrator. The model URL must be loopback or a compose service name; pointing it at another machine needs `CD_AI_ALLOW_REMOTE_LLM=true`, and should only be done for a model server you run yourself.
+
+Limits per turn: at most 6 tool calls and a 90-second timeout. Each user can send 12 messages a minute. With `CD_AI_ENABLED=false`, the default, every Copilot route returns 404.
+
+## MCP server
+
+`services/api/cmd/mcp` is a read-only Model Context Protocol server over stdio. Its tools are `list_assets`, `list_assessments`, `get_assessment`, `diff_assessments`, `list_gaps`, `get_remediation_plan`, `list_controls`, `list_runs`, `get_run`, `list_twins`, `get_twin` and `search_catalog`. Each is a single GET against the API, authenticated with a **read-scoped API token** that cannot start, approve or change anything, cannot use the Copilot and cannot create tokens. The API enforces this on every request.
+
+> **Privacy.** If your MCP client is backed by a hosted model, everything a tool returns is sent to that provider, including hostnames, local account names, findings and run results. The in-console Copilot keeps data local; the MCP server cannot control where your client sends it. Use it only with data you are allowed to share with that provider.
+
+Create a token while signed in (`POST /api/v1/tokens`; the plaintext token is shown once), build the server, and point your client at it:
+
+```sh
+cd services/api
+go build -o ../../bin/cyberditto-mcp ./cmd/mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "cyberditto": {
+      "command": "/path/to/CyberDitto/bin/cyberditto-mcp",
+      "env": {
+        "CD_MCP_API_URL": "http://localhost:8080",
+        "CD_MCP_TOKEN": "cdt_your_token_here"
+      }
+    }
+  }
+}
+```
+
+Keep the token out of any file you commit. `CD_MCP_API_URL` must use https unless it points at this machine.
+
+## Docs search
+
+This site has no "ask the docs" chatbot: a hosted one would send your questions to a model provider, which contradicts the Copilot's local-only design. Use the search box at the top of the docs sidebar instead; it runs in your browser over these pages.

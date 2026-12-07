@@ -1,0 +1,83 @@
+# Lab guide
+
+CyberDitto runs attack tests only inside **twins**: Windows virtual machines configured to match a real machine's snapshot, on a network that cannot reach anything. This guide covers setting the lab up, what it costs and how it keeps attacks contained.
+
+## Requirements
+
+| | Minimum | Comfortable |
+|---|---|---|
+| CPU | 4 threads with VT-x / AMD-V | 8 threads |
+| RAM | 8 GB (one twin uses 4 GB) | 16 GB |
+| Free disk | 25 GB | 40 GB or more |
+| OS | Windows 10/11 (any edition) with WSL2, or Linux with KVM | |
+| Software | Docker (Docker Desktop on Windows, WSL 2 backend) | |
+
+Windows Home works: the lab uses KVM inside the WSL2 VM, which Windows 11 exposes to Docker Desktop, not Hyper-V. macOS has no KVM; point `CD_LAB_URL` at a Linux machine running the lab, or use the `fake` provider. `task doctor` checks all of this, including whether a container can actually open `/dev/kvm`.
+
+## Disk use
+
+| Item | Size |
+|---|---|
+| Windows 11 Enterprise LTSC evaluation ISO | 4.8 GB |
+| Golden image (installed Windows, compact OS) | about 10–14 GB |
+| Each twin (copy-on-write overlay) | about 1–3 GB |
+| Lab container image | about 600 MB |
+
+Everything lives in the Docker volume `cyberditto-lab`. Deleting a twin in the console reclaims its overlay; `docker volume rm cyberditto-lab` removes the whole lab.
+
+## Set up
+
+```sh
+task doctor -- --fix      # .env with a random CD_LAB_TOKEN, hooks, Postgres
+task lab:build            # labd + QEMU + the Windows agent and collector
+```
+
+**The Windows image.** CyberDitto never ships Windows. Download the Windows 11 Enterprise LTSC 90-day evaluation from Microsoft's Evaluation Center, which means accepting Microsoft's evaluation terms: no production use, no redistribution, 90 days. Either let the doctor fetch it into the lab volume:
+
+```sh
+task doctor -- --fix --lab --accept-windows-evaluation
+```
+
+or copy an ISO you already have to `/lab/iso/win11-ltsc-eval.iso` in the `cyberditto-lab` volume. Then build the golden image. It runs unattended and powers off when done (30–60 minutes):
+
+```sh
+task lab:golden
+```
+
+It installs Windows under UEFI Secure Boot with a virtual TPM 2.0 and **no network at all**, creates a local administrator with a random password stored only in the lab volume, installs the agent launcher and changes no security setting. Twins start from stock Windows and get the source machine's configuration applied.
+
+Start the lab daemon and switch the API to it:
+
+```sh
+task lab:up
+# .env:  CD_LAB_PROVIDER=qemu
+task dev
+```
+
+## What happens when you build a twin
+
+1. **Imaging:** a copy-on-write disk is created from the golden image, and the VM boots with a per-twin guest-tools CD: the agent, the collector, the twin's certificate and the control plane's public key.
+2. **Provisioning:** the agent starts, dials the lab gateway and answers a signed ping.
+3. **Applying:** the collector runs inside the twin, the control plane diffs it against the source snapshot, and sends a signed plan containing only the settings that differ: registry policy values under an allow-list, firewall profiles and Defender preferences.
+4. **Verifying:** the collector runs again and fidelity is measured setting by setting, matched ÷ compared, with unknowns excluded. Categories that can't be replicated are listed as known gaps.
+5. **Ready:** the twin shuts down and its disk is sealed as the clean snapshot.
+
+Every emulation run boots from the clean snapshot and reverts to it afterwards. **Abort**, the kill switch, powers the VM off hard and discards everything since the seal.
+
+## How attacks are contained
+
+- **No network.** The twin's only NIC is QEMU user networking with `restrict=on`, and its single forward leads to its own agent socket. Before every run the lab daemon checks the running VM's real command line, and the agent tries to reach public DNS, public IPs, the host and a typical LAN gateway; every attempt must fail, or preflight refuses the run.
+- **Signed work only.** The lab daemon has no signing key. The agent executes only jobs signed by the control plane, addressed to its own twin, unexpired and not replayed, of a fixed set of kinds. A test job is one test from the pinned, hash-verified catalog, sent after preflight.
+- **Nothing runs on the host.** Attack commands exist only inside the twin's disk.
+- **Outcomes need evidence.** See [outcome classification](/docs/outcome-classification).
+
+## Known fidelity gaps
+
+Virtualisation-based security (VBS/HVCI) and Credential Guard need nested virtualisation features the lab doesn't expose, so they are reported as known gaps rather than replicated. Installed software, local accounts, hotfixes and BitLocker are not copied either. A boot after a revert is a cold start of Windows, tens of seconds.
+
+## Troubleshooting
+
+- **Containers can't open `/dev/kvm`:** run `wsl --update`, restart Docker Desktop, and make sure virtualisation is enabled in firmware.
+- **The golden build seems stuck:** copy `/lab/golden/screen.png` out of the lab container to see the VM's screen; it is refreshed every 30 seconds.
+- **"twin agent did not connect":** the first boot of a twin can take a few minutes. Check the lab container's logs.
+- **Out of disk:** destroy twins you don't need. Docker's disk image doesn't shrink on its own; Docker Desktop's clean-up or a sparse WSL disk reclaims space.

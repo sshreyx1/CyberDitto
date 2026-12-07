@@ -1,0 +1,27 @@
+Most security tooling stops at a list. Here are 40 failed controls; good luck. The list is sorted by severity, which is a property of the control, not of your machine. CyberDitto tries to close the loop instead: attack, fix, and attack again.
+
+## Attack: outcomes need evidence
+
+A test against a twin produces one of four outcomes, and each needs positive evidence from the twin itself. **Blocked** means AMSI refused the script, Defender took action, or Windows denied access. **Detected** means Defender raised an alert but the command completed. **Logged** means it completed with no alert, but a process-creation or script-block event recorded it. **Missed** means it completed, every log was readable, and none of them recorded it.
+
+That last condition matters. If a log couldn't be read, the result is an error, not "missed": the absence of evidence isn't evidence when you couldn't look. And when there is no VM at all, as with the fake lab provider used in development, every test is recorded as "not executed". It never invents an outcome.
+
+## Rank: evidence beats severity
+
+The gaps list joins each failed control with the ATT&CK techniques it makes easier, and with what happened when those techniques ran on a twin of the same snapshot:
+
+```text
+priority = severity × evidence × prevalence × exposure
+```
+
+Evidence is 1.0 when a linked technique succeeded on the twin and 0.3 otherwise. A medium-severity control with a working attack outranks a high-severity one nobody has tested. Every factor carries its explanation in the console, including the honest ones: prevalence and exposure are 1.0 until there is multi-asset data and a way to record how critical an asset is.
+
+## Fix: reversible, and yours to run
+
+The fix is a PowerShell bundle per assessment. Run without arguments, it is a dry run that prints what it would change. `-Apply` needs elevation, writes the current values to a rollback file first, applies each change and verifies it. `-Rollback` restores the saved values. CyberDitto never runs it on your machines; it only exports it, and logs the export.
+
+## Re-test: the same attack, again
+
+Then the question that matters: does the fix work? Today the re-test is a short manual loop: collect again after applying the bundle, build a twin from the new snapshot, re-run the same scenario, and compare the two assessments. The comparison is control by control, so a regression elsewhere shows up as clearly as the improvement you were after.
+
+The obvious next step, and the next item on the roadmap, is to apply the fix to the twin first, prove it there, and only then export it for production. The lab already applies signed, typed configuration plans to twins when it builds them, so the mechanism exists; the remaining work is wiring a remediation plan through it with the same checks.

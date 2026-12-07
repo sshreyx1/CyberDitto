@@ -1,0 +1,50 @@
+# Concepts
+
+CyberDitto turns "how exposed is this Windows machine?" into a loop: collect, twin, assess, attack, fix, re-test. Each step produces a record you can open, and every number in the console is computed from those records by a documented rule.
+
+## Asset and snapshot
+
+An **asset** is a machine you are allowed to assess. A **snapshot** is one run of the collector on it: a JSON document covering 20 configuration categories (UAC, LSA, RDP and NLA, SMB, WinRM, Defender, firewall profiles, PowerShell logging, Secure Boot, BitLocker, TPM, device guard, accounts, hotfixes, services, listening ports, installed software and more).
+
+- The collector is read-only and consent-gated. `--dry-run` shows every read and changes nothing.
+- A category it cannot read is reported as unknown, with the reason. It is never defaulted to a value.
+- `--pseudonymise` replaces the hostname and the names of accounts someone created with stable placeholders. The reverse map stays on the machine.
+- Snapshots are immutable and versioned per asset. The server stores the SHA-256 of the exact bytes it received.
+
+## Twin
+
+A **twin** is a Windows VM configured to match a snapshot, on a network that reaches nothing. Building one boots a copy-on-write disk from a golden image, applies only the settings that differ from the snapshot, collects again inside the twin and seals a clean disk. Every run boots from that clean disk and is reverted afterwards.
+
+**Fidelity** is measured, not assumed: matched settings ÷ compared settings, with unknowns excluded. Categories the lab cannot copy (installed software, accounts, hotfixes, BitLocker, virtualisation-based security) are listed as known gaps.
+
+## Assessment and posture score
+
+An **assessment** runs the native compliance engine's 28 controls against a snapshot or a built twin. Each verdict is pass, fail, unknown or not applicable, and carries the observed values. Unset policies are judged against Windows' documented defaults.
+
+The **posture score** is `100 × (1 − Σ wᵢ·failᵢ / Σ wᵢ)` over pass and fail only, weighted by severity. Unknowns are excluded rather than counted as passes, and the score is empty when nothing is measurable. Two assessments can be compared control by control.
+
+## Emulation run and outcomes
+
+A **run** executes tests from the pinned Atomic Red Team catalog against a twin, after a **preflight** that checks the twin is ready and isolated, the catalog is verified, no test is destructive, the run is within its limits and an approver acknowledged authorised use. Every check is stored on the run.
+
+Each test gets an **outcome** from what the twin itself recorded: **blocked**, **detected**, **logged** or **missed**, or **error** when there is no sign of a control and something else went wrong. The rules are in [outcome classification](/docs/outcome-classification). With the `fake` provider every test is **not executed**.
+
+## Gap and priority
+
+A **gap** is a failed control joined with the ATT&CK techniques it makes easier and the evidence from runs on twins of the same snapshot. Its priority is:
+
+```text
+severity × evidence × prevalence × exposure
+```
+
+Evidence is 1.0 when a linked technique was observed to succeed and 0.3 otherwise, so a failed control with a working attack always outranks an untested one. Prevalence and exposure are 1.0 today, and their explanations say so, until multi-asset data and asset criticality exist.
+
+## Remediation and reports
+
+A **remediation bundle** is a PowerShell script per assessment. It dry-runs by default; `-Apply` needs elevation, saves the current values to a rollback file, applies and verifies each fix; `-Rollback` restores them. CyberDitto never runs it for you, and every export is audit-logged.
+
+**Reports** export an assessment as JSON, SARIF 2.1.0 or an ATT&CK Navigator layer.
+
+## Re-test
+
+Today a re-test means collecting again after the fix, building a twin from the new snapshot, re-running the same scenario and comparing the two assessments. Applying a fix directly to the twin first is on the roadmap.

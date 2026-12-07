@@ -1,0 +1,36 @@
+# Safety model
+
+CyberDitto runs real attacker techniques. It only ever targets an isolated lab **twin** or the `fake` provider, never the host it runs on and never a production machine. The rules below are invariants: they are enforced in code, each has a test in the Go suite that fails the build if it is broken, and none of them is a setting.
+
+## The invariants
+
+1. **Twins are the only target.** A run has a required twin reference (a NOT NULL foreign key). No code path accepts an asset or an arbitrary host.
+2. **Isolation is verified before every run.** The lab daemon checks the running VM's actual command line, and the agent inside the twin tries to reach public DNS, public IPs, the host and a typical LAN gateway. Every attempt must fail, or preflight refuses the run.
+3. **Destructive tests cannot be scheduled.** The denylist is code: techniques such as data encryption for impact, disk wipes, inhibiting recovery and shutdowns, plus command patterns such as deleting shadow copies, `bcdedit`, `cipher /w` and formatting drives.
+4. **An approver authorises every run.** The acknowledgement, who gave it and the preflight results are stored with the run and written to the hash-chained audit log.
+5. **Hard limits and a kill switch.** At most 25 tests per run, 30 minutes per run and 2 minutes per test. Abort powers the VM off and discards everything since the clean snapshot.
+6. **The twin agent runs only signed work.** Jobs are Ed25519-signed by the control plane, addressed to one twin, unexpired, not replayed, and of a closed set of kinds. A test job carries one catalog test; a configuration job carries typed settings under an allow-list. There is no "run this command" job.
+7. **The catalog is pinned and verified.** Atomic Red Team at one commit, with a SHA-256 per source file checked at startup. An unverified catalog refuses every run. Changing the pin is a reviewed code change.
+8. **AI never executes.** The Copilot can create a pending approval at most. Starting the run needs the approver-only capability and the same preflight as any other run.
+9. **Authorised use is stated.** The console shows a persistent "Authorised testing only" notice, and the [acceptable use policy](/docs/acceptable-use) is what the run acknowledgement refers to.
+
+## How the lab is contained
+
+- **No network.** The twin's only NIC is QEMU user networking with `restrict=on`: the guest cannot reach the host, the LAN or the internet. Its single forward leads to its own agent socket inside the lab container.
+- **Three trust levels.** The control plane decides what runs and holds the signing key. The lab daemon runs VMs and relays jobs but has no signing key, so it cannot create work. The agent inside the twin dials out over mTLS, pins the gateway certificate, and executes only what the control plane signed.
+- **Nothing runs on the host.** Attack commands exist only inside the twin's disk. The host-side components are the lab daemon, QEMU, swtpm and socat.
+- **Clean state.** Twins are qcow2 overlays. Every run boots a fresh overlay on the sealed clean disk and is discarded afterwards.
+
+## The platform itself
+
+CyberDitto holds a map of its users' weaknesses, so it is built as a high-value target:
+
+- Server-side sessions in httpOnly cookies, Argon2id password hashing, no default credentials.
+- Role-based access with an approver capability, checked by one policy function and tested for every route and every role.
+- PostgreSQL row-level security on every workspace table, with the app connecting as a non-superuser role.
+- CSRF and CORS allow-lists, rate-limited sign-in, strict request decoding and size caps.
+- A hash-chained audit log.
+
+## Limits
+
+These are technical guardrails, not a substitute for authorisation. Responsibility for having permission to test a machine stays with the operator. Known gaps and the threat model are in the repository's `docs/threat-model.md`.

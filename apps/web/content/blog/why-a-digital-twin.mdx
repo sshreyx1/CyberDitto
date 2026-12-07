@@ -1,0 +1,21 @@
+A configuration scanner answers a narrow question: does this setting match a baseline? That is useful, and it is also a guess. A failed control says an attacker *might* have an easier time. It doesn't say whether the attack works on this machine, with this Defender configuration, this audit policy and this patch level. The honest test of a configuration is to attack it.
+
+You can't do that on the machine you care about. Running credential dumping or UAC bypass techniques on a production endpoint is exactly what you are trying to prevent, and the clean-up is never as clean as the test's author hoped.
+
+## A copy that is faithful where it matters
+
+So CyberDitto attacks a copy. A read-only collector records the machine's configuration across 20 categories: UAC, LSA protection, firewall profiles, Defender, SMB, RDP, PowerShell logging, Secure Boot and more. The lab boots a stock Windows VM, applies only the settings that differ from that snapshot, and collects again inside the VM.
+
+The word "faithful" has to be earned, so it is measured. Fidelity is the share of compared settings where the twin matches the source, setting by setting. Settings the collector couldn't read are excluded, not guessed. Things the lab can't copy (installed software, local accounts, hotfixes, BitLocker, virtualisation-based security) are listed as known gaps next to the score, so nobody mistakes the twin for a clone.
+
+## Why not just a generic VM?
+
+The first prototype of this project did exactly that: a stock Windows box with a JSON file of the real machine's settings dropped on its disk. Attacking it told you about the stock box, not your machine. The difference between "a Windows VM" and "a twin" is the configuration that controls whether a technique is blocked, detected, logged or missed. That configuration is the thing under test.
+
+## What the twin is not
+
+It is a configuration twin, not a full system image. It doesn't carry your data, your applications or your users, and it shouldn't: the collector reads no file content and no credentials. That limits what a twin can show. A technique that depends on a particular application being installed won't behave the same way. The fidelity report says which categories were and weren't copied, and the outcome rules say which evidence each verdict rests on.
+
+## The payoff
+
+Once the twin exists, a failed control stops being a guess. If an LSASS dump completes on a twin with LSA protection off and nothing records it, that gap goes to the top of the list. If the same test is stopped by "Access is denied" after the fix, you have evidence that the fix works, gathered somewhere it was safe to look.
