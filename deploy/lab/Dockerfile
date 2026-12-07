@@ -31,5 +31,8 @@ FROM runtime
 COPY --from=build /out/labd /usr/local/bin/labd
 COPY --from=build /out/guest/ /opt/cyberditto/guest/
 VOLUME /lab
+# labd defaults to loopback; inside its container it must listen on the
+# container interface, which compose publishes to the host's loopback only.
+ENV LABD_ADDR=:7070
 EXPOSE 7070
 ENTRYPOINT ["/usr/local/bin/labd"]

@@ -8,7 +8,9 @@ INSERT INTO workspaces (name) VALUES ($1) RETURNING *;
 INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING *;
 
 -- name: GetUserByEmail :one
-SELECT * FROM users WHERE email = $1;
+-- Case-insensitive: addresses are stored lower-cased from now on, and
+-- older mixed-case rows still match.
+SELECT * FROM users WHERE lower(email) = lower($1);
 
 -- name: GetUserByID :one
 SELECT * FROM users WHERE id = $1;
@@ -36,3 +38,7 @@ UPDATE sessions SET revoked_at = now() WHERE id = $1;
 
 -- name: RevokeAllSessionsForUser :exec
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: TouchSession :exec
+UPDATE sessions SET last_seen_at = now()
+WHERE id = $1 AND last_seen_at < now() - interval '1 minute';

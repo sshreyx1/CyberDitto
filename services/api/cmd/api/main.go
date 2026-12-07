@@ -43,6 +43,11 @@ func main() {
 	}
 	secure := getenv("CD_ENV", "dev") != "dev"
 	allowedOrigins := strings.Split(getenv("CD_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
+	trustedProxies, err := transporthttp.ParseTrustedProxies(os.Getenv("CD_TRUSTED_PROXIES"))
+	if err != nil {
+		slog.Error("invalid CD_TRUSTED_PROXIES (comma-separated IPs or CIDRs)", "error", err)
+		os.Exit(1)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -117,12 +122,17 @@ func main() {
 		Copilot:        copilotSvc,
 		Secure:         secure,
 		AllowedOrigins: allowedOrigins,
+		TrustedProxies: trustedProxies,
 	})
 
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		// No WriteTimeout: run progress and Copilot answers are long-lived
+		// server-sent event streams. Reads and idle keep-alives are bounded.
+		ReadTimeout: 60 * time.Second,
+		IdleTimeout: 120 * time.Second,
 	}
 
 	slog.Info("starting cyberditto control plane", "addr", addr, "secure_cookies", secure)

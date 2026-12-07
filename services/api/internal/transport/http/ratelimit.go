@@ -3,7 +3,9 @@ package http
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -89,27 +91,78 @@ func pruneBefore(times []time.Time, cutoff time.Time) []time.Time {
 	return kept
 }
 
-// clientKey extracts the caller's IP for rate-limiting purposes.
-// Deliberately uses only RemoteAddr, never X-Forwarded-For: this process is
-// not told it sits behind a trusted proxy (no such config exists yet), and
-// trusting a client-supplied header for rate-limit keys would let any caller
-// claim a fresh identity on every request and bypass the limiter entirely.
-// A reverse-proxy deployment needs to either forward the real source IP at
-// the TCP layer or this must be revisited alongside that deployment's config.
-func clientKey(r *http.Request) string {
+// clientIP returns the caller's IP for rate limiting and logs.
+//
+// By default it is RemoteAddr only: X-Forwarded-For is client-supplied, and
+// trusting it would let any caller claim a fresh identity per request. When
+// the API sits behind a reverse proxy (deploy/caddy), every request arrives
+// from the proxy, so CD_TRUSTED_PROXIES lists the addresses such a proxy
+// connects from. For a request from one of those, the client is the
+// rightmost X-Forwarded-For entry: the address the proxy itself saw and
+// appended. Entries to its left came from the client and are ignored. One
+// proxy hop is supported; behind a CDN as well, this is the CDN's address.
+func clientIP(r *http.Request, trusted []netip.Prefix) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if len(trusted) == 0 || !inPrefixes(host, trusted) {
+		return host
+	}
+	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	if last := strings.TrimSpace(parts[len(parts)-1]); last != "" {
+		if a, err := netip.ParseAddr(last); err == nil {
+			return a.Unmap().String()
+		}
 	}
 	return host
+}
+
+func inPrefixes(ip string, prefixes []netip.Prefix) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range prefixes {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseTrustedProxies reads CD_TRUSTED_PROXIES: comma-separated IPs or CIDRs.
+func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, f := range strings.Split(s, ",") {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		if !strings.Contains(f, "/") {
+			a, err := netip.ParseAddr(f)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // rateLimit wraps next so repeated requests from the same caller beyond the
 // limiter's budget get a 429 with Retry-After, instead of reaching next at
 // all (docs/MASTER_PLAN.md §6.3).
-func rateLimit(rl *rateLimiter, next http.HandlerFunc) http.HandlerFunc {
+func rateLimit(rl *rateLimiter, trusted []netip.Prefix, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !rl.allow(clientKey(r)) {
+		if !rl.allow(clientIP(r, trusted)) {
 			w.Header().Set("Retry-After", strconv.Itoa(int(rl.window.Seconds())))
 			writeProblem(w, http.StatusTooManyRequests, "too many requests", "Rate limit exceeded for this endpoint. Try again later.")
 			return

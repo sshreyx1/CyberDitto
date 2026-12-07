@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 )
 
 type authHandlers struct {
-	svc    *appiam.Service
-	secure bool
+	svc            *appiam.Service
+	secure         bool
+	accountLimiter *rateLimiter // keyed on the normalised email
 }
 
 type setupRequest struct {
@@ -59,6 +62,12 @@ func (h *authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		writeProblem(w, http.StatusBadRequest, "invalid request body", err.Error())
+		return
+	}
+
+	if h.accountLimiter != nil && !h.accountLimiter.allow(strings.ToLower(strings.TrimSpace(req.Email))) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(h.accountLimiter.window.Seconds())))
+		writeProblem(w, http.StatusTooManyRequests, "too many requests", "Too many sign-in attempts for this account. Try again later.")
 		return
 	}
 

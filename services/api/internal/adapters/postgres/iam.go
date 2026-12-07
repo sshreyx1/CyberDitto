@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres/gen"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 type IAMRepo struct {
@@ -21,6 +22,56 @@ func NewIAMRepo(pool *pgxpool.Pool) *IAMRepo {
 
 func (r *IAMRepo) CountUsers(ctx context.Context) (int64, error) {
 	return pgdb.New(r.pool).CountUsers(ctx)
+}
+
+// SetupOwner runs the whole first-run setup in one transaction behind an
+// advisory lock, so two racing setup requests cannot both create an owner.
+func (r *IAMRepo) SetupOwner(ctx context.Context, workspaceName, email, passwordHash string) (iam.Workspace, iam.User, iam.Membership, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op once committed
+	q := pgdb.New(tx)
+	if err := advisoryLock(ctx, q, "cyberditto:setup"); err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	n, err := q.CountUsers(ctx)
+	if err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	if n > 0 {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, ports.ErrAlreadySetUp
+	}
+	w, err := q.CreateWorkspace(ctx, workspaceName)
+	if err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	u, err := q.CreateUser(ctx, pgdb.CreateUserParams{Email: email, PasswordHash: passwordHash})
+	if err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	// The membership insert is checked by RLS against these settings.
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_workspace_id', $1, true)`, w.ID.String()); err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_user_id', $1, true)`, u.ID.String()); err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	m, err := q.CreateMembership(ctx, pgdb.CreateMembershipParams{
+		WorkspaceID: w.ID, UserID: u.ID, Role: string(iam.RoleOwner), Approver: true,
+	})
+	if err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, err
+	}
+	return workspaceFromRow(w), userFromRow(u), membershipFromRow(m), nil
+}
+
+func (r *IAMRepo) TouchSession(ctx context.Context, id uuid.UUID) error {
+	return pgdb.New(r.pool).TouchSession(ctx, id)
 }
 
 func (r *IAMRepo) CreateWorkspace(ctx context.Context, name string) (iam.Workspace, error) {
@@ -163,12 +214,13 @@ func sessionFromRow(s pgdb.Session) iam.Session {
 		ua = *s.UserAgent
 	}
 	sess := iam.Session{
-		ID:        s.ID,
-		UserID:    s.UserID,
-		TokenHash: s.TokenHash,
-		UserAgent: ua,
-		CreatedAt: s.CreatedAt.Time,
-		ExpiresAt: s.ExpiresAt.Time,
+		ID:         s.ID,
+		UserID:     s.UserID,
+		TokenHash:  s.TokenHash,
+		UserAgent:  ua,
+		CreatedAt:  s.CreatedAt.Time,
+		ExpiresAt:  s.ExpiresAt.Time,
+		LastSeenAt: s.LastSeenAt.Time,
 	}
 	if s.RevokedAt.Valid {
 		t := s.RevokedAt.Time

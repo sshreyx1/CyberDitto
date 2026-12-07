@@ -6,6 +6,7 @@ package fake
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,48 @@ func (r *IAMRepo) CountUsers(ctx context.Context) (int64, error) {
 	return int64(len(r.users)), nil
 }
 
+func (r *IAMRepo) SetupOwner(ctx context.Context, workspaceName, email, passwordHash string) (iam.Workspace, iam.User, iam.Membership, error) {
+	r.mu.Lock()
+	if len(r.users) > 0 {
+		r.mu.Unlock()
+		return iam.Workspace{}, iam.User{}, iam.Membership{}, ports.ErrAlreadySetUp
+	}
+	now := time.Now()
+	w := iam.Workspace{ID: uuid.New(), Name: workspaceName, CreatedAt: now, UpdatedAt: now}
+	u := iam.User{ID: uuid.New(), Email: email, PasswordHash: passwordHash, CreatedAt: now, UpdatedAt: now}
+	m := iam.Membership{ID: uuid.New(), WorkspaceID: w.ID, UserID: u.ID, Role: iam.RoleOwner, Approver: true, CreatedAt: now, UpdatedAt: now}
+	r.workspaces[w.ID] = w
+	r.users[u.ID] = u
+	r.usersByMail[strings.ToLower(email)] = u.ID
+	r.memberships[m.ID] = m
+	r.mu.Unlock()
+	return w, u, m, nil
+}
+
+func (r *IAMRepo) TouchSession(ctx context.Context, id uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for hash, s := range r.sessions {
+		if s.ID == id {
+			s.LastSeenAt = time.Now()
+			r.sessions[hash] = s
+		}
+	}
+	return nil
+}
+
+// SetSessionLastSeen is test support: it ages a session for idle-timeout tests.
+func (r *IAMRepo) SetSessionLastSeen(id uuid.UUID, t time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for hash, s := range r.sessions {
+		if s.ID == id {
+			s.LastSeenAt = t
+			r.sessions[hash] = s
+		}
+	}
+}
+
 func (r *IAMRepo) CreateWorkspace(ctx context.Context, name string) (iam.Workspace, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -52,14 +95,14 @@ func (r *IAMRepo) CreateUser(ctx context.Context, email, passwordHash string) (i
 	defer r.mu.Unlock()
 	u := iam.User{ID: uuid.New(), Email: email, PasswordHash: passwordHash, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	r.users[u.ID] = u
-	r.usersByMail[email] = u.ID
+	r.usersByMail[strings.ToLower(email)] = u.ID
 	return u, nil
 }
 
 func (r *IAMRepo) GetUserByEmail(ctx context.Context, email string) (iam.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	id, ok := r.usersByMail[email]
+	id, ok := r.usersByMail[strings.ToLower(email)]
 	if !ok {
 		return iam.User{}, errNotFound
 	}
@@ -122,7 +165,7 @@ func (r *IAMRepo) CreateSession(ctx context.Context, userID uuid.UUID, tokenHash
 	defer r.mu.Unlock()
 	s := iam.Session{
 		ID: uuid.New(), UserID: userID, TokenHash: tokenHash, UserAgent: userAgent,
-		CreatedAt: time.Now(), ExpiresAt: expiresAt,
+		CreatedAt: time.Now(), ExpiresAt: expiresAt, LastSeenAt: time.Now(),
 	}
 	r.sessions[tokenHash] = s
 	return s, nil

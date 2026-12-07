@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,10 +27,11 @@ var (
 
 const (
 	minPasswordLen = 12
-	// SessionTTL is the absolute session lifetime (docs/MASTER_PLAN.md §6.2:
-	// "idle + absolute timeouts"). Idle timeout is a near-term follow-up;
-	// tracked in docs/PROGRESS.md rather than half-implemented here.
-	SessionTTL = 30 * 24 * time.Hour
+	// SessionTTL is the absolute session lifetime and SessionIdle the
+	// inactivity limit (docs/MASTER_PLAN.md §6.2 "idle + absolute
+	// timeouts"; ASVS 4.0.3 V3.3.2 at L2: 12 hours, or 30 minutes idle).
+	SessionTTL  = 12 * time.Hour
+	SessionIdle = 30 * time.Minute
 )
 
 type Service struct {
@@ -38,6 +41,9 @@ type Service struct {
 	hasher    ports.PasswordHasher
 	tokens    ports.TokenGenerator
 	now       func() time.Time
+
+	dummyOnce sync.Once
+	dummy     string // a real hash, verified against when the email is unknown
 }
 
 func NewService(repo ports.IAMRepository, auditRepo ports.AuditRepository, hasher ports.PasswordHasher, tokens ports.TokenGenerator) *Service {
@@ -64,6 +70,10 @@ type SetupResult struct {
 // Setup creates the single owner account and its default workspace. It is
 // only ever valid once: if any user already exists, CyberDitto refuses to
 // run in an "open" state (docs/MASTER_PLAN.md §6.2).
+//
+// The check and the inserts happen in one serialised transaction
+// (SetupOwner), so a request racing the operator's cannot create a second
+// owner.
 func (s *Service) Setup(ctx context.Context, email, password string) (*SetupResult, error) {
 	count, err := s.repo.CountUsers(ctx)
 	if err != nil {
@@ -81,17 +91,10 @@ func (s *Service) Setup(ctx context.Context, email, password string) (*SetupResu
 		return nil, err
 	}
 
-	ws, err := s.repo.CreateWorkspace(ctx, "Default")
-	if err != nil {
-		return nil, err
+	ws, user, membership, err := s.repo.SetupOwner(ctx, "Default", normaliseEmail(email), hash)
+	if errors.Is(err, ports.ErrAlreadySetUp) {
+		return nil, ErrAlreadyInitialized
 	}
-
-	user, err := s.repo.CreateUser(ctx, email, hash)
-	if err != nil {
-		return nil, err
-	}
-
-	membership, err := s.repo.CreateMembership(ctx, ws.ID, user.ID, iam.RoleOwner, true)
 	if err != nil {
 		return nil, err
 	}
@@ -112,15 +115,21 @@ type LoginResult struct {
 
 // Login verifies credentials and creates a new session. It returns the same
 // ErrInvalidCredentials whether the email doesn't exist or the password is
-// wrong, so the API can't be used to enumerate registered emails.
+// wrong, and spends the same hashing time either way, so the API can't be
+// used to enumerate registered emails. A wrong password for a real account
+// is written to that workspace's audit log.
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*LoginResult, error) {
-	user, err := s.repo.GetUserByEmail(ctx, email)
+	user, err := s.repo.GetUserByEmail(ctx, normaliseEmail(email))
 	if err != nil {
+		_, _ = s.hasher.Verify(password, s.dummyHash())
 		return nil, ErrInvalidCredentials
 	}
 
 	ok, err := s.hasher.Verify(password, user.PasswordHash)
 	if err != nil || !ok {
+		if m, mErr := s.primaryMembership(ctx, user.ID); mErr == nil {
+			_, _ = s.audit.Record(ctx, m.WorkspaceID, nil, "session.login_failed", "user", user.ID.String(), nil)
+		}
 		return nil, ErrInvalidCredentials
 	}
 
@@ -182,9 +191,16 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (*AuthConte
 	if err != nil {
 		return nil, ErrSessionNotFound
 	}
-	if !sess.Active(s.now()) {
+	now := s.now()
+	if !sess.Active(now) {
 		return nil, ErrSessionNotFound
 	}
+	if !sess.LastSeenAt.IsZero() && now.Sub(sess.LastSeenAt) > SessionIdle {
+		_ = s.repo.RevokeSession(ctx, sess.ID)
+		return nil, ErrSessionNotFound
+	}
+	// Best effort: a failed write only makes the idle clock stricter.
+	_ = s.repo.TouchSession(ctx, sess.ID)
 
 	user, err := s.repo.GetUserByID(ctx, sess.UserID)
 	if err != nil {
@@ -212,6 +228,23 @@ func (s *Service) primaryMembership(ctx context.Context, userID uuid.UUID) (iam.
 		return iam.Membership{}, ErrNoMembership
 	}
 	return memberships[0], nil
+}
+
+// normaliseEmail lower-cases and trims an address so sign-in is
+// case-insensitive and one mailbox cannot hold two accounts.
+func normaliseEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// dummyHash is a real hash of a random value, computed once, so a login
+// for an unknown email costs the same Argon2id work as a real one.
+func (s *Service) dummyHash() string {
+	s.dummyOnce.Do(func() {
+		if raw, err := s.tokens.Generate(); err == nil {
+			s.dummy, _ = s.hasher.Hash(raw)
+		}
+	})
+	return s.dummy
 }
 
 func hashToken(raw string) string {

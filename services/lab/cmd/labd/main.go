@@ -40,7 +40,10 @@ func main() {
 	}
 
 	api := &labd.API{M: m, Token: token, Log: log}
-	addr := getenv("LABD_ADDR", ":7070")
+	// Loopback unless told otherwise: the control API trusts its bearer
+	// token, so it must not be reachable from a network by default. The
+	// container images set LABD_ADDR=:7070 and publish it to loopback only.
+	addr := getenv("LABD_ADDR", "127.0.0.1:7070")
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	log.Info("labd listening", "addr", addr, "gateway_cert_sha256", pki.ServerSHA256)
 	if err := srv.ListenAndServe(); err != nil {

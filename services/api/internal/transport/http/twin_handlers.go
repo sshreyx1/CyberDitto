@@ -20,15 +20,15 @@ type twinHandlers struct {
 
 func twinResponse(t twin.Twin) map[string]any {
 	return map[string]any{
-		"id":             t.ID,
-		"workspace_id":   t.WorkspaceID,
-		"snapshot_id":    t.SnapshotID,
-		"provider":       t.Provider,
-		"state":          t.State,
-		"fidelity_score": t.FidelityScore,
+		"id":              t.ID,
+		"workspace_id":    t.WorkspaceID,
+		"snapshot_id":     t.SnapshotID,
+		"provider":        t.Provider,
+		"state":           t.State,
+		"fidelity_score":  t.FidelityScore,
 		"fidelity_report": t.FidelityReport,
-		"created_at":     t.CreatedAt,
-		"updated_at":     t.UpdatedAt,
+		"created_at":      t.CreatedAt,
+		"updated_at":      t.UpdatedAt,
 	}
 }
 

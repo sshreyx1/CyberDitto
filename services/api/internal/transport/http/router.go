@@ -5,6 +5,7 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -50,8 +51,11 @@ type Deps struct {
 	Remediation    *appremediation.Service
 	Reports        *appreports.Service
 	Copilot        *appcopilot.Service // nil or disabled: Copilot routes 404, status says disabled
-	Secure         bool // true in prod (HTTPS); controls cookie Secure/__Host- (see cookies.go)
+	Secure         bool                // true in prod (HTTPS); controls cookie Secure/__Host- and HSTS
 	AllowedOrigins []string
+	// TrustedProxies are reverse proxies whose X-Forwarded-For is believed
+	// (CD_TRUSTED_PROXIES); empty means use the TCP peer address only.
+	TrustedProxies []netip.Prefix
 }
 
 // NewRouter builds the control-plane's HTTP routes.
@@ -59,11 +63,15 @@ func NewRouter(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
 
-	auth := &authHandlers{svc: deps.IAM, secure: deps.Secure}
+	// One per-IP budget shared by setup and login (alternating between them
+	// gains nothing), plus a per-account budget on login, so guessing one
+	// account's password from many addresses is bounded too.
+	auth := &authHandlers{svc: deps.IAM, secure: deps.Secure,
+		accountLimiter: newRateLimiter(authRateLimitAttempts, authRateLimitWindow)}
 	authLimiter := newRateLimiter(authRateLimitAttempts, authRateLimitWindow)
 	mux.HandleFunc("GET /api/v1/auth/setup-status", handleSetupStatus(deps.IAM))
-	mux.HandleFunc("POST /api/v1/auth/setup", rateLimit(authLimiter, auth.setup))
-	mux.HandleFunc("POST /api/v1/auth/login", rateLimit(authLimiter, auth.login))
+	mux.HandleFunc("POST /api/v1/auth/setup", rateLimit(authLimiter, deps.TrustedProxies, auth.setup))
+	mux.HandleFunc("POST /api/v1/auth/login", rateLimit(authLimiter, deps.TrustedProxies, auth.login))
 	mux.HandleFunc("POST /api/v1/auth/logout", auth.logout)
 	mux.Handle("GET /api/v1/me", requireAuth(http.HandlerFunc(auth.me)))
 
@@ -136,7 +144,8 @@ func NewRouter(deps Deps) http.Handler {
 	handler = sessionAuth(deps.IAM, deps.Secure)(handler)
 	handler = csrfOriginCheck(deps.AllowedOrigins)(handler)
 	handler = limitRequestBody(handler)
-	handler = securityHeaders(handler)
+	handler = securityHeaders(deps.Secure)(handler)
+	handler = accessLog(deps.TrustedProxies)(handler)
 	handler = cors(deps.AllowedOrigins)(handler)
 	return handler
 }

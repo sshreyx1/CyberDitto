@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,6 +34,11 @@ var stateChangingMethods = []string{http.MethodPost, http.MethodPut, http.Method
 // subdomain). Requests with no Origin header (same-origin fetches in some
 // browsers, non-browser API clients) are allowed through — they can't be
 // forged by a browser-hosted attacker page in the first place.
+//
+// Two stricter rules apply when the request carries the session cookie
+// (ASVS V13.2.5): a browser request with no Origin must say it is
+// same-origin via Sec-Fetch-Site, and a body must be JSON, so a cross-site
+// text/plain "simple request" can never be parsed as an API call.
 func csrfOriginCheck(allowedOrigins []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,10 +48,34 @@ func csrfOriginCheck(allowedOrigins []string) func(http.Handler) http.Handler {
 					writeProblem(w, http.StatusForbidden, "cross-origin request rejected", "Origin header did not match an allowed origin.")
 					return
 				}
+				if hasSessionCookie(r) {
+					if site := r.Header.Get("Sec-Fetch-Site"); origin == "" && site != "" && site != "same-origin" && site != "none" {
+						writeProblem(w, http.StatusForbidden, "cross-origin request rejected", "Request did not come from this site.")
+						return
+					}
+					if r.ContentLength != 0 && !isJSON(r.Header.Get("Content-Type")) {
+						writeProblem(w, http.StatusUnsupportedMediaType, "unsupported media type", "Send the request body as application/json.")
+						return
+					}
+				}
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func hasSessionCookie(r *http.Request) bool {
+	for _, c := range r.Cookies() {
+		if c.Name == sessionCookieNameSecure || c.Name == sessionCookieNameInsecure {
+			return true
+		}
+	}
+	return false
+}
+
+func isJSON(contentType string) bool {
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && (mt == "application/json" || strings.HasSuffix(mt, "+json"))
 }
 
 // sessionAuth resolves the session cookie to an iam.AuthContext and attaches

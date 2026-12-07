@@ -4,17 +4,28 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
 )
 
+// ErrAlreadySetUp is returned by SetupOwner once any user exists.
+var ErrAlreadySetUp = errors.New("already set up")
+
 // IAMRepository persists identity/access state. Workspace-scoped methods
 // take the workspace explicitly so the adapter can enforce Postgres RLS
 // (docs/MASTER_PLAN.md §6.2) rather than trusting the caller.
 type IAMRepository interface {
 	CountUsers(ctx context.Context) (int64, error)
+	// SetupOwner creates the first workspace, its owner and the owner's
+	// membership atomically, and returns ErrAlreadySetUp if any user exists.
+	// Concurrent calls are serialised, so exactly one can succeed.
+	SetupOwner(ctx context.Context, workspaceName, email, passwordHash string) (iam.Workspace, iam.User, iam.Membership, error)
+	// TouchSession records activity for the idle timeout (rate-limited by
+	// the adapter to one write a minute per session).
+	TouchSession(ctx context.Context, id uuid.UUID) error
 	CreateWorkspace(ctx context.Context, name string) (iam.Workspace, error)
 	CreateUser(ctx context.Context, email, passwordHash string) (iam.User, error)
 	GetUserByEmail(ctx context.Context, email string) (iam.User, error)

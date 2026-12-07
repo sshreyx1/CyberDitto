@@ -57,7 +57,7 @@ func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipPara
 
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, user_agent, expires_at)
-VALUES ($1, $2, $3, $4) RETURNING id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at
+VALUES ($1, $2, $3, $4) RETURNING id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at, last_seen_at
 `
 
 type CreateSessionParams struct {
@@ -83,6 +83,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.LastSeenAt,
 	)
 	return i, err
 }
@@ -182,7 +183,7 @@ func (q *Queries) GetMembershipsForUser(ctx context.Context, userID uuid.UUID) (
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
-SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at FROM sessions
+SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at, last_seen_at FROM sessions
 WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
 `
 
@@ -197,16 +198,19 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.LastSeenAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, created_at, updated_at FROM users WHERE email = $1
+SELECT id, email, password_hash, created_at, updated_at FROM users WHERE lower(email) = lower($1)
 `
 
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, email)
+// Case-insensitive: addresses are stored lower-cased from now on, and
+// older mixed-case rows still match.
+func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, lower)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -250,5 +254,15 @@ UPDATE sessions SET revoked_at = now() WHERE id = $1
 
 func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeSession, id)
+	return err
+}
+
+const touchSession = `-- name: TouchSession :exec
+UPDATE sessions SET last_seen_at = now()
+WHERE id = $1 AND last_seen_at < now() - interval '1 minute'
+`
+
+func (q *Queries) TouchSession(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchSession, id)
 	return err
 }

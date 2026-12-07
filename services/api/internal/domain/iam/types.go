@@ -67,6 +67,8 @@ type Session struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	RevokedAt *time.Time
+	// LastSeenAt is the last recorded activity, for the idle timeout.
+	LastSeenAt time.Time
 }
 
 func (s Session) Active(now time.Time) bool {

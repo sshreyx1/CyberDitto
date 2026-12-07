@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 	domainaudit "github.com/sshreyx1/cyberditto/services/api/internal/domain/audit"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 // These tests need two DSNs (docs/adr/0012-integration-test-strategy.md):
@@ -108,6 +110,39 @@ func TestIAMRepo_SetupLoginAuthenticate(t *testing.T) {
 	}
 	if _, err := svc.Authenticate(ctx, login.Token); !errors.Is(err, appiam.ErrSessionNotFound) {
 		t.Fatalf("Authenticate after Logout error = %v, want ErrSessionNotFound", err)
+	}
+}
+
+// TestIAMRepo_SetupIsAtomicUnderRace races many first-run setups against
+// the real database: exactly one may create an owner (docs/security-assessment.md F2).
+func TestIAMRepo_SetupIsAtomicUnderRace(t *testing.T) {
+	appPool, _ := testPools(t)
+	ctx := context.Background()
+	repo := NewIAMRepo(appPool)
+
+	const n = 8
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			_, _, _, err := repo.SetupOwner(ctx, "Default", fmt.Sprintf("racer%d@example.com", i), "hash")
+			errs <- err
+		}(i)
+	}
+	ok := 0
+	for i := 0; i < n; i++ {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, ports.ErrAlreadySetUp):
+		default:
+			t.Errorf("SetupOwner: %v", err)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d setups succeeded, want exactly 1", ok)
+	}
+	if count, _ := repo.CountUsers(ctx); count != 1 {
+		t.Fatalf("%d users after the race, want 1", count)
 	}
 }
 

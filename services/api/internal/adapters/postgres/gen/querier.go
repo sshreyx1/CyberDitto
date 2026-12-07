@@ -37,7 +37,9 @@ type Querier interface {
 	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 	GetSnapshot(ctx context.Context, arg GetSnapshotParams) (Snapshot, error)
 	GetTwin(ctx context.Context, arg GetTwinParams) (Twin, error)
-	GetUserByEmail(ctx context.Context, email string) (User, error)
+	// Case-insensitive: addresses are stored lower-cased from now on, and
+	// older mixed-case rows still match.
+	GetUserByEmail(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) (ApiToken, error)
 	InsertAssessment(ctx context.Context, arg InsertAssessmentParams) (Assessment, error)
@@ -72,6 +74,7 @@ type Querier interface {
 	SumCopilotTokensSince(ctx context.Context, arg SumCopilotTokensSinceParams) (int64, error)
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchCopilotThread(ctx context.Context, arg TouchCopilotThreadParams) (int64, error)
+	TouchSession(ctx context.Context, id uuid.UUID) error
 	UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelityParams) (Twin, error)
 	UpdateTwinState(ctx context.Context, arg UpdateTwinStateParams) (Twin, error)
 }
