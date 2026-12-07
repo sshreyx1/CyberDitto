@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { LoaderCircle } from "lucide-react";
+import { ErrorNotice } from "@cyberditto/ui";
 import { api } from "@/lib/api";
+import { LogoMark } from "@/components/shell/logo";
 
 // This page has no UI of its own — it decides where to send the visitor
 // (first-run setup, login, or straight into the console) and gets out of
@@ -24,7 +27,7 @@ export default function Home() {
         }
         try {
           await api.me();
-          if (!cancelled) router.replace("/twins");
+          if (!cancelled) router.replace("/overview");
         } catch {
           if (!cancelled) router.replace("/login");
         }
@@ -38,9 +41,17 @@ export default function Home() {
   }, [router]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
-      <h1 className="text-3xl font-semibold">CyberDitto</h1>
-      <p className="max-w-md text-sm text-zinc-400">{error ?? "Checking setup status..."}</p>
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 p-8">
+      <h1 className="sr-only">CyberDitto</h1>
+      <LogoMark className="size-7" />
+      {error ? (
+        <ErrorNotice className="max-w-sm">{error}</ErrorNotice>
+      ) : (
+        <p role="status" className="flex items-center gap-2 text-sm text-subtle">
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          Checking setup status...
+        </p>
+      )}
     </main>
   );
 }

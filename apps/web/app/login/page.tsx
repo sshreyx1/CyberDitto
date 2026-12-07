@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Button, ErrorNotice } from "@cyberditto/ui";
 import { api, ApiError } from "@/lib/api";
 import { Field } from "@/components/form-field";
+import { AuthLayout } from "@/components/auth-layout";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,7 +20,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await api.login(email, password);
-      router.push("/twins");
+      router.push("/overview");
     } catch (err) {
       // Deliberately generic, matching the API's own no-enumeration
       // behaviour (docs/MASTER_PLAN.md §6.2): this page never says which
@@ -30,23 +32,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-8">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-white/10 bg-white/[0.03] p-8">
-        <div>
-          <h1 className="text-xl font-semibold">Sign in</h1>
-          <p className="mt-1 text-sm text-zinc-400">CyberDitto — attack your twin, not your production.</p>
-        </div>
-        <Field label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" />
+    <AuthLayout>
+      <h1 className="text-xl font-semibold tracking-tight text-fg">Sign in</h1>
+      <p className="mt-1 text-sm text-subtle">Use the account for this CyberDitto instance.</p>
+      <form onSubmit={onSubmit} className="mt-8 space-y-4">
+        <Field label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" autoFocus />
         <Field label="Password" type="password" value={password} onChange={setPassword} required autoComplete="current-password" />
-        {error && <p className="text-sm text-rose-400">{error}</p>}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-        >
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
           {submitting ? "Signing in..." : "Sign in"}
-        </button>
+        </Button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

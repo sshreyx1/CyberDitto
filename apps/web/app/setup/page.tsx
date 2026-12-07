@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Button, ErrorNotice } from "@cyberditto/ui";
 import { api, ApiError } from "@/lib/api";
 import { Field } from "@/components/form-field";
+import { AuthLayout } from "@/components/auth-layout";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -27,17 +29,15 @@ export default function SetupPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-8">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-white/10 bg-white/[0.03] p-8">
-        <div>
-          <h1 className="text-xl font-semibold">Create the owner account</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            This only happens once, for the first person to set up this CyberDitto instance.
-          </p>
-        </div>
-        <Field label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" />
+    <AuthLayout>
+      <p className="font-mono text-2xs uppercase tracking-[0.12em] text-faint">First-run setup</p>
+      <h1 className="mt-2 text-xl font-semibold tracking-tight text-fg">Create the owner account</h1>
+      <p className="mt-1 text-sm text-subtle">This only happens once, for the first person to set up this CyberDitto instance.</p>
+      <form onSubmit={onSubmit} className="mt-8 space-y-4">
+        <Field label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" autoFocus />
         <Field
-          label="Password (12+ characters)"
+          label="Password"
+          hint="At least 12 characters."
           type="password"
           value={password}
           onChange={setPassword}
@@ -45,15 +45,11 @@ export default function SetupPage() {
           minLength={12}
           autoComplete="new-password"
         />
-        {error && <p className="text-sm text-rose-400">{error}</p>}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-        >
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
           {submitting ? "Creating..." : "Create owner account"}
-        </button>
+        </Button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }
