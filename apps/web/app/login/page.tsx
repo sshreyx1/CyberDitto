@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorNotice } from "@cyberditto/ui";
 import { api, ApiError } from "@/lib/api";
@@ -13,6 +13,23 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // "/" is the public site now, so first-run setup is reached from here: an
+  // instance with no owner yet sends the visitor to /setup.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .setupStatus()
+      .then(({ initialized }) => {
+        if (!cancelled && !initialized) router.replace("/setup");
+      })
+      .catch(() => {
+        // API unreachable: the sign-in form still renders and reports errors on submit.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

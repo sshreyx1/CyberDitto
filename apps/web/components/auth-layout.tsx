@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ClipboardCheck, Crosshair, Layers, ShieldAlert, Upload } from "lucide-react";
 import { Wordmark } from "@/components/shell/logo";
@@ -14,7 +15,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-dvh bg-bg lg:grid-cols-[minmax(420px,520px)_1fr]">
       <div className="flex flex-col px-6 py-6 sm:px-12">
-        <Wordmark className="text-sm" />
+        <Link href="/" aria-label="CyberDitto home" className="self-start rounded-md">
+          <Wordmark className="text-sm" />
+        </Link>
         <main className="flex flex-1 items-center py-12">
           <div className="w-full max-w-[340px]">{children}</div>
         </main>
