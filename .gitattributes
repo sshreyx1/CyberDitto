@@ -9,3 +9,6 @@ Dockerfile text eol=lf
 # line-ending conversion on checkout would change its bytes and (correctly)
 # fail that check. Keep it byte-identical on every platform.
 services/api/internal/adapters/atomic/catalog.json -text
+*.ps1 text eol=crlf
+# Golden files are compared byte-for-byte.
+**/testdata/** text eol=lf

@@ -3,6 +3,7 @@ package pseudonymise
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -46,7 +47,9 @@ func TestSaveAndLoad_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+	// Windows has no Unix mode bits (os.Stat reports 0666 for any writable
+	// file); there the file inherits the user profile's ACL instead.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm&0o077 != 0 {
 		t.Errorf("map file permissions = %v, want owner-only", perm)
 	}
 
