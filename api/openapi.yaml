@@ -618,6 +618,269 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/tokens:
+    post:
+      operationId: postApiToken
+      summary: >
+        Create a read-scoped API token for a non-browser client such as the
+        MCP server (requires tokens:manage and a signed-in session; a token
+        can't create tokens). The plaintext token is returned once. Send it
+        as "Authorization: Bearer cdt_…"; it can only use the view
+        capabilities its owner's role still grants.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                expires_in_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  description: Defaults to 90.
+      responses:
+        "201":
+          description: Created. `token` is shown only in this response.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiToken"
+                  - type: object
+                    required: [token]
+                    properties:
+                      token:
+                        type: string
+        "400":
+          description: Invalid name or lifetime.
+        "403":
+          description: Called with an API token instead of a session.
+    get:
+      operationId: getApiTokens
+      summary: The caller's own tokens in this workspace (never the secret or its hash).
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+  /api/v1/tokens/{id}:
+    delete:
+      operationId: deleteApiToken
+      summary: Revoke one of the caller's tokens (session only).
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Revoked.
+        "404":
+          description: Not one of the caller's tokens.
+  /api/v1/copilot/status:
+    get:
+      operationId: getCopilotStatus
+      summary: >
+        Whether Ditto Copilot is enabled (CD_AI_ENABLED), which local model
+        it uses and whether that model is reachable (requires copilot:use).
+        When disabled the body is {"enabled": false} and every other
+        Copilot route returns 404. No hosted model is ever called
+        (docs/adr/0015).
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopilotStatus"
+  /api/v1/copilot/threads:
+    post:
+      operationId: postCopilotThread
+      summary: Start a conversation (requires copilot:use). Threads are private to their user.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 80
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopilotThread"
+        "404":
+          description: Copilot disabled.
+    get:
+      operationId: getCopilotThreads
+      summary: The caller's threads, most recently used first.
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threads]
+                properties:
+                  threads:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CopilotThread"
+  /api/v1/copilot/threads/{id}:
+    get:
+      operationId: getCopilotThread
+      summary: One of the caller's threads with its messages and run approvals.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [thread, messages, approvals]
+                properties:
+                  thread:
+                    $ref: "#/components/schemas/CopilotThread"
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CopilotMessage"
+                  approvals:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CopilotApproval"
+        "404":
+          description: Not found, another user's thread, or Copilot disabled.
+  /api/v1/copilot/threads/{id}/messages:
+    post:
+      operationId: postCopilotMessage
+      summary: >
+        Ask a question. The answer streams as Server-Sent Events; every
+        `data:` line is JSON. Events, in order: `intent` (classifier result),
+        `tool` (one per read-only tool call), `evidence` (array of
+        CopilotEvidence), `token` ({"text"}; may repeat), `reset` ({} -
+        discard the streamed text, a corrected answer follows), then `done`
+        ({"user_message", "message", "approval"}) or `error`
+        ({"message"}). A run request produces a pending approval only;
+        nothing starts until an approver approves it. Validation errors,
+        404 and 429 are answered as problem+json before the stream opens.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  maxLength: 2000
+                context:
+                  $ref: "#/components/schemas/CopilotPageContext"
+      responses:
+        "200":
+          description: text/event-stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Empty or over-long message, or unknown body field.
+        "404":
+          description: Thread not found or Copilot disabled.
+        "429":
+          description: Per-user message rate limit reached (Retry-After set).
+        "503":
+          description: The embedded intent model failed its integrity check.
+  /api/v1/copilot/approvals/{id}/approve:
+    post:
+      operationId: postCopilotApprove
+      summary: >
+        Approve a Copilot run proposal (requires emulation:run, i.e. the
+        approver flag, plus the authorised-use acknowledgement). Starts the
+        run exactly as proposed through the same preflight as POST
+        /api/v1/runs; a run preflight refuses is still recorded and linked.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [authorisation_acknowledged]
+              properties:
+                authorisation_acknowledged:
+                  type: boolean
+      responses:
+        "200":
+          description: Approved; `run` is the started (or preflight-refused) run.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approval, run]
+                properties:
+                  approval:
+                    $ref: "#/components/schemas/CopilotApproval"
+                  run:
+                    oneOf:
+                      - $ref: "#/components/schemas/EmulationRun"
+                      - type: "null"
+        "404":
+          description: Not found or Copilot disabled.
+        "409":
+          description: Already decided.
+        "422":
+          description: Authorised-use acknowledgement missing.
+  /api/v1/copilot/approvals/{id}/deny:
+    post:
+      operationId: postCopilotDeny
+      summary: Deny a Copilot run proposal (requires emulation:run). Nothing runs.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Denied.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approval]
+                properties:
+                  approval:
+                    $ref: "#/components/schemas/CopilotApproval"
+        "409":
+          description: Already decided.
 components:
   parameters:
     Id:
@@ -939,6 +1202,252 @@ components:
         created_at:
           type: string
           format: date-time
+    ApiToken:
+      type: object
+      required: [id, name, scope, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        scope:
+          type: string
+          enum: [read]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+        revoked_at:
+          type: [string, "null"]
+          format: date-time
+    CopilotStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        provider:
+          type: string
+          enum: [local, "off"]
+        model:
+          type: string
+          example: qwen3:4b
+        llm_reachable:
+          type: boolean
+        llm_detail:
+          type: string
+        narrator:
+          type: string
+          enum: [llm, template]
+        intent_model_verified:
+          type: boolean
+        intent_model_detail:
+          type: string
+        daily_token_budget:
+          type: integer
+        tokens_used_today:
+          type: integer
+        intents:
+          type: array
+          items:
+            type: string
+    CopilotThread:
+      type: object
+      required: [id, title, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CopilotPageContext:
+      description: Where the user is in the console, used to resolve "this assessment" etc.
+      type: object
+      properties:
+        page:
+          type: string
+        entity_type:
+          type: string
+          enum: [assessment, finding, run, twin, asset, technique]
+        entity_id:
+          type: string
+        control_id:
+          type: string
+    CopilotEvidence:
+      description: One record an answer may cite as [E#]; link points into the console.
+      type: object
+      required: [id, kind, ref_id, title, detail]
+      properties:
+        id:
+          type: string
+          example: E1
+        kind:
+          type: string
+        ref_id:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        link:
+          type: string
+    CopilotToolCall:
+      type: object
+      required: [name, ok, duration_ms]
+      properties:
+        name:
+          type: string
+        args:
+          type: object
+          additionalProperties:
+            type: string
+        ok:
+          type: boolean
+        error:
+          type: string
+        evidence:
+          type: array
+          items:
+            type: string
+        duration_ms:
+          type: integer
+    CopilotMessage:
+      type: object
+      required: [id, thread_id, role, content, intent, confidence, evidence, tool_trace, meta, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        thread_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        intent:
+          type: string
+        confidence:
+          type: number
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopilotEvidence"
+        tool_trace:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopilotToolCall"
+        model:
+          type: string
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        meta:
+          type: object
+          properties:
+            narrator:
+              type: string
+              enum: [llm, template, refusal, fixed, ""]
+            fallback_reason:
+              type: string
+            invalid_citations:
+              type: array
+              items:
+                type: string
+            appended_evidence:
+              type: boolean
+            clarify:
+              type: boolean
+            safety_rule:
+              type: string
+            predicted_intent:
+              type: string
+            tool_calls_truncated:
+              type: boolean
+        created_at:
+          type: string
+          format: date-time
+    CopilotApproval:
+      type: object
+      required: [id, thread_id, message_id, status, proposal, created_at, authorisation_statement]
+      properties:
+        id:
+          type: string
+          format: uuid
+        thread_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+        requested_by:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, denied]
+        proposal:
+          type: object
+          required: [twin_id, tests, rationale]
+          properties:
+            twin_id:
+              type: string
+              format: uuid
+            twin_state:
+              type: string
+            scenario_id:
+              type: string
+            scenario_name:
+              type: string
+            rationale:
+              type: string
+            tests:
+              type: array
+              items:
+                type: object
+                properties:
+                  guid:
+                    type: string
+                  name:
+                    type: string
+                  technique_id:
+                    type: string
+                  risk_tier:
+                    type: string
+                  executor:
+                    type: string
+                  command:
+                    type: string
+        decided_by:
+          type: [string, "null"]
+          format: uuid
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        run_id:
+          type: [string, "null"]
+          format: uuid
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        authorisation_statement:
+          type: string
     Problem:
       description: RFC 9457 problem+json error shape (docs/MASTER_PLAN.md §5.15).
       type: object
