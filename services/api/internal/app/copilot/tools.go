@@ -627,9 +627,14 @@ func (tb *toolbox) runStatus(ctx context.Context, ent copilot.Entities) {
 			if i == maxItems {
 				break
 			}
+			// Classifier details already lead with the outcome ("missed: ...").
 			d := string(e.Outcome)
 			if e.Detail != "" {
-				d += ": " + e.Detail
+				if strings.HasPrefix(e.Detail, d+":") {
+					d = e.Detail
+				} else {
+					d += ": " + e.Detail
+				}
 			}
 			ids = append(ids, tb.add(copilot.Evidence{Kind: copilot.KindRun, RefID: run.ID.String() + "/" + e.TestGUID,
 				Title: fmt.Sprintf("%s (%s)", e.TestName, e.TechniqueID), Detail: d, Link: link}))

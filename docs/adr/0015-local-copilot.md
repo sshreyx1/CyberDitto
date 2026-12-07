@@ -31,3 +31,18 @@ That rules out leaning on a frontier model for planning and tool selection. A sm
 - **LLM function-calling for tool selection:** unreliable at 4B scale and the main prompt-injection vector; the deterministic router removes it.
 - **A pre-trained text classifier (ONNX/transformer):** a binary dependency and an opaque artifact; the linear model is small, auditable, reproducible from source and accurate enough for a fixed intent set.
 - **An MCP SDK:** the subset needed (initialize, ping, tools/list, tools/call) is a few hundred lines; not worth a dependency.
+
+## Amendment (2026-12-08): model and answer checks
+
+Tested against the real model on a CPU-only host (about 6 tokens a second):
+
+- The `qwen3:4b` tag now resolves to a thinking-only build that ignores
+  `think:false`: it streamed its reasoning, then a lone `</think>`, then
+  ran out of tokens. The default is now `qwen3:4b-instruct-2507-q4_K_M`,
+  the same size without thinking.
+- A model answer is now discarded for the template answer when it is cut
+  off at the token limit, or when an answer about this environment cites
+  none of the evidence (previously the evidence list was appended).
+  Reasoning before a stray `</think>` is stripped.
+- Defaults moved to 400-token answers and a 180 s timeout, so a CPU-only
+  host finishes inside the limit; past it, the template answer is used.

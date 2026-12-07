@@ -133,15 +133,37 @@ func TestEval_Grounding(t *testing.T) {
 	}
 }
 
-// TestEval_UncitedAnswerGetsEvidenceAppended: a model that makes claims
-// without citing anything gets the evidence list attached.
-func TestEval_UncitedAnswerGetsEvidenceAppended(t *testing.T) {
+// TestEval_UncitedAnswerFallsBackToTemplate: a model that makes claims
+// about this environment without citing anything is not trusted; the
+// cited template answer replaces it.
+func TestEval_UncitedAnswerFallsBackToTemplate(t *testing.T) {
 	h := newHarness(t, Config{}, true)
 	h.llm.Reply = func(ports.ChatRequest) string { return "Your machine is in great shape." }
+	done, events := h.ask(t, h.thread(t), "summarise my posture", copilot.PageContext{})
+	m := done.Message
+	if m.Meta.Narrator != "template" || strings.Contains(m.Content, "great shape") || !strings.Contains(m.Content, "[E1]") {
+		t.Fatalf("uncited answer was kept: narrator %s, %q", m.Meta.Narrator, m.Content)
+	}
+	if !strings.Contains(m.Meta.FallbackReason, "cited none") {
+		t.Errorf("fallback reason %q", m.Meta.FallbackReason)
+	}
+	if !hasEvent(events, "reset") {
+		t.Error("the streamed uncited text was not retracted")
+	}
+}
+
+// TestEval_LeakedReasoningIsStripped: a thinking build that starts inside
+// an implicit <think> block streams reasoning, then </think>, then the
+// answer. Only the answer is kept.
+func TestEval_LeakedReasoningIsStripped(t *testing.T) {
+	h := newHarness(t, Config{}, true)
+	h.llm.Reply = func(ports.ChatRequest) string {
+		return "Okay, the user wants a summary. Let me check E1.\n</think>\n\nYour posture score is in [E1]."
+	}
 	done, _ := h.ask(t, h.thread(t), "summarise my posture", copilot.PageContext{})
 	m := done.Message
-	if !m.Meta.AppendedEvidence || !strings.Contains(m.Content, "Evidence used:") || !strings.Contains(m.Content, "[E1]") {
-		t.Fatalf("uncited answer not grounded: %q", m.Content)
+	if strings.Contains(m.Content, "Let me check") || !strings.HasPrefix(m.Content, "Your posture score") {
+		t.Fatalf("reasoning kept: %q", m.Content)
 	}
 }
 

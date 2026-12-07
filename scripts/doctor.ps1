@@ -27,7 +27,7 @@ param(
   [switch]$Fix,
   [switch]$Lab,
   [switch]$AcceptWindowsEvaluation,
-  [string]$Model = 'qwen3:4b'
+  [string]$Model = 'qwen3:4b-instruct-2507-q4_K_M'
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot

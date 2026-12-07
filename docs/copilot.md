@@ -20,21 +20,21 @@ CD_AI_ENABLED=true
 CD_AI_PROVIDER=local             # or "off" for template answers only
 CD_AI_LOCAL_URL=http://localhost:11434
 CD_AI_HOST_PORT=11434            # change both if Windows has reserved 11434 (the doctor checks)
-CD_AI_MODEL=qwen3:4b
+CD_AI_MODEL=qwen3:4b-instruct-2507-q4_K_M
 ```
 
 Optional: run a local model with the dev compose stack.
 
 ```sh
 docker compose -f deploy/compose/dev.yml --profile ai up -d ollama
-docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b
+docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
 `GET /api/v1/copilot/status` shows whether the model is reachable. If it isn't, the Copilot still works and answers with the template narrator. The same fallback applies if the model times out or the workspace's daily token budget (`CD_AI_DAILY_TOKEN_BUDGET`) is used up.
 
 The model URL must be loopback or a compose service name. Pointing it at another machine needs `CD_AI_ALLOW_REMOTE_LLM=true`. Only do that for an Ollama you run yourself.
 
-Limits per turn: at most 6 tool calls and a 90 s timeout (`CD_AI_TIMEOUT_SECONDS`). Each user can send 12 messages a minute.
+Limits per turn: at most 6 tool calls, answers of up to 400 tokens, and a 180 s timeout (`CD_AI_TIMEOUT_SECONDS`), after which the template answer is used. On a CPU-only host qwen3:4b-instruct-2507-q4_K_M writes about 6 tokens a second, so a full answer takes a minute or more; a GPU makes it a few seconds. Each user can send 12 messages a minute.
 
 ## Retraining the intent model
 

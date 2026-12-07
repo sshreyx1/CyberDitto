@@ -16,6 +16,18 @@ const (
 	closeTag = "</think>"
 )
 
+// StripReasoning removes reasoning a model emitted without the opening
+// tag: some "thinking" builds start inside an implicit <think> block, so
+// the stream holds the reasoning, a lone </think>, then the answer.
+// Everything up to the last closing tag is dropped.
+func StripReasoning(answer string) (string, bool) {
+	i := strings.LastIndex(answer, closeTag)
+	if i < 0 {
+		return answer, false
+	}
+	return strings.TrimSpace(answer[i+len(closeTag):]), true
+}
+
 // Push consumes a chunk and returns the text that is safe to show now.
 func (f *ThinkFilter) Push(chunk string) string {
 	f.pending += chunk

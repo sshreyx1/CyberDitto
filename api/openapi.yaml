@@ -1237,7 +1237,7 @@ components:
           enum: [local, "off"]
         model:
           type: string
-          example: qwen3:4b
+          example: qwen3:4b-instruct-2507-q4_K_M
         llm_reachable:
           type: boolean
         llm_detail:

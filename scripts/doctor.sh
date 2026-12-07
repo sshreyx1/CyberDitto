@@ -12,7 +12,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-FIX=0 LAB=0 ACCEPT=0 MODEL=${CD_AI_MODEL:-qwen3:4b}
+FIX=0 LAB=0 ACCEPT=0 MODEL=${CD_AI_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
 for a in "$@"; do
 	case "$a" in
 	--fix) FIX=1 ;; --lab) LAB=1 ;; --accept-windows-evaluation) ACCEPT=1 ;;

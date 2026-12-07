@@ -23,10 +23,12 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
-// Defaults (docs/adr/0015). qwen3:4b is Apache-2.0 and runs on a laptop CPU.
+// Defaults (docs/adr/0015). qwen3:4b-instruct-2507 is Apache-2.0 and runs on a laptop
+// CPU. It is the non-thinking build: the plain qwen3:4b tag now points at a
+// thinking-only model that ignores think=false.
 const (
 	DefaultURL   = "http://localhost:11434"
-	DefaultModel = "qwen3:4b"
+	DefaultModel = "qwen3:4b-instruct-2507-q4_K_M"
 )
 
 // Config configures the adapter.
@@ -225,6 +227,7 @@ func (c *Client) Chat(ctx context.Context, req ports.ChatRequest, onToken func(s
 		}
 		if ch.Done {
 			res.PromptTokens, res.CompletionTokens = ch.PromptEvalCount, ch.EvalCount
+			res.Truncated = ch.DoneReason == "length"
 			done = true
 			break
 		}

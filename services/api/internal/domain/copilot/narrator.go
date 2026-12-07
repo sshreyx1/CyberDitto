@@ -43,7 +43,7 @@ var intros = map[string]string{
 var outros = map[string]string{
 	"top_gaps":         "Priority is severity × evidence × prevalence × exposure; a gap backed by a technique observed succeeding on a twin counts fully, an untested one at 0.3.",
 	"remediation_help": "Export the remediation bundle from the assessment page: it dry-runs by default, writes a rollback file before applying, and verifies each change. Try it on a twin first.",
-	"run_status":       "With the fake lab provider nothing really executes, so tests are recorded as not_executed rather than given a guessed outcome.",
+	"run_status":       "An outcome is blocked, detected or logged only when Defender or the twin's own logs show it; otherwise it is missed. Runs on the fake provider execute nothing and record not_executed instead.",
 	"propose_run":      "An approver must approve this in the console and acknowledge authorised use; preflight then checks the twin, lab isolation, the catalog and run limits again before anything runs.",
 	"explain_score":    "Unknown and not-applicable controls don't count either way, so the score reflects only what was actually measured.",
 }

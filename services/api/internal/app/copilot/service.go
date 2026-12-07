@@ -78,8 +78,11 @@ type Config struct {
 
 // DefaultConfig is used for zero fields.
 var DefaultConfig = Config{
-	MaxToolCalls: 6, Timeout: 90 * time.Second, DailyTokenBudget: 200_000,
-	RateLimit: 12, RateWindow: time.Minute, MaxAnswerTokens: 600, Temperature: 0.2,
+	// A 4B model on a CPU-only host writes about 6 tokens a second, so a
+	// 400-token answer plus prompt processing fits in 180 s; on a GPU it
+	// takes seconds. Past the timeout the template answer is used.
+	MaxToolCalls: 6, Timeout: 180 * time.Second, DailyTokenBudget: 200_000,
+	RateLimit: 12, RateWindow: time.Minute, MaxAnswerTokens: 400, Temperature: 0.2,
 }
 
 // Deps are the Copilot's collaborators. LLM may be nil (template only).
@@ -442,10 +445,16 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 			emit(Event{Type: "token", Data: tail})
 		}
 		var answer string
+		var rewrote bool
 		if err == nil {
 			var f copilot.ThinkFilter
-			answer = strings.TrimSpace(f.Push(result.Content) + f.Flush())
+			answer, rewrote = copilot.StripReasoning(strings.TrimSpace(f.Push(result.Content) + f.Flush()))
 		}
+		// An answer about this environment must cite the evidence it rewrote;
+		// one that cites nothing is not trusted, nor is one cut off at the
+		// token limit. Both fall back to the template, which always cites.
+		_, cites := copilot.ValidateCitations(answer, masked)
+		uncited := grounded && len(evidence) > 0 && len(cites.Valid) == 0
 		switch {
 		case err != nil:
 			reply.Meta.FallbackReason = "local model failed: " + err.Error()
@@ -457,8 +466,21 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 			reply.Meta.FallbackReason = "local model returned an empty answer"
 			emit(Event{Type: "reset", Data: nil})
 			emit(Event{Type: "token", Data: draft})
+		case result.Truncated:
+			reply.Meta.FallbackReason = "local model's answer was cut off at the token limit"
+			emit(Event{Type: "reset", Data: nil})
+			emit(Event{Type: "token", Data: draft})
+		case uncited:
+			reply.Meta.FallbackReason = "local model's answer cited none of the evidence"
+			emit(Event{Type: "reset", Data: nil})
+			emit(Event{Type: "token", Data: draft})
 		default:
 			content, reply.Meta.Narrator = answer, "llm"
+			if rewrote {
+				// The stream showed reasoning before the closing tag.
+				emit(Event{Type: "reset", Data: nil})
+				emit(Event{Type: "token", Data: answer})
+			}
 		}
 		reply.Model = result.Model
 		reply.PromptTokens, reply.CompletionTokens = result.PromptTokens, result.CompletionTokens

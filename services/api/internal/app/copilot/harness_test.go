@@ -179,3 +179,12 @@ func citeAll(req ports.ChatRequest) string {
 	b.WriteString(" Also see [E99].")
 	return b.String()
 }
+
+func hasEvent(events []Event, typ string) bool {
+	for _, e := range events {
+		if e.Type == typ {
+			return true
+		}
+	}
+	return false
+}

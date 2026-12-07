@@ -448,7 +448,7 @@ export const twinEvents = [
 export const copilotStatus: CopilotStatus = {
   enabled: true,
   provider: "local",
-  model: "qwen3:4b",
+  model: "qwen3:4b-instruct-2507-q4_K_M",
   llm_reachable: true,
   narrator: "llm",
   intent_model_verified: true,
@@ -483,7 +483,7 @@ export const copilotMessages: CopilotMessage[] = [
   msg(2, "assistant", "Your highest-priority gap is LSA protection being off [E1]: the last credential-access run dumped LSASS without being blocked [E2]. Next is UAC [E3].", {
     intent: "top_gaps",
     confidence: 0.97,
-    model: "qwen3:4b",
+    model: "qwen3:4b-instruct-2507-q4_K_M",
     meta: { narrator: "llm" },
     evidence: [
       { id: "E1", kind: "finding", ref_id: "CD-LSA-001", title: "LSA protection (RunAsPPL) is enabled", detail: "failed, priority 15", link: `/assessments/${assessments[0]!.id}` },

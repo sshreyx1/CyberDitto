@@ -33,7 +33,7 @@ func fakeOllama(t *testing.T, lines []string, check func(chatRequest)) *httptest
 				w.(http.Flusher).Flush()
 			}
 		case "/api/tags":
-			fmt.Fprint(w, `{"models":[{"name":"qwen3:4b","model":"qwen3:4b"}]}`)
+			fmt.Fprint(w, `{"models":[{"name":"qwen3:4b-instruct-2507-q4_K_M","model":"qwen3:4b-instruct-2507-q4_K_M"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -41,15 +41,15 @@ func fakeOllama(t *testing.T, lines []string, check func(chatRequest)) *httptest
 }
 
 func chunk(content string) string {
-	return fmt.Sprintf(`{"model":"qwen3:4b","created_at":"2026-12-07T00:00:00Z","message":{"role":"assistant","content":%q},"done":false}`, content)
+	return fmt.Sprintf(`{"model":"qwen3:4b-instruct-2507-q4_K_M","created_at":"2026-12-07T00:00:00Z","message":{"role":"assistant","content":%q},"done":false}`, content)
 }
 
-const doneLine = `{"model":"qwen3:4b","created_at":"2026-12-07T00:00:01Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","total_duration":123,"prompt_eval_count":321,"eval_count":12}`
+const doneLine = `{"model":"qwen3:4b-instruct-2507-q4_K_M","created_at":"2026-12-07T00:00:01Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","total_duration":123,"prompt_eval_count":321,"eval_count":12}`
 
 func TestChatStreamsTokensAndCounts(t *testing.T) {
 	srv := fakeOllama(t, []string{chunk("Your score "), chunk("is 80 [E1]."), doneLine}, func(req chatRequest) {
-		if !req.Stream || req.Think || req.Model != "qwen3:4b" {
-			t.Errorf("request = stream %v think %v model %q; want stream, no think, qwen3:4b", req.Stream, req.Think, req.Model)
+		if !req.Stream || req.Think || req.Model != "qwen3:4b-instruct-2507-q4_K_M" {
+			t.Errorf("request = stream %v think %v model %q; want stream, no think, qwen3:4b-instruct-2507-q4_K_M", req.Stream, req.Think, req.Model)
 		}
 		if len(req.Messages) != 2 || req.Messages[0].Role != "system" {
 			t.Errorf("messages = %+v", req.Messages)
@@ -74,7 +74,7 @@ func TestChatStreamsTokensAndCounts(t *testing.T) {
 	if strings.Join(got, "|") != "Your score |is 80 [E1]." || res.Content != "Your score is 80 [E1]." {
 		t.Fatalf("tokens %q, content %q", got, res.Content)
 	}
-	if res.PromptTokens != 321 || res.CompletionTokens != 12 || res.Model != "qwen3:4b" {
+	if res.PromptTokens != 321 || res.CompletionTokens != 12 || res.Model != "qwen3:4b-instruct-2507-q4_K_M" {
 		t.Fatalf("result = %+v", res)
 	}
 }
@@ -87,7 +87,7 @@ func TestChatErrorsAreUnavailable(t *testing.T) {
 		},
 		"not found": func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"error":"model 'qwen3:4b' not found"}`)
+			fmt.Fprint(w, `{"error":"model 'qwen3:4b-instruct-2507-q4_K_M' not found"}`)
 		},
 		"truncated": func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, chunk("half")) },
 		"garbage":   func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "<html>") },

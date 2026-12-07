@@ -24,6 +24,9 @@ type ChatResult struct {
 	Model            string
 	PromptTokens     int
 	CompletionTokens int
+	// Truncated is true when the model stopped at the token limit, so the
+	// answer may end mid-sentence.
+	Truncated bool
 }
 
 // ErrLLMUnavailable wraps every "the model couldn't be used" failure, so
