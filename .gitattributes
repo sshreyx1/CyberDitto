@@ -12,3 +12,8 @@ services/api/internal/adapters/atomic/catalog.json -text
 *.ps1 text eol=crlf
 # Golden files are compared byte-for-byte.
 **/testdata/** text eol=lf
+
+# The Copilot intent model is pinned by SHA-256 and its training data is
+# hashed into it; both must stay byte-identical on every platform.
+services/api/internal/domain/copilot/intent/model.json -text
+services/api/internal/domain/copilot/intent/data/*.jsonl -text
