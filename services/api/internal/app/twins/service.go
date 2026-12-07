@@ -6,11 +6,13 @@ package twins
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/twin"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
@@ -85,7 +87,19 @@ func (s *Service) runBuild(ctx context.Context, t twin.Twin) {
 		return nil
 	}
 
-	s.provider.Build(ctx, t.ID, step)
+	spec := ports.BuildSpec{
+		TwinID: t.ID,
+		ReportFidelity: func(ctx context.Context, score *float64, report json.RawMessage) error {
+			_, err := s.repo.UpdateFidelity(ctx, t.WorkspaceID, t.ID, score, report)
+			return err
+		},
+	}
+	if snap, err := s.snapshots.GetSnapshot(ctx, t.WorkspaceID, t.SnapshotID); err == nil {
+		if doc, err := asset.ParseDocument(snap.Data); err == nil {
+			spec.Snapshot = doc
+		}
+	}
+	s.provider.Build(ctx, spec, step)
 
 	// A build that didn't reach Ready must not sit in a half-built state
 	// forever; mark it Failed. There is no "resume" edge out of Failed

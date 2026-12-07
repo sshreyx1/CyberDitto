@@ -14,7 +14,9 @@ WHERE id = $1 AND workspace_id = $2
 RETURNING *;
 
 -- name: UpdateTwinFidelity :one
-UPDATE twins SET fidelity_score = $2, updated_at = now() WHERE id = $1 RETURNING *;
+UPDATE twins SET fidelity_score = $3, fidelity_report = $4, updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
 
 -- name: NextTwinEventSequence :one
 SELECT (coalesce(max(sequence), 0) + 1)::integer FROM twin_events WHERE twin_id = $1;

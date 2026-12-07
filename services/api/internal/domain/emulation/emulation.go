@@ -7,6 +7,7 @@
 package emulation
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,8 +94,11 @@ type Execution struct {
 	RiskTier    RiskTier
 	Outcome     Outcome
 	Detail      string
-	StartedAt   time.Time
-	FinishedAt  time.Time
+	// Evidence is the JSON-encoded Evidence for a real execution (nil when
+	// nothing executed, e.g. the fake provider).
+	Evidence   json.RawMessage
+	StartedAt  time.Time
+	FinishedAt time.Time
 }
 
 // AuthorisationStatement is what the approver acknowledges for every run

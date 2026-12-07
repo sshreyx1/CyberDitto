@@ -11,8 +11,8 @@ WHERE id = $1 AND workspace_id = $2;
 
 -- name: InsertExecution :exec
 INSERT INTO run_executions
-    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, evidence)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: GetRun :one
 SELECT * FROM emulation_runs WHERE id = $1 AND workspace_id = $2;

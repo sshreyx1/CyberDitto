@@ -2,8 +2,10 @@ package ports
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/twin"
 )
@@ -16,6 +18,15 @@ import (
 // build early.
 type StepFunc func(ctx context.Context, state twin.State, message string) error
 
+// BuildSpec is what a provider needs to build one twin: which twin, the
+// source machine's snapshot to make it match, and where to record the
+// measured fidelity (a provider that can't measure never calls it).
+type BuildSpec struct {
+	TwinID         uuid.UUID
+	Snapshot       asset.Document
+	ReportFidelity func(ctx context.Context, score *float64, report json.RawMessage) error
+}
+
 // LabProvider builds, starts, stops, and destroys twin VMs. The fake
 // adapter (internal/adapters/fake) simulates this with timers for CI, unit
 // tests, and demo mode; real adapters (Hyper-V, libvirt, Proxmox) are
@@ -27,7 +38,7 @@ type LabProvider interface {
 	// because the twin was deleted mid-build) or ctx is cancelled; it never
 	// itself decides that the twin has failed — the caller does, based on
 	// the state it was left in.
-	Build(ctx context.Context, twinID uuid.UUID, step StepFunc)
+	Build(ctx context.Context, spec BuildSpec, step StepFunc)
 	Start(ctx context.Context, twinID uuid.UUID) error
 	Stop(ctx context.Context, twinID uuid.UUID) error
 	Destroy(ctx context.Context, twinID uuid.UUID) error
@@ -58,4 +69,6 @@ type TwinRepository interface {
 	// AppendEvent assigns e.Sequence (next for e.TwinID) atomically.
 	AppendEvent(ctx context.Context, workspaceID uuid.UUID, e twin.Event) (twin.Event, error)
 	ListEvents(ctx context.Context, workspaceID, twinID uuid.UUID, afterSequence int) ([]twin.Event, error)
+	// UpdateFidelity records a measured fidelity score and its report.
+	UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error)
 }

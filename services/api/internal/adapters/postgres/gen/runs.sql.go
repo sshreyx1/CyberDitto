@@ -73,8 +73,8 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (EmulationRun, e
 
 const insertExecution = `-- name: InsertExecution :exec
 INSERT INTO run_executions
-    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, evidence)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertExecutionParams struct {
@@ -88,6 +88,7 @@ type InsertExecutionParams struct {
 	Detail      string             `json:"detail"`
 	StartedAt   pgtype.Timestamptz `json:"started_at"`
 	FinishedAt  pgtype.Timestamptz `json:"finished_at"`
+	Evidence    []byte             `json:"evidence"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -102,6 +103,7 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.Detail,
 		arg.StartedAt,
 		arg.FinishedAt,
+		arg.Evidence,
 	)
 	return err
 }
@@ -166,7 +168,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Emulation
 }
 
 const listExecutions = `-- name: ListExecutions :many
-SELECT id, workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, seq FROM run_executions WHERE run_id = $1 AND workspace_id = $2 ORDER BY seq
+SELECT id, workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, seq, evidence FROM run_executions WHERE run_id = $1 AND workspace_id = $2 ORDER BY seq
 `
 
 type ListExecutionsParams struct {
@@ -196,6 +198,7 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Seq,
+			&i.Evidence,
 		); err != nil {
 			return nil, err
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/atomic"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/fake"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/qemulab"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/token"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
@@ -22,6 +23,7 @@ import (
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 	transporthttp "github.com/sshreyx1/cyberditto/services/api/internal/transport/http"
 )
 
@@ -54,18 +56,28 @@ func main() {
 	assetRepo := postgres.NewAssetRepo(pool)
 	assetsSvc := appassets.NewService(assetRepo, auditRepo)
 
-	// CD_LAB_PROVIDER defaults to "fake" (.env.example): the real Hyper-V
-	// adapter is owner-blocked (docs/OWNER_TODO.md items 6-7). Twins and
-	// their events persist in Postgres regardless of provider.
+	// CD_LAB_PROVIDER: "fake" (default; CI, demo mode, no VMs) or "qemu"
+	// (real twins on QEMU/KVM through labd, docs/lab.md).
 	labProvider := getenv("CD_LAB_PROVIDER", "fake")
-	if labProvider != "fake" {
-		slog.Error("unsupported CD_LAB_PROVIDER (only \"fake\" exists so far)", "provider", labProvider)
+	twinRepo := postgres.NewTwinRepo(pool)
+	var provider ports.LabProvider
+	switch labProvider {
+	case "fake":
+		// ExecDelay gives each (not-)executed test a visible duration so a
+		// run's progress and the kill switch can be exercised from the console.
+		provider = &fake.LabProvider{ExecDelay: 750 * time.Millisecond}
+	case "qemu":
+		q, err := qemulab.New(getenv("CD_LAB_URL", "http://127.0.0.1:7070"), os.Getenv("CD_LAB_TOKEN"),
+			getenv("CD_LAB_SIGNING_KEY_FILE", "./.secrets/lab-signing.key"), logger)
+		if err != nil {
+			slog.Error("lab provider", "error", err)
+			os.Exit(1)
+		}
+		provider = q
+	default:
+		slog.Error("unsupported CD_LAB_PROVIDER (fake or qemu)", "provider", labProvider)
 		os.Exit(1)
 	}
-	twinRepo := postgres.NewTwinRepo(pool)
-	// ExecDelay gives each (not-)executed test a visible duration so a
-	// run's progress and the kill switch can be exercised from the console.
-	provider := &fake.LabProvider{ExecDelay: 750 * time.Millisecond}
 	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, labProvider, auditRepo)
 
 	catalog := atomic.Load()

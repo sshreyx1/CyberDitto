@@ -52,7 +52,7 @@ func (p *LabProvider) delay() time.Duration {
 	return defaultStepDelay
 }
 
-func (p *LabProvider) Build(ctx context.Context, twinID uuid.UUID, step ports.StepFunc) {
+func (p *LabProvider) Build(ctx context.Context, spec ports.BuildSpec, step ports.StepFunc) {
 	for _, state := range buildSteps {
 		select {
 		case <-ctx.Done():

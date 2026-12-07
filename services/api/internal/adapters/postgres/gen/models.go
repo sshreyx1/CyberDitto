@@ -103,6 +103,7 @@ type RunExecution struct {
 	StartedAt   pgtype.Timestamptz `json:"started_at"`
 	FinishedAt  pgtype.Timestamptz `json:"finished_at"`
 	Seq         *int64             `json:"seq"`
+	Evidence    []byte             `json:"evidence"`
 }
 
 type Session struct {
@@ -126,14 +127,15 @@ type Snapshot struct {
 }
 
 type Twin struct {
-	ID            uuid.UUID          `json:"id"`
-	WorkspaceID   uuid.UUID          `json:"workspace_id"`
-	SnapshotID    uuid.UUID          `json:"snapshot_id"`
-	Provider      string             `json:"provider"`
-	State         string             `json:"state"`
-	FidelityScore pgtype.Numeric     `json:"fidelity_score"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ID             uuid.UUID          `json:"id"`
+	WorkspaceID    uuid.UUID          `json:"workspace_id"`
+	SnapshotID     uuid.UUID          `json:"snapshot_id"`
+	Provider       string             `json:"provider"`
+	State          string             `json:"state"`
+	FidelityScore  pgtype.Numeric     `json:"fidelity_score"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	FidelityReport []byte             `json:"fidelity_report"`
 }
 
 type TwinEvent struct {

@@ -2,8 +2,11 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres/gen"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/twin"
@@ -78,6 +81,25 @@ func (r *TwinRepo) UpdateState(ctx context.Context, workspaceID, id uuid.UUID, s
 	return twinFromRow(row), nil
 }
 
+func (r *TwinRepo) UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error) {
+	var num pgtype.Numeric
+	if score != nil {
+		if err := num.Scan(strconv.FormatFloat(*score, 'f', 2, 64)); err != nil {
+			return twin.Twin{}, err
+		}
+	}
+	var row pgdb.Twin
+	err := withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
+		var err error
+		row, err = q.UpdateTwinFidelity(ctx, pgdb.UpdateTwinFidelityParams{ID: id, WorkspaceID: workspaceID, FidelityScore: num, FidelityReport: report})
+		return err
+	})
+	if err != nil {
+		return twin.Twin{}, notFound(err)
+	}
+	return twinFromRow(row), nil
+}
+
 func (r *TwinRepo) AppendEvent(ctx context.Context, workspaceID uuid.UUID, e twin.Event) (twin.Event, error) {
 	var row pgdb.TwinEvent
 	err := withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
@@ -125,6 +147,7 @@ func twinFromRow(row pgdb.Twin) twin.Twin {
 		ID: row.ID, WorkspaceID: row.WorkspaceID, SnapshotID: row.SnapshotID,
 		Provider: row.Provider, State: twin.State(row.State),
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		FidelityReport: row.FidelityReport,
 	}
 	if row.FidelityScore.Valid {
 		if f, err := row.FidelityScore.Float64Value(); err == nil && f.Valid {

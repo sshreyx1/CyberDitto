@@ -55,7 +55,7 @@ func (r *RunRepo) AddExecution(ctx context.Context, workspaceID, runID uuid.UUID
 		return q.InsertExecution(ctx, pgdb.InsertExecutionParams{
 			WorkspaceID: workspaceID, RunID: runID, TestGuid: e.TestGUID, TechniqueID: e.TechniqueID,
 			TestName: e.TestName, RiskTier: string(e.RiskTier), Outcome: string(e.Outcome), Detail: e.Detail,
-			StartedAt: ts(e.StartedAt), FinishedAt: ts(e.FinishedAt),
+			StartedAt: ts(e.StartedAt), FinishedAt: ts(e.FinishedAt), Evidence: e.Evidence,
 		})
 	})
 }
@@ -95,7 +95,7 @@ func (r *RunRepo) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation
 		run.Executions = append(run.Executions, emulation.Execution{
 			TestGUID: e.TestGuid, TechniqueID: e.TechniqueID, TestName: e.TestName,
 			RiskTier: emulation.RiskTier(e.RiskTier), Outcome: emulation.Outcome(e.Outcome), Detail: e.Detail,
-			StartedAt: e.StartedAt.Time, FinishedAt: e.FinishedAt.Time,
+			StartedAt: e.StartedAt.Time, FinishedAt: e.FinishedAt.Time, Evidence: e.Evidence,
 		})
 	}
 	return run, nil

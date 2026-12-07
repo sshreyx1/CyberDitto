@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"sync"
 	"time"
@@ -70,6 +71,18 @@ func (r *TwinRepo) UpdateState(ctx context.Context, workspaceID, id uuid.UUID, s
 	}
 	t.State = state
 	t.UpdatedAt = time.Now()
+	r.twins[id] = t
+	return t, nil
+}
+
+func (r *TwinRepo) UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.twins[id]
+	if !ok || t.WorkspaceID != workspaceID {
+		return twin.Twin{}, errNotFound
+	}
+	t.FidelityScore, t.FidelityReport, t.UpdatedAt = score, report, time.Now()
 	r.twins[id] = t
 	return t, nil
 }

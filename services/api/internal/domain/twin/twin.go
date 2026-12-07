@@ -4,6 +4,7 @@
 package twin
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -88,6 +89,8 @@ type Twin struct {
 	Provider      string
 	State         State
 	FidelityScore *float64
+	// FidelityReport is the JSON fidelity.Report behind FidelityScore.
+	FidelityReport json.RawMessage
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

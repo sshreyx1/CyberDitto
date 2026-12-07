@@ -14,7 +14,7 @@ import (
 
 const createTwin = `-- name: CreateTwin :one
 INSERT INTO twins (workspace_id, snapshot_id, provider, state)
-VALUES ($1, $2, $3, $4) RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at
+VALUES ($1, $2, $3, $4) RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
 `
 
 type CreateTwinParams struct {
@@ -41,12 +41,13 @@ func (q *Queries) CreateTwin(ctx context.Context, arg CreateTwinParams) (Twin, e
 		&i.FidelityScore,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FidelityReport,
 	)
 	return i, err
 }
 
 const getTwin = `-- name: GetTwin :one
-SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at FROM twins WHERE id = $1 AND workspace_id = $2
+SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report FROM twins WHERE id = $1 AND workspace_id = $2
 `
 
 type GetTwinParams struct {
@@ -66,6 +67,7 @@ func (q *Queries) GetTwin(ctx context.Context, arg GetTwinParams) (Twin, error) 
 		&i.FidelityScore,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FidelityReport,
 	)
 	return i, err
 }
@@ -145,7 +147,7 @@ func (q *Queries) ListTwinEvents(ctx context.Context, arg ListTwinEventsParams) 
 }
 
 const listTwins = `-- name: ListTwins :many
-SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at FROM twins WHERE workspace_id = $1 ORDER BY created_at DESC
+SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report FROM twins WHERE workspace_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin, error) {
@@ -166,6 +168,7 @@ func (q *Queries) ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin,
 			&i.FidelityScore,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.FidelityReport,
 		); err != nil {
 			return nil, err
 		}
@@ -189,16 +192,25 @@ func (q *Queries) NextTwinEventSequence(ctx context.Context, twinID uuid.UUID) (
 }
 
 const updateTwinFidelity = `-- name: UpdateTwinFidelity :one
-UPDATE twins SET fidelity_score = $2, updated_at = now() WHERE id = $1 RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at
+UPDATE twins SET fidelity_score = $3, fidelity_report = $4, updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
 `
 
 type UpdateTwinFidelityParams struct {
-	ID            uuid.UUID      `json:"id"`
-	FidelityScore pgtype.Numeric `json:"fidelity_score"`
+	ID             uuid.UUID      `json:"id"`
+	WorkspaceID    uuid.UUID      `json:"workspace_id"`
+	FidelityScore  pgtype.Numeric `json:"fidelity_score"`
+	FidelityReport []byte         `json:"fidelity_report"`
 }
 
 func (q *Queries) UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelityParams) (Twin, error) {
-	row := q.db.QueryRow(ctx, updateTwinFidelity, arg.ID, arg.FidelityScore)
+	row := q.db.QueryRow(ctx, updateTwinFidelity,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.FidelityScore,
+		arg.FidelityReport,
+	)
 	var i Twin
 	err := row.Scan(
 		&i.ID,
@@ -209,6 +221,7 @@ func (q *Queries) UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelity
 		&i.FidelityScore,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FidelityReport,
 	)
 	return i, err
 }
@@ -216,7 +229,7 @@ func (q *Queries) UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelity
 const updateTwinState = `-- name: UpdateTwinState :one
 UPDATE twins SET state = $3, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at
+RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
 `
 
 type UpdateTwinStateParams struct {
@@ -237,6 +250,7 @@ func (q *Queries) UpdateTwinState(ctx context.Context, arg UpdateTwinStateParams
 		&i.FidelityScore,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FidelityReport,
 	)
 	return i, err
 }
