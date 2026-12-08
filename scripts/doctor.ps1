@@ -155,6 +155,20 @@ if (-not (Test-Path .env)) {
   else { Warn '.env has no CD_LAB_TOKEN of 32+ characters (needed for the real lab)' }
 }
 
+# The collector powers "Scan this PC" and is offered to other machines.
+$collectorExe = Join-Path $PWD 'bin\collector.exe'
+$collectorSrc = Get-ChildItem -Recurse -Filter *.go services/collector | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ((Test-Path $collectorExe) -and $collectorSrc -and (Get-Item $collectorExe).LastWriteTime -ge $collectorSrc.LastWriteTime) {
+  Pass 'collector built (bin\collector.exe)'
+} elseif ($Fix -and (Has 'go')) {
+  Push-Location services/collector
+  $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
+  go build -trimpath -o $collectorExe ./cmd/collector
+  Remove-Item Env:GOOS, Env:GOARCH
+  Pop-Location
+  if (Test-Path $collectorExe) { Pass 'collector built (bin\collector.exe)' } else { Fail 'collector build failed' 'task build:collector' }
+} else { Warn 'collector not built or out of date: "Scan this PC" is unavailable' 'task build:collector   (or doctor -Fix)' }
+
 # ---------------------------------------------------------------- ports
 Section 'Ports'
 $ModelPort = 11434

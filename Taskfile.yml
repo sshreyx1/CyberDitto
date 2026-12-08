@@ -62,10 +62,13 @@ tasks:
       - go build ./...
 
   build:collector:
-    desc: Build the host collector binary.
+    desc: Build the host collector binary (bin/collector.exe, used by "Scan this PC" and offered to other machines).
     dir: "{{.GO_COLLECTOR_DIR}}"
+    env:
+      GOOS: windows
+      GOARCH: amd64
     cmds:
-      - go build ./...
+      - go build -trimpath -o ../../bin/collector.exe ./cmd/collector
 
   build:web:
     desc: Build the Next.js web app.
