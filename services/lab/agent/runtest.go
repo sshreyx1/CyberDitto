@@ -16,6 +16,11 @@ type System interface {
 	Info(ctx context.Context) map[string]string
 	Collect(ctx context.Context, collectorPath string) (json.RawMessage, error)
 	Apply(ctx context.Context, s protocol.Setting) error
+	// ApplyBatch applies settings that all share one op in a single call
+	// (see BatchOps) and returns one error (or nil) per setting.
+	ApplyBatch(ctx context.Context, op string, settings []protocol.Setting) []error
+	// ProtectLab keeps the agent itself reachable whatever was applied.
+	ProtectLab(ctx context.Context) error
 	// Exec runs one script file with the given executor and returns its
 	// exit code and (truncated) output. timedOut means it was killed.
 	Exec(ctx context.Context, executor, scriptPath string, timeout time.Duration) (exit int, stdout, stderr string, timedOut bool, err error)

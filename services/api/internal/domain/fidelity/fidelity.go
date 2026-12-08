@@ -33,12 +33,11 @@ var environmentCategories = []string{"boot.secure_boot", "os.version"}
 
 // NotReplicated categories are reported as known gaps with a reason.
 var NotReplicated = map[string]string{
-	"services":                "service inventory is not replicated; the twin runs the golden image's services",
-	"accounts.local_users":    "local accounts are not recreated (names are pseudonymised and passwords never collected)",
-	"accounts.local_admins":   "local administrator membership is not recreated",
+	"accounts.local_admins":   "a count only; membership itself is replicated from accounts.local_groups",
 	"updates.hotfixes":        "hotfix level follows the golden image, not the source",
 	"software.installed":      "third-party software is not installed in the twin",
 	"network.listening_ports": "listening services depend on software that isn't replicated",
+	"tasks.scheduled":         "scheduled tasks are reported, not recreated (their programs aren't in the twin)",
 	"security.bitlocker":      "disk encryption is not replicated (it does not change in-OS attack paths)",
 	"security.tpm":            "the twin has a virtual TPM 2.0 regardless of the source hardware",
 	"security.device_guard":   "VBS/HVCI needs nested virtualisation the lab may not expose",
@@ -78,6 +77,7 @@ var dwordPattern = regexp.MustCompile(`^0x[0-9a-fA-F]{1,8}$`)
 // "unknown" in the score instead of being guessed.
 func Plan(source, baseline asset.Document) []protocol.Setting {
 	var out []protocol.Setting
+	tree := treeIndex(source)
 	for _, cat := range registryCategories {
 		src, ok1 := decode[map[string]registryValues](source, cat)
 		cur, ok2 := decode[map[string]registryValues](baseline, cat)
@@ -91,6 +91,9 @@ func Plan(source, baseline asset.Document) []protocol.Setting {
 			s, c := src[key], cur[key]
 			for _, name := range sortedKeys(s.Values) {
 				v := s.Values[name]
+				if tree[strings.ToLower(key+`\`+name)] {
+					continue
+				}
 				if c.Present && c.Values[name] == v {
 					continue
 				}
@@ -101,7 +104,7 @@ func Plan(source, baseline asset.Document) []protocol.Setting {
 				out = append(out, protocol.Setting{Op: "registry_set", Path: key, Name: name, Type: typ, Value: v})
 			}
 			for _, name := range sortedKeys(c.Values) {
-				if _, keep := s.Values[name]; !keep && c.Present {
+				if _, keep := s.Values[name]; !keep && c.Present && !tree[strings.ToLower(key+`\`+name)] {
 					out = append(out, protocol.Setting{Op: "registry_delete", Path: key, Name: name})
 				}
 			}
@@ -131,7 +134,8 @@ func Plan(source, baseline asset.Document) []protocol.Setting {
 		}
 	}
 
-	if src, ok := decode[defenderStatus](source, "defender.status"); ok {
+	_, prefs := decode[json.RawMessage](source, "defender.preferences")
+	if src, ok := decode[defenderStatus](source, "defender.status"); ok && !prefs {
 		cur, curOK := decode[defenderStatus](baseline, "defender.status")
 		pref := func(name string, want, have bool) {
 			if !curOK || want != have {
@@ -142,7 +146,7 @@ func Plan(source, baseline asset.Document) []protocol.Setting {
 		pref("IoavProtectionEnabled", src.IoavProtectionEnabled, cur.IoavProtectionEnabled)
 		pref("NISEnabled", src.NISEnabled, cur.NISEnabled)
 	}
-	return out
+	return append(out, planExtended(source, baseline)...)
 }
 
 func gpoBool(v int) (bool, bool) {
@@ -202,12 +206,49 @@ type Report struct {
 	// PlanSize and PlanFailures describe the apply step.
 	PlanSize     int `json:"plan_size"`
 	PlanFailures int `json:"plan_failures"`
+	// PlanErrors samples why Windows refused settings.
+	PlanErrors []string `json:"plan_errors,omitempty"`
+	// Categories summarise each category; Items keeps every difference
+	// but only the first matches of large categories.
+	Categories []CategoryScore `json:"categories,omitempty"`
+}
+
+type CategoryScore struct {
+	Category string `json:"category"`
+	Matched  int    `json:"matched"`
+	Compared int    `json:"compared"`
+	Unknown  int    `json:"unknown,omitempty"`
+}
+
+func (r *Report) addCategory(cat string, st Status) {
+	i := len(r.Categories) - 1
+	for j := range r.Categories {
+		if r.Categories[j].Category == cat {
+			i = j
+			break
+		}
+	}
+	if i < 0 || r.Categories[i].Category != cat {
+		r.Categories = append(r.Categories, CategoryScore{Category: cat})
+		i = len(r.Categories) - 1
+	}
+	c := &r.Categories[i]
+	switch st {
+	case Unknown:
+		c.Unknown++
+	case Match:
+		c.Matched++
+		c.Compared++
+	default:
+		c.Compared++
+	}
 }
 
 // Measure compares the source snapshot with the twin's post-apply snapshot.
 func Measure(source, twin asset.Document) Report {
 	var r Report
-	add := func(cat, setting, s, t string, known bool) {
+	shown := map[string]int{}
+	add := func(cat, setting, s, t string, known bool) Status {
 		st := Match
 		switch {
 		case !known:
@@ -215,14 +256,22 @@ func Measure(source, twin asset.Document) Report {
 		case s != t:
 			st = Mismatch
 		}
-		r.Items = append(r.Items, Item{Category: cat, Setting: setting, Source: s, Twin: t, Status: st})
+		if st != Match || shown[cat] < maxMatchedItems {
+			r.Items = append(r.Items, Item{Category: cat, Setting: setting, Source: s, Twin: t, Status: st})
+			if st == Match {
+				shown[cat]++
+			}
+		}
+		r.addCategory(cat, st)
 		if st != Unknown {
 			r.Compared++
 			if st == Match {
 				r.Matched++
 			}
 		}
+		return st
 	}
+	tree := treeIndex(source)
 
 	for _, cat := range registryCategories {
 		src, ok1 := decode[map[string]registryValues](source, cat)
@@ -245,6 +294,9 @@ func Measure(source, twin asset.Document) Report {
 		for _, kn := range sortedKeys(names) {
 			i := strings.LastIndex(kn, `\`)
 			key, n := kn[:i], kn[i+1:]
+			if tree[strings.ToLower(kn)] {
+				continue
+			}
 			add(cat, kn, regValue(src[key], n), regValue(tw[key], n), true)
 		}
 	}
@@ -289,10 +341,15 @@ func Measure(source, twin asset.Document) Report {
 		add("os.version", "current_build", src.CurrentBuild, tw.CurrentBuild, tok)
 	}
 
+	measureExtended(source, twin, &r, add)
+
 	for _, cat := range sortedKeys(NotReplicated) {
 		if _, collected := source.Fields[cat]; collected {
 			r.Gaps = append(r.Gaps, Gap{Category: cat, Reason: NotReplicated[cat]})
 		}
+	}
+	if _, collected := source.Fields["registry.tree"]; collected {
+		r.Gaps = append(r.Gaps, Gap{Category: "registry.tree", Reason: LabReservedGap})
 	}
 	if r.Compared > 0 {
 		s := float64(r.Matched) / float64(r.Compared) * 100
@@ -334,7 +391,11 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // Categories for docs/tests.
 func ReplicatedCategories() []string {
-	return append(append([]string{}, registryCategories...), "firewall.profiles", "defender.status")
+	out := append(append([]string{}, registryCategories...), "firewall.profiles", "defender.status")
+	for _, f := range facets() {
+		out = append(out, f.cat)
+	}
+	return out
 }
 
 func EnvironmentCategories() []string { return append([]string{}, environmentCategories...) }

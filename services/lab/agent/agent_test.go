@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -18,10 +19,12 @@ import (
 const twinID = "11111111-2222-3333-4444-555555555555"
 
 type fakeSys struct {
-	applied  []protocol.Setting
-	execs    []string
-	written  map[string]string
-	exitCode int
+	applied   []protocol.Setting
+	execs     []string
+	written   map[string]string
+	exitCode  int
+	batches   []string
+	protected int
 }
 
 func (f *fakeSys) Info(context.Context) map[string]string {
@@ -34,6 +37,18 @@ func (f *fakeSys) Apply(_ context.Context, s protocol.Setting) error {
 	f.applied = append(f.applied, s)
 	return nil
 }
+func (f *fakeSys) ApplyBatch(_ context.Context, op string, settings []protocol.Setting) []error {
+	f.batches = append(f.batches, op)
+	errs := make([]error, len(settings))
+	for i, s := range settings {
+		f.applied = append(f.applied, s)
+		if s.Name == "fail" {
+			errs[i] = errors.New("boom")
+		}
+	}
+	return errs
+}
+func (f *fakeSys) ProtectLab(context.Context) error { f.protected++; return nil }
 func (f *fakeSys) Exec(_ context.Context, executor, script string, _ time.Duration) (int, string, string, bool, error) {
 	f.execs = append(f.execs, executor+":"+script)
 	return f.exitCode, "out", "", false, nil
@@ -143,6 +158,48 @@ func TestHandleApplyConfig(t *testing.T) {
 	res := a.Handle(context.Background(), sj)
 	if !res.OK || len(sys.applied) != 2 {
 		t.Fatalf("res = %+v applied = %v", res, sys.applied)
+	}
+}
+
+func TestHandleApplyConfigPhasesAndBatches(t *testing.T) {
+	sys := &fakeSys{}
+	a, priv, now := newAgent(t, sys)
+	on := true
+	settings := []protocol.Setting{
+		{Op: protocol.OpServiceStart, Name: "RemoteRegistry", Value: "4"},
+		{Op: protocol.OpGroupMember, Group: "S-1-5-32-544", Name: "alice", Enabled: &on},
+		{Op: protocol.OpLocalUser, Name: "alice", Enabled: &on},
+		{Op: protocol.OpRegistrySet, Path: `HKLM\SYSTEM\CurrentControlSet\Control\Lsa`, Name: "RunAsPPL", Type: "REG_DWORD", Value: "0x1"},
+		{Op: protocol.OpLocalUser, Name: "fail", Enabled: &on},
+	}
+	for _, s := range settings {
+		if err := s.Validate(); err != nil {
+			t.Fatalf("fixture %+v invalid: %v", s, err)
+		}
+	}
+	res := a.Handle(context.Background(), signed(t, priv, now, "job-apply-002", protocol.KindApplyConfig, protocol.ApplyConfig{Settings: settings}))
+	if !res.OK {
+		t.Fatalf("res = %+v", res)
+	}
+	var ar protocol.ApplyResult
+	if err := json.Unmarshal(res.Data, &ar); err != nil || len(ar.Results) != 5 {
+		t.Fatalf("output %s: %v", res.Data, err)
+	}
+	for i, r := range ar.Results {
+		if want := i != 4; r.OK != want {
+			t.Fatalf("result %d = %+v, want ok=%v", i, r, want)
+		}
+	}
+	got := []string{}
+	for _, s := range sys.applied {
+		got = append(got, s.Op)
+	}
+	want := "registry_set,local_user,local_user,group_member,service_start"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("order = %v, want %s", got, want)
+	}
+	if strings.Join(sys.batches, ",") != "local_user,group_member" || sys.protected != 1 {
+		t.Fatalf("batches = %v protected = %d", sys.batches, sys.protected)
 	}
 }
 

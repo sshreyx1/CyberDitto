@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -223,6 +224,58 @@ func (p *Provider) collect(ctx context.Context, id uuid.UUID) (asset.Document, e
 	return asset.ParseDocument(res.Data)
 }
 
+// applyBatch is how many settings go in one signed apply_config job: a
+// full host can need thousands, and one job must finish in its timeout.
+const applyBatch = 400
+
+// applySettings applies settings in phase order (accounts before the
+// rights that name them, and so on), in jobs of at most applyBatch. It
+// returns how many Windows refused and a sample of why.
+func (p *Provider) applySettings(ctx context.Context, id uuid.UUID, settings []protocol.Setting) (int, []string, error) {
+	ordered := append([]protocol.Setting(nil), settings...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return protocol.OpPhase[ordered[i].Op] < protocol.OpPhase[ordered[j].Op]
+	})
+	failures, seen := 0, map[string]bool{}
+	var samples []string
+	for start := 0; start < len(ordered); start += applyBatch {
+		chunk := ordered[start:min(start+applyBatch, len(ordered))]
+		res, err := p.job(ctx, id, protocol.KindApplyConfig, protocol.ApplyConfig{Settings: chunk}, 15*time.Minute)
+		if err != nil {
+			return failures, samples, err
+		}
+		var ar protocol.ApplyResult
+		_ = json.Unmarshal(res.Data, &ar)
+		for i, r := range ar.Results {
+			if r.OK {
+				continue
+			}
+			failures++
+			msg := r.Error
+			if i < len(chunk) {
+				msg = describeSetting(chunk[i]) + ": " + r.Error
+			}
+			if len(samples) < 50 && !seen[msg] {
+				seen[msg] = true
+				samples = append(samples, msg)
+			}
+		}
+	}
+	return failures, samples, nil
+}
+
+func describeSetting(s protocol.Setting) string {
+	switch {
+	case s.Path != "" && s.Name != "":
+		return s.Op + " " + s.Path + `\` + s.Name
+	case s.Path != "":
+		return s.Op + " " + s.Path
+	case s.Group != "":
+		return s.Op + " " + s.Group + " " + s.Name
+	}
+	return s.Op + " " + s.Name
+}
+
 // ---- LabProvider -------------------------------------------------------
 
 func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.StepFunc) {
@@ -266,20 +319,10 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 	plan := fidelity.Plan(spec.Snapshot, baseline)
-	failures := 0
-	if len(plan) > 0 {
-		res, err := p.job(ctx, id, protocol.KindApplyConfig, protocol.ApplyConfig{Settings: plan}, 10*time.Minute)
-		if err != nil {
-			fail("apply configuration", err)
-			return
-		}
-		var ar protocol.ApplyResult
-		_ = json.Unmarshal(res.Data, &ar)
-		for _, r := range ar.Results {
-			if !r.OK {
-				failures++
-			}
-		}
+	failures, planErrs, err := p.applySettings(ctx, id, plan)
+	if err != nil {
+		fail("apply configuration", err)
+		return
 	}
 	if step(ctx, twin.StateApplying, fmt.Sprintf("applied the source configuration: %d settings, %d refused by Windows", len(plan), failures)) != nil {
 		return
@@ -291,7 +334,7 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 	report := fidelity.Measure(spec.Snapshot, after)
-	report.PlanSize, report.PlanFailures = len(plan), failures
+	report.PlanSize, report.PlanFailures, report.PlanErrors = len(plan), failures, planErrs
 	rawReport, _ := json.Marshal(report)
 	if spec.ReportFidelity != nil {
 		if err := spec.ReportFidelity(ctx, report.Score, rawReport); err != nil {
@@ -332,6 +375,16 @@ func (p *Provider) Destroy(ctx context.Context, id uuid.UUID) error {
 		return nil // already gone (e.g. labd restarted); nothing left to delete
 	}
 	return err
+}
+
+// Collect runs the collector inside the twin.
+func (p *Provider) Collect(ctx context.Context, id uuid.UUID) (asset.Document, error) {
+	return p.collect(ctx, id)
+}
+
+// ApplyFixes applies reviewed fix settings to the running twin.
+func (p *Provider) ApplyFixes(ctx context.Context, id uuid.UUID, settings []protocol.Setting) (int, []string, error) {
+	return p.applySettings(ctx, id, settings)
 }
 
 func (p *Provider) Revert(ctx context.Context, id uuid.UUID) error {

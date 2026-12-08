@@ -74,14 +74,12 @@ func (Windows) Collect(ctx context.Context, collectorPath string) (json.RawMessa
 
 func (Windows) Apply(ctx context.Context, s protocol.Setting) error {
 	switch s.Op {
-	case "registry_set":
-		return run(ctx, regExe, "add", s.Path, "/v", s.Name, "/t", s.Type, "/d", s.Value, "/f")
-	case "registry_delete":
-		err := run(ctx, regExe, "delete", s.Path, "/v", s.Name, "/f")
-		if err != nil && strings.Contains(strings.ToLower(err.Error()), "unable to find") {
-			return nil // already absent: that is the desired state
-		}
-		return err
+	case protocol.OpRegistrySet, protocol.OpRegistryDelete, protocol.OpRegistryKey, protocol.OpRegistryKeyDelete:
+		return applyRegistry(ctx, s)
+	case protocol.OpAuditPolicy:
+		return applyAudit(ctx, s)
+	case protocol.OpServiceStart:
+		return applyServiceStart(ctx, s)
 	case "firewall_profile":
 		// Every token below comes from a closed enum validated by the
 		// protocol package; nothing free-form reaches the command line.

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"time"
 
 	"github.com/sshreyx1/cyberditto/services/lab/agent"
 )
@@ -35,5 +36,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	log.Info("twin agent started", "twin", cfg.TwinID, "version", agent.Version)
+	// Before any job: make sure nothing a replicated configuration sets
+	// (execution policy, firewall, ASR) can stop this agent next boot.
+	// In the background, so a slow first PowerShell start never delays the
+	// agent's hello; apply_config runs it again once a configuration lands.
+	go func() {
+		pctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+		if err := (agent.Windows{}).ProtectLab(pctx); err != nil {
+			log.Warn("lab protection", "error", err)
+		}
+	}()
 	a.Run(ctx)
 }

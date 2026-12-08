@@ -52,6 +52,11 @@ func (g *guest) Apply(_ context.Context, s protocol.Setting) error {
 	g.applied = append(g.applied, s)
 	return nil
 }
+func (g *guest) ApplyBatch(_ context.Context, _ string, settings []protocol.Setting) []error {
+	g.applied = append(g.applied, settings...)
+	return make([]error, len(settings))
+}
+func (g *guest) ProtectLab(context.Context) error { return nil }
 func (g *guest) Exec(context.Context, string, string, time.Duration) (int, string, string, bool, error) {
 	g.execs++
 	if g.stderr != "" {

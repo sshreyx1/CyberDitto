@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -154,7 +155,7 @@ func (a *Agent) next(ctx context.Context) (protocol.SignedJob, bool, error) {
 		return protocol.SignedJob{}, false, nil
 	case http.StatusOK:
 		var sj protocol.SignedJob
-		err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&sj)
+		err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&sj)
 		return sj, err == nil, err
 	default:
 		return protocol.SignedJob{}, false, fmt.Errorf("gateway returned %s", resp.Status)
@@ -239,23 +240,13 @@ func (a *Agent) execute(ctx context.Context, j protocol.Job) (json.RawMessage, e
 		if err != nil {
 			return nil, err
 		}
-		res := protocol.ApplyResult{}
-		failed := 0
-		for _, s := range p.Settings {
-			if err := a.sys.Apply(ctx, s); err != nil {
-				failed++
-				res.Results = append(res.Results, protocol.SettingResult{OK: false, Error: err.Error()})
-			} else {
-				res.Results = append(res.Results, protocol.SettingResult{OK: true})
-			}
+		res := a.apply(ctx, p.Settings)
+		if err := a.sys.ProtectLab(ctx); err != nil && a.log != nil {
+			a.log.Warn("lab protection", "error", err)
 		}
-		data, _ := marshal(res)
-		if failed > 0 {
-			// Partial application is reported, not hidden; fidelity
-			// measurement afterwards shows exactly what differs.
-			return data, nil
-		}
-		return data, nil
+		// Partial application is reported, not hidden; fidelity
+		// measurement afterwards shows exactly what differs.
+		return marshal(res)
 	case protocol.KindRunTest:
 		p, err := protocol.DecodePayload[protocol.RunTest](j)
 		if err != nil {
@@ -272,6 +263,52 @@ func (a *Agent) execute(ctx context.Context, j protocol.Job) (json.RawMessage, e
 		return marshal(map[string]string{"status": "shutting down"})
 	}
 	return nil, fmt.Errorf("unsupported job kind %q", j.Kind)
+}
+
+// apply runs settings phase by phase (accounts before rights, rights
+// before services and so on); inside a phase, single settings run one by
+// one and batch ops run once per op. Results keep the original order.
+func (a *Agent) apply(ctx context.Context, settings []protocol.Setting) protocol.ApplyResult {
+	results := make([]protocol.SettingResult, len(settings))
+	order := make([]int, len(settings))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(x, y int) bool {
+		return protocol.OpPhase[settings[order[x]].Op] < protocol.OpPhase[settings[order[y]].Op]
+	})
+	set := func(i int, err error) {
+		if err != nil {
+			results[i] = protocol.SettingResult{OK: false, Error: err.Error()}
+		} else {
+			results[i] = protocol.SettingResult{OK: true}
+		}
+	}
+	for k := 0; k < len(order); {
+		op := settings[order[k]].Op
+		if !BatchOps[op] {
+			set(order[k], a.sys.Apply(ctx, settings[order[k]]))
+			k++
+			continue
+		}
+		var idx []int
+		var group []protocol.Setting
+		for ; k < len(order) && settings[order[k]].Op == op; k++ {
+			idx = append(idx, order[k])
+			group = append(group, settings[order[k]])
+		}
+		errs := a.sys.ApplyBatch(ctx, op, group)
+		for j, i := range idx {
+			var err error
+			if j < len(errs) {
+				err = errs[j]
+			} else {
+				err = fmt.Errorf("%s: no result", op)
+			}
+			set(i, err)
+		}
+	}
+	return protocol.ApplyResult{Results: results}
 }
 
 func marshal(v any) (json.RawMessage, error) {

@@ -81,6 +81,17 @@ func simulate(t *testing.T, doc asset.Document, plan []protocol.Setting) asset.D
 				}
 				return ps
 			})
+		case "defender_set":
+			field := map[string]string{"DisableRealtimeMonitoring": "RealTimeProtectionEnabled", "DisableIOAVProtection": "IoavProtectionEnabled", "DisableIntrusionPreventionSystem": "NISEnabled"}[s.Name]
+			if field == "" {
+				continue
+			}
+			set("defender.status", func(raw json.RawMessage) any {
+				var m map[string]any
+				_ = json.Unmarshal(raw, &m)
+				m[field] = s.Value == "false"
+				return m
+			})
 		case "defender_pref":
 			set("defender.status", func(raw json.RawMessage) any {
 				var m map[string]any
@@ -118,18 +129,24 @@ func TestPlanIsSignableAndConverges(t *testing.T) {
 	}
 	after := simulate(t, baseline, plan)
 	r := Measure(source, after)
+	extended := map[string]bool{}
+	for _, f := range facets() {
+		extended[f.cat] = true
+	}
 	for _, it := range r.Items {
 		replicated := false
 		for _, c := range ReplicatedCategories() {
-			if it.Category == c {
-				replicated = true
+			if it.Category == c && !extended[c] {
+				replicated = true // the extended facets converge in TestFacetsConverge
 			}
 		}
 		if replicated && it.Status == Mismatch {
 			t.Errorf("replicated setting still differs after the plan: %+v", it)
 		}
 	}
-	if again := Plan(source, after); len(again) != 0 {
+	again := Plan(source, after)
+	again = again[:len(again)-len(planExtended(source, after))]
+	if len(again) != 0 {
 		t.Errorf("plan is not idempotent; second pass still wants %d changes: %+v", len(again), again)
 	}
 }
