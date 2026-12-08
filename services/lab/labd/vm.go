@@ -106,7 +106,6 @@ var (
 	ErrCapacity     = errors.New("labd: too many twins running for this host")
 	ErrNotSealed    = errors.New("labd: twin is not sealed yet")
 	ErrStillRunning = errors.New("labd: twin VM is still running")
-	ErrSealed       = errors.New("labd: twin is sealed; start it instead")
 	ErrBadTwinID    = errors.New("labd: twin id must be a lowercase UUID")
 )
 
@@ -333,27 +332,6 @@ func (m *Manager) Seal(ctx context.Context, id string) error {
 	}
 	t.sealed = true
 	return nil
-}
-
-// Reboot cold-boots a twin that is still being built, once the VM has
-// powered itself off (after a signed shutdown job). A fresh QEMU process
-// rather than an in-guest restart: a guest reset under nested KVM can
-// stop the VM with an internal error. The build uses it so Windows
-// finishes servicing before the seal.
-func (m *Manager) Reboot(ctx context.Context, id string) error {
-	t, err := m.get(id)
-	if err != nil {
-		return err
-	}
-	if t.sealed {
-		return ErrSealed
-	}
-	if err := waitExit(ctx, t.pid, 3*time.Minute); err != nil {
-		return err
-	}
-	stopListener(t)
-	killPid(t.tpmPid)
-	return m.boot(t, filepath.Join(t.dir, "clean.qcow2"), filepath.Join(t.dir, "vars.qcow2"), filepath.Join(t.dir, "tpm"))
 }
 
 // waitExit waits for a VM to power itself off.

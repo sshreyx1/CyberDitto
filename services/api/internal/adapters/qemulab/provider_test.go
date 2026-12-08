@@ -84,7 +84,6 @@ type fakeLabd struct {
 	sealed  bool
 	calls   []string
 	netOK   bool
-	reboots int
 }
 
 func (f *fakeLabd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -117,13 +116,6 @@ func (f *fakeLabd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		res := f.agent.Handle(r.Context(), req.Job)
 		json.NewEncoder(w).Encode(res)
-	case r.URL.Path == "/v1/twins/"+id+"/reboot":
-		if f.sealed {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		f.reboots++
-		w.Write([]byte(`{}`))
 	case r.URL.Path == "/v1/twins/"+id+"/seal":
 		f.running, f.sealed = false, true
 		w.Write([]byte(`{}`))
@@ -202,10 +194,6 @@ func TestBuildAppliesConfigMeasuresFidelityAndSeals(t *testing.T) {
 	}
 	if !f.sealed {
 		t.Fatal("twin was not sealed")
-	}
-	// Cold-booted once after applying, before fidelity was measured.
-	if f.reboots != 1 {
-		t.Fatalf("reboots = %d, want 1 (calls %v)", f.reboots, f.calls)
 	}
 }
 

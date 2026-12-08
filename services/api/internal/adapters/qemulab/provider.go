@@ -331,14 +331,6 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 
-	// Features and some policies only finish installing across a reboot.
-	// Restart once now, so the sealed disk is settled; otherwise every run
-	// would boot into Windows servicing (slow, then a surprise restart).
-	if err := p.restart(ctx, id); err != nil {
-		fail("restart after applying", err)
-		return
-	}
-
 	after, err := p.collect(ctx, id)
 	if err != nil {
 		fail("verification collection", err)
@@ -370,22 +362,6 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 	_ = step(ctx, twin.StateReady, "clean snapshot sealed; every run starts from it and reverts to it")
-}
-
-// restart powers the twin off and has labd cold-boot it (a guest reset
-// under nested KVM can crash the VM), then waits for the new boot's agent.
-func (p *Provider) restart(ctx context.Context, id uuid.UUID) error {
-	if _, err := p.job(ctx, id, protocol.KindShutdown, nil, 2*time.Minute); err != nil {
-		return err
-	}
-	if err := p.call(ctx, http.MethodPost, "/v1/twins/"+id.String()+"/reboot", nil, nil); err != nil {
-		return err
-	}
-	if err := p.waitForAgent(ctx, id, AgentBootTimeout); err != nil {
-		return err
-	}
-	_, err := p.job(ctx, id, protocol.KindPing, nil, time.Minute)
-	return err
 }
 
 func (p *Provider) Start(ctx context.Context, id uuid.UUID) error {

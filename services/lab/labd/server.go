@@ -33,7 +33,6 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/twins/{id}/jobs", a.job)
 	mux.HandleFunc("POST /v1/twins/{id}/seal", a.op(a.M.Seal))
 	mux.HandleFunc("POST /v1/twins/{id}/start", a.op(a.M.Start))
-	mux.HandleFunc("POST /v1/twins/{id}/reboot", a.op(a.M.Reboot))
 	mux.HandleFunc("POST /v1/twins/{id}/stop", a.op(a.M.Stop))
 	mux.HandleFunc("POST /v1/twins/{id}/revert", a.op(a.M.Revert))
 	mux.HandleFunc("DELETE /v1/twins/{id}", a.op(a.M.Destroy))
@@ -158,7 +157,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrBadTwinID):
 		writeErr(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, ErrExists), errors.Is(err, ErrNotSealed), errors.Is(err, ErrSealed), errors.Is(err, ErrStillRunning):
+	case errors.Is(err, ErrExists), errors.Is(err, ErrNotSealed), errors.Is(err, ErrStillRunning):
 		writeErr(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrNoGolden), errors.Is(err, ErrCapacity):
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
