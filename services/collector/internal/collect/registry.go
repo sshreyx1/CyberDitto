@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // ErrKeyNotFound means the registry key does not exist. For policy keys
@@ -37,6 +38,7 @@ func (RegExeReader) ReadKey(ctx context.Context, key string) (map[string]string,
 	// PATHEXT on native Windows, but a WSL2-interop invocation of this
 	// same binary needs the extension spelled out to find it at all.
 	cmd := exec.CommandContext(ctx, "reg.exe", "query", key)
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

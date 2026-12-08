@@ -189,7 +189,12 @@ func (a *Agent) Handle(ctx context.Context, sj protocol.SignedJob) protocol.Resu
 	}
 	a.log.Info("executing job", "id", job.ID, "kind", job.Kind)
 
-	data, err := a.execute(ctx, job)
+	// No job outlives the control plane's interest in it: one stuck past
+	// its expiry plus one more lifetime is stopped, so it can't block
+	// every job after it (the agent runs them one at a time).
+	jctx, cancel := context.WithDeadline(ctx, job.ExpiresAt.Add(protocol.MaxJobLifetime))
+	defer cancel()
+	data, err := a.execute(jctx, job)
 	if err != nil {
 		return protocol.Result{JobID: job.ID, OK: false, Error: err.Error(), Data: data}
 	}

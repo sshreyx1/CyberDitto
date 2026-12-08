@@ -73,3 +73,29 @@ func TestRun_GoldenSnapshot(t *testing.T) {
 		t.Errorf("snapshot JSON does not match testdata/run_golden.json:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+type hangingCollector struct{ id string }
+
+func (h hangingCollector) ID() string          { return h.id }
+func (h hangingCollector) Description() string { return "never returns" }
+func (h hangingCollector) Collect(ctx context.Context) (any, error) {
+	select {} // ignores its context entirely
+}
+
+// A category that hangs is reported as timed out, and the others still run.
+func TestRun_HangingCategoryTimesOut(t *testing.T) {
+	old := CategoryTimeout
+	CategoryTimeout = 50 * time.Millisecond
+	defer func() { CategoryTimeout = old }()
+
+	snap := Run(context.Background(), []Collector{
+		hangingCollector{id: "stuck"},
+		fakeCollector{id: "fine", value: 1},
+	}, time.Now)
+	if got := snap.Fields["stuck"].Error; got != "timed out after 50ms" {
+		t.Fatalf("stuck error = %q", got)
+	}
+	if snap.Fields["fine"].Error != "" || snap.Fields["fine"].Value != 1 {
+		t.Fatalf("fine = %+v", snap.Fields["fine"])
+	}
+}

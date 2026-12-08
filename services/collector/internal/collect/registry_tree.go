@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // TreeRoot is one registry area the tree collector reads. Recursive roots
@@ -78,7 +79,9 @@ func (RegExeReader) QueryTree(ctx context.Context, key string, recursive bool) (
 	if recursive {
 		args = append(args, "/s")
 	}
-	out, err := exec.CommandContext(ctx, "reg.exe", args...).Output()
+	cmd := exec.CommandContext(ctx, "reg.exe", args...)
+	cmd.WaitDelay = 5 * time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

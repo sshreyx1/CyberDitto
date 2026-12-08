@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // PowerShellRunner executes a fixed PowerShell script and returns its
@@ -26,6 +27,9 @@ type SystemPowerShell struct{}
 
 func (SystemPowerShell) Run(ctx context.Context, script string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	// A killed PowerShell can leave children (DismHost, WMI) holding its
+	// output pipes open; don't wait on them past the deadline.
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError
