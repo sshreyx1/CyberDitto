@@ -17,6 +17,7 @@ type AssessmentRepo struct {
 	mu     sync.Mutex
 	rows   map[uuid.UUID]compliance.Assessment
 	assets *AssetRepo
+	last   time.Time
 }
 
 func NewAssessmentRepo(assets *AssetRepo) *AssessmentRepo {
@@ -44,7 +45,14 @@ func (r *AssessmentRepo) Create(ctx context.Context, a compliance.Assessment, cr
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	a.ID = uuid.New()
+	// Strictly increasing, like Postgres' microsecond timestamps: the
+	// Windows clock can return the same time twice, which would make
+	// "the previous assessment" ambiguous.
 	a.CreatedAt = time.Now()
+	if !a.CreatedAt.After(r.last) {
+		a.CreatedAt = r.last.Add(time.Microsecond)
+	}
+	r.last = a.CreatedAt
 	r.rows[a.ID] = a
 	return a, nil
 }
