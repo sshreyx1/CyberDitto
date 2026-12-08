@@ -136,6 +136,11 @@ func TestGatewayMTLS(t *testing.T) {
 	if mb.LastSeen().IsZero() {
 		t.Fatal("agent contact not recorded")
 	}
+	// A reboot forgets it, so the old boot's poll can't count as connected.
+	mb.forget()
+	if !mb.LastSeen().IsZero() {
+		t.Fatal("contact from a previous boot survived forget")
+	}
 
 	// A result nobody waits for is rejected rather than silently dropped.
 	resp, err = ca.Post(url+"/agent/v1/result", "application/json", strings.NewReader(`{"job_id":"job-unknown-1","ok":true}`))

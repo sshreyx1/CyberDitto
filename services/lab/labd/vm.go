@@ -198,6 +198,8 @@ func (m *Manager) layout(ctx context.Context, t *Twin, jobPublicKey string) erro
 }
 
 func (m *Manager) boot(t *Twin, disk, vars, tpmDir string) error {
+	// The agent of this boot has not spoken yet, whatever the last boot did.
+	t.mb.forget()
 	sock := filepath.Join(t.dir, "agent.sock")
 	_ = os.Remove(sock)
 	ln, err := net.Listen("unix", sock)

@@ -35,6 +35,14 @@ func (m *mailbox) touch() {
 	m.mu.Unlock()
 }
 
+// forget clears the last contact. Called on every boot: a poll from
+// before the VM shut down must not make the new boot look connected.
+func (m *mailbox) forget() {
+	m.mu.Lock()
+	m.lastSeen = time.Time{}
+	m.mu.Unlock()
+}
+
 func (m *mailbox) LastSeen() time.Time {
 	m.mu.Lock()
 	defer m.mu.Unlock()
