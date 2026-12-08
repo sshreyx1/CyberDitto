@@ -343,12 +343,15 @@ $agent = 'C:\CyberDitto\agent.exe'
 if (-not (Get-NetFirewallRule -Name 'CyberDitto-Agent-Out' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -Name 'CyberDitto-Agent-Out' -DisplayName 'CyberDitto lab agent' -Direction Outbound -Action Allow -Program $agent -Profile Any | Out-Null }
 try { Add-MpPreference -AttackSurfaceReductionOnlyExclusions $agent -ControlledFolderAccessAllowedApplications $agent } catch { }
 $xml = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"><FilePathRule Id="5b2c9f63-7f0e-4a35-9c39-6c1f0f2d7a11" Name="CyberDitto lab agent" Description="" UserOrGroupSid="S-1-1-0" Action="Allow"><Conditions><FilePathCondition Path="C:\CyberDitto\*" /></Conditions></FilePathRule></RuleCollection><RuleCollection Type="Script" EnforcementMode="NotConfigured"><FilePathRule Id="5b2c9f63-7f0e-4a35-9c39-6c1f0f2d7a12" Name="CyberDitto lab agent" Description="" UserOrGroupSid="S-1-1-0" Action="Allow"><Conditions><FilePathCondition Path="C:\CyberDitto\*" /></Conditions></FilePathRule></RuleCollection></AppLockerPolicy>'
-if (Get-Command Set-AppLockerPolicy -ErrorAction SilentlyContinue) { $f = Join-Path $env:TEMP 'cd-agent-applocker.xml'; Set-Content -LiteralPath $f -Value $xml -Encoding UTF8; try { Set-AppLockerPolicy -XmlPolicy $f -Merge } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue } }`
+$rules = 0; if (Get-Command Get-AppLockerPolicy -ErrorAction SilentlyContinue) { try { $rules = (Get-AppLockerPolicy -Effective).RuleCollections | ForEach-Object { $_.Count } | Measure-Object -Sum | Select-Object -ExpandProperty Sum } catch { } }
+if ($rules -gt 0) { $f = Join-Path $env:TEMP 'cd-agent-applocker.xml'; Set-Content -LiteralPath $f -Value $xml -Encoding UTF8; try { Set-AppLockerPolicy -XmlPolicy $f -Merge } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue } }`
 
 // ProtectLab makes the twin's agent independent of the configuration being
 // replicated: an outbound firewall rule, ASR and controlled-folder
-// exclusions for the agent binary, and AppLocker allow rules for the
-// agent's directory. It never touches the scheduled task that runs the
+// exclusions for the agent binary, and, only when the twin already
+// enforces AppLocker, allow rules for the agent's directory. Adding rules
+// to a machine with no AppLocker policy would switch enforcement on and
+// block everything else, including the PowerShell that starts the agent. It never touches the scheduled task that runs the
 // agent: changing a running task can end the agent it started.
 func (Windows) ProtectLab(ctx context.Context) error {
 	return run(ctx, powershellExe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", protectScript)
