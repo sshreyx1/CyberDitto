@@ -328,6 +328,14 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 
+	// Features and some policies only finish installing across a reboot.
+	// Restart once now, so the sealed disk is settled; otherwise every run
+	// would boot into Windows servicing (slow, then a surprise restart).
+	if err := p.restart(ctx, id); err != nil {
+		fail("restart after applying", err)
+		return
+	}
+
 	after, err := p.collect(ctx, id)
 	if err != nil {
 		fail("verification collection", err)
@@ -359,6 +367,38 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		return
 	}
 	_ = step(ctx, twin.StateReady, "clean snapshot sealed; every run starts from it and reverts to it")
+}
+
+// restartGrace is how long to leave Windows to stop the old agent after a
+// restart job, so the next ping can only be answered by the new boot.
+var restartGrace = 45 * time.Second
+
+// restart reboots the twin and waits until the agent of the new boot
+// answers a ping.
+func (p *Provider) restart(ctx context.Context, id uuid.UUID) error {
+	if _, err := p.job(ctx, id, protocol.KindRestart, nil, 2*time.Minute); err != nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(restartGrace):
+	}
+	deadline := time.Now().Add(AgentBootTimeout)
+	for {
+		// Short pings, retried: a signed job expires, and the boot can be
+		// slow while Windows finishes servicing.
+		_, err := p.job(ctx, id, protocol.KindPing, nil, 3*time.Minute)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("agent did not come back within %s: %w", AgentBootTimeout, err)
+		}
+	}
 }
 
 func (p *Provider) Start(ctx context.Context, id uuid.UUID) error {

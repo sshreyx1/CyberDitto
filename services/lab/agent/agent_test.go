@@ -68,6 +68,7 @@ func (f *fakeSys) EgressProbe(context.Context, []string) protocol.EgressProbeRes
 	return protocol.EgressProbeResult{Attempts: []protocol.EgressAttempt{{Target: "1.1.1.1:443", Error: "unreachable"}}}
 }
 func (f *fakeSys) Shutdown(context.Context) error { return nil }
+func (f *fakeSys) Restart(context.Context) error  { return nil }
 
 func newAgent(t *testing.T, sys System) (*Agent, ed25519.PrivateKey, time.Time) {
 	t.Helper()

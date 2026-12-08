@@ -29,6 +29,7 @@ type System interface {
 	Telemetry(ctx context.Context, start, end time.Time, marker string) protocol.Telemetry
 	EgressProbe(ctx context.Context, targets []string) protocol.EgressProbeResult
 	Shutdown(ctx context.Context) error
+	Restart(ctx context.Context) error
 }
 
 // telemetrySettle is how long to wait after a test before reading the

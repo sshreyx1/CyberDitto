@@ -34,6 +34,7 @@ type guest struct {
 	reachable bool
 	stderr    string
 	defender  []protocol.EventRecord
+	restarts  int
 }
 
 func (g *guest) Info(context.Context) map[string]string {
@@ -73,6 +74,12 @@ func (g *guest) EgressProbe(context.Context, []string) protocol.EgressProbeResul
 	return protocol.EgressProbeResult{Attempts: []protocol.EgressAttempt{{Target: "1.1.1.1:443", Reached: g.reachable}}}
 }
 func (g *guest) Shutdown(context.Context) error { return nil }
+func (g *guest) Restart(context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.restarts++
+	return nil
+}
 
 type fakeLabd struct {
 	t       *testing.T
@@ -157,6 +164,9 @@ func setup(t *testing.T) (*Provider, *fakeLabd) {
 
 func TestBuildAppliesConfigMeasuresFidelityAndSeals(t *testing.T) {
 	p, f := setup(t)
+	old := restartGrace
+	restartGrace = 0
+	defer func() { restartGrace = old }()
 	weak, weakRaw := fixture(t, "weak.json")
 	_, hardRaw := fixture(t, "hardened.json")
 	// Baseline collection is the hardened fixture; after apply, the twin
@@ -194,6 +204,14 @@ func TestBuildAppliesConfigMeasuresFidelityAndSeals(t *testing.T) {
 	}
 	if !f.sealed {
 		t.Fatal("twin was not sealed")
+	}
+	// Restarted once after applying, before fidelity was measured.
+	time.Sleep(4 * time.Second) // the agent restarts 3 s after answering
+	f.g.mu.Lock()
+	n := f.g.restarts
+	f.g.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("restarts = %d, want 1", n)
 	}
 }
 

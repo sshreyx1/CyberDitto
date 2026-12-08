@@ -277,6 +277,10 @@ func (Windows) EgressProbe(ctx context.Context, targets []string) protocol.Egres
 	return r
 }
 
+func (Windows) Restart(ctx context.Context) error {
+	return exec.CommandContext(ctx, shutdownExe, "/r", "/t", "0", "/f").Run()
+}
+
 func (Windows) Shutdown(ctx context.Context) error {
 	return exec.CommandContext(ctx, shutdownExe, "/s", "/t", "0", "/f").Run()
 }

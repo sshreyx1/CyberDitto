@@ -36,11 +36,12 @@ const (
 	KindRunTest     Kind = "run_test"     // run one catalog test, then its cleanup
 	KindEgressProbe Kind = "egress_probe" // try to reach the outside; every attempt must fail
 	KindShutdown    Kind = "shutdown"     // clean power-off (used to seal a twin)
+	KindRestart     Kind = "restart"      // reboot, so Windows finishes servicing before the seal
 )
 
 var knownKinds = map[Kind]bool{
 	KindPing: true, KindCollect: true, KindApplyConfig: true,
-	KindRunTest: true, KindEgressProbe: true, KindShutdown: true,
+	KindRunTest: true, KindEgressProbe: true, KindShutdown: true, KindRestart: true,
 }
 
 // MaxJobLifetime bounds how long a signed job stays valid.
