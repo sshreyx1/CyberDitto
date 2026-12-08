@@ -369,36 +369,20 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 	_ = step(ctx, twin.StateReady, "clean snapshot sealed; every run starts from it and reverts to it")
 }
 
-// restartGrace is how long to leave Windows to stop the old agent after a
-// restart job, so the next ping can only be answered by the new boot.
-var restartGrace = 45 * time.Second
-
-// restart reboots the twin and waits until the agent of the new boot
-// answers a ping.
+// restart powers the twin off and has labd cold-boot it (a guest reset
+// under nested KVM can crash the VM), then waits for the new boot's agent.
 func (p *Provider) restart(ctx context.Context, id uuid.UUID) error {
-	if _, err := p.job(ctx, id, protocol.KindRestart, nil, 2*time.Minute); err != nil {
+	if _, err := p.job(ctx, id, protocol.KindShutdown, nil, 2*time.Minute); err != nil {
 		return err
 	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(restartGrace):
+	if err := p.call(ctx, http.MethodPost, "/v1/twins/"+id.String()+"/reboot", nil, nil); err != nil {
+		return err
 	}
-	deadline := time.Now().Add(AgentBootTimeout)
-	for {
-		// Short pings, retried: a signed job expires, and the boot can be
-		// slow while Windows finishes servicing.
-		_, err := p.job(ctx, id, protocol.KindPing, nil, 3*time.Minute)
-		if err == nil {
-			return nil
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("agent did not come back within %s: %w", AgentBootTimeout, err)
-		}
+	if err := p.waitForAgent(ctx, id, AgentBootTimeout); err != nil {
+		return err
 	}
+	_, err := p.job(ctx, id, protocol.KindPing, nil, time.Minute)
+	return err
 }
 
 func (p *Provider) Start(ctx context.Context, id uuid.UUID) error {

@@ -266,12 +266,6 @@ func (a *Agent) execute(ctx context.Context, j protocol.Job) (json.RawMessage, e
 			_ = a.sys.Shutdown(context.Background())
 		}()
 		return marshal(map[string]string{"status": "shutting down"})
-	case protocol.KindRestart:
-		go func() {
-			time.Sleep(3 * time.Second)
-			_ = a.sys.Restart(context.Background())
-		}()
-		return marshal(map[string]string{"status": "restarting"})
 	}
 	return nil, fmt.Errorf("unsupported job kind %q", j.Kind)
 }
