@@ -77,6 +77,8 @@ A run started with **Prove the fixes** (the default in the console) does more th
 
 So the fix script has been tried on a copy of the machine, against real techniques, before anyone runs it on the real one. Controls with no automated fix are listed as manual, never hidden. The fake provider can't do this and says so.
 
+**Known limit (December 2026):** on the real lab, a twin carrying a full host configuration can take more than 20 minutes to collect its configuration after it boots. When that happens the verification reports "collecting the twin's configuration failed" and has no before/after result, while the attacks still run and are classified. See `docs/BLOCKERS.md`.
+
 ## Scanning machines
 
 - **Scan this PC** runs `bin/collector.exe` on the machine the API runs on, through Windows' elevation prompt; the person at the machine has to approve it. It is only offered to someone signed in to the console, never to an API token. Turn it off with `CD_LOCAL_SCAN=false`.

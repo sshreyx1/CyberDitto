@@ -2,8 +2,8 @@
 
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
-**Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). Branch stack, each waiting for a PR into `main`: `phase-2/qemu-lab` → `phase-6.5/console-ui` → `phase-6/copilot-local` → `phase-7/website` → `phase-8/launch`. What is still not built is listed under "Next action".
-**Last updated:** 2026-12-08.
+**Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). The phase branches are all merged into `main`; later work lands on `main` directly (see "Session 2026-12-08 (evening)"). What is still not built is listed under "Next action".
+**Last updated:** 2026-12-09.
 
 ## Phase 0 checklist
 
@@ -50,7 +50,7 @@ Phase 1 is otherwise complete: the full journey (login → create a fake twin �
 - [x] Go host collector (`services/collector`, its own module — a separate deployable binary, same pattern as `services/api`): `--consent`/`--dry-run` gating (collection never happens without explicit consent; `--dry-run` shows the full manifest and touches nothing), a `Collector` interface with one implementation per category so a category's failure is isolated and reported as `error` (never a default value — the exact class of defect v1 shipped, MASTER_PLAN §2.3 #3), canonical JSON output with a SHA-256 digest, and a local pseudonymisation map (`internal/pseudonymise`) that never leaves the machine.
   - **20 categories implemented:** `os.version`, `services`, `firewall.profiles`, `defender.status`; registry policy categories `security.uac`, `security.lsa`, `remote.rdp`, `logging.powershell`, `boot.secure_boot`, `network.smb`, `remote.winrm`, `security.autorun` (one generic collector, explicit key/value allow-lists; a missing policy key is reported as `present: false` — not configured — distinct from an unreadable key, which makes the category unknown; value names matched case-insensitively); PowerShell categories `accounts.local_users` (names/flags/RID only), `accounts.local_admins` (counts only, no names), `updates.hotfixes`, `security.device_guard`, `security.bitlocker`, `security.tpm`, `network.listening_ports`, `software.installed`. Every PowerShell script runs with `$ErrorActionPreference='Stop'` and an unknown category records PowerShell's actual reason.
   - **Still not collected:** audit policy (`auditpol`), scheduled tasks, optional features, SChannel/TLS settings, shares, AppLocker/WDAC policy presence, firewall *rules* (profile state only), NIC/DNS config.
-  - **Not yet built:** code signing of the output, fuzz tests for the parsers, a published `snapshot.schema.json` (the OpenAPI `CollectorDocument` schema and the Go structs are the definitions today), and an `--upload URL` flag (upload today is via the console or `curl` with the session cookie + `X-Snapshot-SHA256`).
+  - **Not yet built:** code signing of the output, fuzz tests for the parsers, a published `snapshot.schema.json` (the OpenAPI `CollectorDocument` schema and the Go structs are the definitions today), and an `--upload URL` flag (upload today is via the console or `curl` with the session cookie + `X-Snapshot-SHA256`). *Update 2026-12-08: `--upload` and the full-configuration categories are built; see "Session 2026-12-08 (evening)".*
   - `--pseudonymise` replaces the hostname and the names of accounts someone created (RID ≥ 1000) with stable `HOST-`/`USER-` placeholders; built-in account names stay readable. The reverse map is a separate 0600 local file, gitignored.
   - **Verified for real**: run against this Windows host (via WSL2 interop calling `reg.exe`/`powershell.exe`); 18 of 20 categories read, BitLocker and TPM correctly reported unknown with "Access denied" (they need an elevated collector).
   - CI: `services/collector` has its own build/vet/test/govulncheck steps.
@@ -89,7 +89,7 @@ Phase 1 is otherwise complete: the full journey (login → create a fake twin �
 - [x] **Prioritised gaps** (`domain/correlation`, `GET /api/v1/assessments/{id}/gaps`): each failed control joined with its techniques and the evidence from runs on twins built from the same snapshot. Priority = severity × evidence (1.0 if a technique was observed to succeed, else 0.3) × prevalence × exposure; prevalence and exposure are 1.0 and say so in their explanations until multi-asset data and asset criticality exist. Every factor carries an explanation.
 - [x] **Remediation bundles** (`domain/remediation`, `GET .../remediation` and `.../remediation.ps1`): 18 templates (registry settings plus scripted firewall/Defender/account fixes). The script dry-runs by default; `-Apply` needs elevation, writes a rollback file of current values first, applies, and verifies each change; `-Rollback <file>` restores. Each template's "compliant" set is tested against the matching control's verdict for every probed value (this caught a bundle that would have lowered `RunAsPPL=2` to 1). A PowerShell parse test runs in CI. Exports are audit-logged. A dry run on this host changed nothing and wrote no rollback file.
 - [x] **Reports** (`domain/report`, `GET .../report?format=json|sarif|navigator`): JSON (assessment, findings, gaps, score formula), SARIF 2.1.0 (one rule per control; failed controls as results at error/warning/note by severity, unknowns at `none` so a reader can see what wasn't checked), ATT&CK Navigator layer (techniques scored by their highest gap priority). Exports are audit-logged; the API exposes `Content-Disposition` to the console via CORS.
-- [ ] Re-test loop (apply on a twin, re-assess, re-run techniques) — needs the real lab.
+- [x] Re-test loop ("Prove the fixes", 2026-12-08): a run with `verify_fixes` attacks the twin, applies the reviewed fix settings to it, re-assesses, re-runs the same techniques and stores a before/after verification (score, control statuses, per-test outcome, fixes Windows refused). Covered by unit, handler and Postgres integration tests. **On the real lab the verification step is blocked** (the twin's collect after a reboot overruns; see `docs/BLOCKERS.md`): the attacks run and are classified, and the verification reports why it failed. See "Session 2026-12-08 (evening)" below.
 - [ ] PDF report.
 
 ## Phase 6 checklist (local-only Copilot, ADR 0015)
@@ -251,11 +251,37 @@ On this Windows 11 Home host, with the lab in Docker Desktop's WSL2 VM (`docs/la
   - branch protection (owner item 4)
   - tag `v2.0.0`: after the PRs are merged, owner item 11
 
+## Session 2026-12-08 (evening): full host replication, proving fixes, guided console
+
+Owner asked for: a full host scan replicated in the twin (not just the 34 checked settings), automation instead of hand-run commands, a re-test that proves the fixes before the user runs them, and a cleaner, plainer console. Commits on `main` from `4b76d60` (collector) to `160fff4`: features first, then the lab fixes found on the real lab.
+
+- [x] **Full configuration scan.** The collector reads the whole security configuration: the policy registry tree, every service's start mode, firewall profiles and rules, Defender preferences, security and audit policy, local users and groups, Windows features, exploit mitigations and AppLocker. `--upload URL --asset ID --token T` sends it straight to the API.
+- [x] **Full replication.** The twin builds an apply plan from everything collected, phase by phase in batches of 400, and the Fidelity Score compares every collected value (a "By area" breakdown in the console). Settings the lab must own (the PowerShell execution policy that runs the agent) are reported as lab-reserved gaps, not hidden.
+- [x] **Proving the fixes** (re-test loop, above).
+- [x] **Automation.** "Scan this PC" in the console scans the API's own host with consent (UAC prompt, `CD_LOCAL_SCAN`). "Scan from that machine" mints a one-day upload-only token and shows a three-line PowerShell command. Home is a five-step guide: scan, build a twin, see what's weak, attack and prove the fixes, fix the real machine.
+- [x] **Plain language.** Every control has a "problem" and "risk" sentence (tested: one per catalogue control), shown on gaps and findings.
+- [x] **Twin names** (`host · twin N`, renameable; migration 0010).
+- [x] **Ditto** (the Copilot, renamed): the draft answer shows at once, status streams while the model polishes it, the model stays loaded, answers render markdown, questions are grouped by category.
+- [x] **Visual identity:** new fonts and a lime-on-ink palette (ADR 0016 revision). The authorised-testing notice stays visible as a compact top-bar note plus a callout in the attack flow (§6.4 invariant 10).
+- [x] **Lab fixes found on the real lab** (nothing unsafe ran in any of these: builds waited or failed, runs were refused at preflight):
+  - the agent's protection step changed its own scheduled task and killed itself before saying hello; it now never touches the task;
+  - AppLocker allow rules merged into a twin with no AppLocker policy switched enforcement on and blocked the agent's launcher after a reboot; they are now added only where AppLocker is already enforced;
+  - a twin booted right after sealing looked "connected" from the previous boot's poll; labd forgets the last poll on every boot;
+  - one slow collector category could hold up the whole collect and the agent behind it; each category now has 2 minutes, and the agent stops any job 20 minutes after it was issued;
+  - labd silently cut job waits over 15 minutes to 5; it now clamps to the agent's own 20-minute limit;
+  - an in-guest restart crashed the VM with a KVM internal error (nested virtualisation). A build-time reboot was tried and dropped: see the open blocker.
+- **Real lab, this machine's real snapshot** (pseudonymised; the snapshot stayed in scratch space and is not in the repo), final run on the committed code, 2026-12-09:
+  - snapshot assessed at 74.51/100;
+  - twin built in 12.5 minutes, **fidelity 92.8%: 876 of 944 compared settings match** (registry policy tree 227/294, services 221/224, firewall rules 375/375, Defender preferences 12/12, users 6/6, groups 4/4, mitigations 7/7, features 9/11; security policy, audit policy and AppLocker came back unknown because the twin's collect isn't elevated for them); 106 settings applied, 5 refused by Windows;
+  - "credential-access" run with "Prove the fixes": preflight passed (isolation probe included), 5 tests ran and were classified (1 logged, 2 missed, 1 stopped at its time limit, 1 skipped while the agent was busy), twin reverted. The verification failed with a clear reason: the before-snapshot collect overran 20 minutes after the twin's boot (open blocker).
+- Tests: Go unit (api, lab, collector) and vet; Postgres integration with RLS (migrations 0001 to 0010); web typecheck, lint, build; Playwright e2e and axe 71/71.
+
 ## Next action
 
-1. **Owner:** open PRs for the branch stack and merge in order (owner item 12), then tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
+1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
 2. Passkeys (WebAuthn) for owners and admins, and a password-change flow (security assessment A1). Member management (invite, change roles).
 3. Log the cause of 500s in handlers (A3); envelope encryption for snapshots at rest (A2).
 4. Copilot: accept range citations such as `[E2-E7]`; console page for API tokens (the API exists).
-5. Collector: remaining categories (audit policy, scheduled tasks, shares, AppLocker/WDAC, firewall rules), output signing, `--upload`.
-6. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
+5. **Lab:** fix the slow collect after a twin reboot (`docs/BLOCKERS.md`), then record a real before/after verification.
+6. Collector: output signing; read `security.policy`, `audit.policy` and `applocker.policy` on hosts where they come back unknown (they need an elevated run).
+7. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
