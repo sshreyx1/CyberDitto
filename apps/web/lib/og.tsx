@@ -10,14 +10,14 @@ export const OG_SIZE = { width: 1200, height: 630 };
 export const OG_CONTENT_TYPE = "image/png";
 
 const C = {
-  bg: "#0e0e11",
+  bg: "#0d100f",
   surface: "#16171a",
   line: "rgba(255,255,255,0.09)",
   lineStrong: "rgba(255,255,255,0.16)",
   fg: "#eeeff2",
   muted: "#b9bcc3",
   subtle: "#9a9ea7",
-  accent: "#8e95f2",
+  accent: "#c4f04a",
 };
 
 const FONT_DIR = path.join(process.cwd(), "node_modules", "geist", "dist", "fonts");

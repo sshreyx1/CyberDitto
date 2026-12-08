@@ -26,6 +26,7 @@ import { TWIN_BUILD_STATES, TwinStatePill } from "@/lib/status";
 import { IdText, Page, PageHeader } from "@/components/page";
 import { TwinBuilder } from "@/components/twin-builder";
 import { FidelityReportSheet } from "@/components/fidelity-report";
+import { TwinName } from "@/components/twin-name";
 
 // States in which the lab provider is still stepping a twin toward
 // Ready, and so is still worth an SSE subscription for (docs/MASTER_PLAN.md
@@ -184,7 +185,7 @@ export default function TwinsPage() {
             const building = BUILD_STATES.has(t.state);
             return (
               <li key={t.id}>
-                <Panel className={cn(t.state === "destroyed" && "bg-inset")} aria-label={`Twin ${t.id.slice(0, 8)}`}>
+                <Panel className={cn(t.state === "destroyed" && "bg-inset")} aria-label={t.name || `Twin ${t.id.slice(0, 8)}`}>
                   <div className="flex flex-wrap items-center gap-4 p-4">
                     <ScoreGauge
                       value={t.fidelity_score}
@@ -194,13 +195,14 @@ export default function TwinsPage() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm text-fg">{t.id.slice(0, 8)}</span>
+                        <TwinName twin={t} onRenamed={(n) => setTwins((list) => list?.map((x) => (x.id === n.id ? n : x)) ?? list)} />
                         <TwinStatePill state={t.state} />
                         <Badge tone="outline" size="sm">
                           {t.provider}
                         </Badge>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <IdText label="twin" id={t.id} />
                         <IdText label="snapshot" id={t.snapshot_id} />
                         <span className="text-xs text-subtle" title={formatDateTime(t.created_at)}>
                           created {formatRelative(t.created_at)}

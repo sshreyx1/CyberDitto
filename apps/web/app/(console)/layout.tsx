@@ -10,7 +10,7 @@ import { DemoControls } from "@/components/demo/demo-controls";
 export default function ConsoleLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
-  // The Copilot is hidden entirely unless the API says it's enabled.
+  // Ditto is hidden entirely unless the API says it's enabled.
   const copilot = useCopilotStatus();
   const [copilotOpen, setCopilotOpen] = useState(false);
   const closeCopilot = useCallback(() => setCopilotOpen(false), []);
@@ -38,7 +38,7 @@ export default function ConsoleLayout({ children }: Readonly<{ children: React.R
     }
   }
 
-  // AppShell has two open slots for the Copilot drawer (MASTER_PLAN §8.3):
+  // AppShell has two open slots for Ditto drawer (MASTER_PLAN §8.3):
   // `topbarActions` (a toggle button) and `aside` (the drawer itself).
   return (
     <AppShell

@@ -34,7 +34,7 @@ export default function LandingPage() {
             className="group inline-flex items-center gap-2 rounded-full border border-line-strong bg-surface py-1 pl-1 pr-3 text-xs text-muted hover:text-fg"
           >
             <span className="rounded-full bg-active px-2 py-0.5 font-mono text-2xs text-fg">Dec 2026</span>
-            Real twins on QEMU/KVM and a local-only Copilot
+            Real twins on QEMU/KVM and Ditto, a local-only assistant
             <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
           </Link>
           <h1 className="mt-7 max-w-[15ch] text-balance text-[44px] font-semibold leading-[1.02] tracking-[-0.045em] text-fg sm:text-[60px] lg:text-[68px]">
@@ -124,9 +124,9 @@ export default function LandingPage() {
         <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
           <div>
             <SectionHeading
-              eyebrow="Ditto Copilot"
+              eyebrow="Ditto"
               title={<span id="copilot-title">Answers with citations. Runs only with an approver.</span>}
-              lede="Ask about posture, gaps, findings, runs or twins. The Copilot classifies the question with a model trained in this repository, fetches the records with read-only tools and cites each one."
+              lede="Ask about posture, gaps, findings, runs or twins. Ditto classifies the question with a model trained in this repository, fetches the records with read-only tools and cites each one."
             />
             <ul className="mt-8 grid gap-4 sm:grid-cols-2">
               {[

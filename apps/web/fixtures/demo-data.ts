@@ -324,10 +324,10 @@ const twinReport: NonNullable<Twin["fidelity_report"]> = {
 };
 
 export const twins: Twin[] = [
-  { id: id("t", 1), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "qemu", state: "ready", fidelity_score: 92.9, fidelity_report: twinReport, created_at: "2026-12-06T16:30:00Z", updated_at: "2026-12-06T16:31:00Z" },
-  { id: id("t", 2), workspace_id: WS, snapshot_id: snapshots[1]!.id, provider: "fake", state: "running", fidelity_score: null, fidelity_report: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
-  { id: id("t", 3), workspace_id: WS, snapshot_id: snapshots[0]!.id, provider: "fake", state: "provisioning", fidelity_score: null, fidelity_report: null, created_at: "2026-12-07T09:58:00Z", updated_at: "2026-12-07T09:59:00Z" },
-  { id: id("t", 4), workspace_id: WS, snapshot_id: snapshots[2]!.id, provider: "fake", state: "destroyed", fidelity_score: null, fidelity_report: null, created_at: "2026-11-13T10:00:00Z", updated_at: "2026-11-20T10:00:00Z" },
+  { id: id("t", 1), workspace_id: WS, snapshot_id: snapshots[0]!.id, name: "lab-ws-01 · twin 1", provider: "qemu", state: "ready", fidelity_score: 92.9, fidelity_report: twinReport, created_at: "2026-12-06T16:30:00Z", updated_at: "2026-12-06T16:31:00Z" },
+  { id: id("t", 2), workspace_id: WS, snapshot_id: snapshots[1]!.id, name: "lab-ws-01 · twin 2", provider: "fake", state: "running", fidelity_score: null, fidelity_report: null, created_at: "2026-12-01T12:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
+  { id: id("t", 3), workspace_id: WS, snapshot_id: snapshots[0]!.id, name: "lab-ws-01 · twin 3", provider: "fake", state: "provisioning", fidelity_score: null, fidelity_report: null, created_at: "2026-12-07T09:58:00Z", updated_at: "2026-12-07T09:59:00Z" },
+  { id: id("t", 4), workspace_id: WS, snapshot_id: snapshots[2]!.id, name: "lab-ws-02 · twin 1", provider: "fake", state: "destroyed", fidelity_score: null, fidelity_report: null, created_at: "2026-11-13T10:00:00Z", updated_at: "2026-11-20T10:00:00Z" },
 ];
 
 const preflight = (allPass: boolean) => [

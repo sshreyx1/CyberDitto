@@ -6,7 +6,7 @@ No. The code is public on GitHub for review, under an all-rights-reserved licenc
 
 ## Does any of my data leave the machine?
 
-Not by design. The API, database, lab and Copilot all run locally, and the Copilot calls no hosted model. Two things are your choice: pointing the Copilot at a model server on another machine (off unless you set `CD_AI_ALLOW_REMOTE_LLM=true`), and connecting a hosted MCP client to the read-only MCP server, which sends whatever it reads to that client's provider.
+Not by design. The API, database, lab and Ditto all run locally, and Ditto calls no hosted model. Two things are your choice: pointing Ditto at a model server on another machine (off unless you set `CD_AI_ALLOW_REMOTE_LLM=true`), and connecting a hosted MCP client to the read-only MCP server, which sends whatever it reads to that client's provider.
 
 ## What does the collector read?
 

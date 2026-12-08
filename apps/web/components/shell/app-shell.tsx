@@ -26,7 +26,7 @@ function isTyping(target: EventTarget | null): boolean {
  * The console frame: sidebar, top bar with breadcrumbs, the persistent
  * authorised-use notice, the page, and an optional right-hand `aside`.
  *
- * Extension slots (for the Copilot drawer, MASTER_PLAN §8.3):
+ * Extension slots (for Ditto drawer, MASTER_PLAN §8.3):
  *  - `topbarActions`: rendered left of the theme/help buttons.
  *  - `aside`: rendered as a full-height column right of the page; the
  *    component owns its own open/closed width.
@@ -125,8 +125,16 @@ export function AppShell({
             features={features}
           />
           <div className="flex min-w-0 flex-1 flex-col">
-            <Topbar crumbs={crumbs} onOpenShortcuts={() => setShortcutsOpen(true)} actions={topbarActions} />
-            <AuthorisedNotice />
+            <Topbar
+              crumbs={crumbs}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
+              actions={
+                <>
+                  <AuthorisedNotice />
+                  {topbarActions}
+                </>
+              }
+            />
             <main id="main" tabIndex={-1} className="flex-1 focus-visible:outline-none">
               {children}
             </main>

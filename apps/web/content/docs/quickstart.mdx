@@ -41,7 +41,7 @@ It never changes Windows features, firmware settings or anything outside the rep
 - **Tools:** WSL (on Windows), the Docker engine, whether a container can open `/dev/kvm`, Go, Node and pnpm.
 - **Repository:** the commit hooks, a no-reply commit identity, and `.env` with a lab token of at least 32 characters.
 - **Ports and services:** that the API, console and Postgres ports are free or already ours, and the Postgres container.
-- **Lab and model:** the lab image, golden image and lab daemon, and the local model server if you enabled the Copilot.
+- **Lab and model:** the lab image, golden image and lab daemon, and the local model server if you enabled Ditto.
 
 ## 2. Start the stack
 
@@ -51,9 +51,13 @@ task dev
 
 This runs the Go API on `:8080` and the console on `:3000`. Open [localhost:3000/login](http://localhost:3000/login). On a fresh instance it sends you to first-run setup, where you create the owner account. Setup exists only until the first owner is created; there are no default credentials.
 
-## 3. Collect a snapshot
+## 3. Scan a machine
 
-On a Windows machine you are allowed to assess:
+The home page walks through the rest: scan, build the twin, see what's weak, attack the twin and prove the fixes, fix the real machine.
+
+- **This PC:** press **Scan this PC**. Windows asks once for permission (the scan needs administrator rights to read security policy, audit settings and AppLocker), then the snapshot is stored and checked straight away. The collector only reads.
+- **Another machine:** press **Get the command**. You get one PowerShell line, valid for 24 hours, that downloads the collector from your server, scans and uploads. Its token can only upload scans.
+- **By hand:** the collector also runs on its own, and its file can be uploaded on the machine's page:
 
 ```powershell
 cd services/collector
@@ -61,7 +65,7 @@ go run ./cmd/collector --dry-run                                   # shows exact
 go run ./cmd/collector --consent --pseudonymise --output snapshot.json
 ```
 
-Run it from an elevated prompt to include BitLocker and TPM state. In the console, add an asset, upload `snapshot.json`, then assess it. With the `fake` provider you can also build twins and start runs: every test is recorded as **not executed**, because no VM exists to run it in. The fake provider never invents an outcome.
+`task build:collector` builds `bin/collector.exe`, which the two buttons use. With the `fake` provider you can also build twins and start runs: every test is recorded as **not executed**, because no VM exists to run it in. The fake provider never invents an outcome.
 
 ## Next
 

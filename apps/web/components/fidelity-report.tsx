@@ -5,6 +5,7 @@ import {
   Badge,
   cn,
   MetaList,
+  ProgressBar,
   Segmented,
   Sheet,
   SheetContent,
@@ -29,6 +30,26 @@ const STATUS: Record<FidelityItemStatus, { label: string; className: string }> =
 
 type Filter = "all" | FidelityItemStatus;
 
+const AREAS: Record<string, string> = {
+  "registry.tree": "Security policy in the registry",
+  services: "Services",
+  "firewall.rules": "Firewall rules",
+  "firewall.profiles": "Firewall profiles",
+  "defender.preferences": "Microsoft Defender",
+  "security.policy": "Password, lockout and user rights",
+  "audit.policy": "Audit logging",
+  "accounts.local_users": "Local accounts",
+  "accounts.local_groups": "Group membership",
+  "network.shares": "Shared folders",
+  "windows.features": "Windows features",
+  "system.mitigations": "Exploit protection",
+  "applocker.policy": "App control (AppLocker)",
+};
+
+function areaLabel(category: string): string {
+  return AREAS[category] ?? category;
+}
+
 /**
  * The measured fidelity of one twin: every setting compared between the
  * source snapshot and the twin after configuration, and the categories the
@@ -52,9 +73,7 @@ export function FidelityReportSheet({ twin, onClose }: { twin: Twin | null; onCl
           size="lg"
           title="Fidelity report"
           meta={
-            <Badge tone="outline">
-              <span className="font-mono">{twin.id.slice(0, 8)}</span>
-            </Badge>
+            <Badge tone="outline">{twin.name || <span className="font-mono">{twin.id.slice(0, 8)}</span>}</Badge>
           }
           description="How closely this twin matches its source snapshot, measured inside the twin after configuration."
         >
@@ -90,6 +109,40 @@ export function FidelityReportSheet({ twin, onClose }: { twin: Twin | null; onCl
                 )}
                 <p className="mt-2 text-xs text-subtle">Unknown settings are left out of the score, never counted as matches.</p>
               </SheetSection>
+
+              {(report.categories?.length ?? 0) > 0 && (
+                <SheetSection title="By area">
+                  <ul className="space-y-2.5">
+                    {report.categories!.map((c) => {
+                      const pct = c.compared > 0 ? (c.matched / c.compared) * 100 : null;
+                      return (
+                        <li key={c.category}>
+                          <div className="flex items-baseline justify-between gap-3 text-sm">
+                            <span className="text-fg">{areaLabel(c.category)}</span>
+                            <span className="tabular-nums text-subtle">
+                              {c.matched}/{c.compared}
+                              {c.unknown ? <span className="text-faint"> · {c.unknown} unknown</span> : null}
+                            </span>
+                          </div>
+                          <ProgressBar value={pct ?? 0} label={`${areaLabel(c.category)} copied`} className="mt-1" />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </SheetSection>
+              )}
+
+              {(report.plan_errors?.length ?? 0) > 0 && (
+                <SheetSection title="Settings Windows refused">
+                  <ul className="space-y-1 font-mono text-2xs text-subtle">
+                    {report.plan_errors!.map((e, i) => (
+                      <li key={i} className="break-all">
+                        {e}
+                      </li>
+                    ))}
+                  </ul>
+                </SheetSection>
+              )}
 
               {(report.known_gaps?.length ?? 0) > 0 && (
                 <SheetSection title="Known gaps">

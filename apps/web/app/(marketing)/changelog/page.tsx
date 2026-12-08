@@ -31,12 +31,12 @@ const ENTRIES: Entry[] = [
   },
   {
     date: "2026-12-08",
-    title: "Ditto Copilot and a read-only MCP server",
+    title: "Ditto and a read-only MCP server",
     tags: ["copilot", "api", "web"],
     items: [
       "A self-trained intent router picks read-only tools; every claim cites a numbered record and citations are checked after generation.",
       "Optional local model through Ollama on loopback; a template narrator answers when no model is configured. No hosted model API.",
-      "Run proposals from the Copilot become pending approvals that an approver must accept.",
+      "Run proposals from Ditto become pending approvals that an approver must accept.",
       "Read-only MCP server over stdio with read-scoped, revocable API tokens.",
       "Twin fidelity reports and per-test evidence in the console.",
       "Next.js upgraded to 16.4.6 for a security fix.",

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
   CircleCheck,
@@ -37,6 +37,7 @@ import { formatDateTime, formatRelative, formatScore, newestFirst, plural } from
 import { RunStatusPill, SeverityLabel, TWIN_BUILD_STATES } from "@/lib/status";
 import { countOutcomes, OutcomeSummary } from "@/components/outcome-summary";
 import { Page, PageHeader } from "@/components/page";
+import { Journey } from "@/components/journey";
 
 interface Data {
   assets: Asset[] | null;
@@ -53,51 +54,6 @@ function value<T>(r: PromiseSettledResult<T>, errors: string[], what: string): T
   if (r.status === "fulfilled") return r.value;
   errors.push(`${what}: ${r.reason instanceof ApiError ? r.reason.message : "could not load"}`);
   return null;
-}
-
-function NextAction({ data, gaps }: { data: Data; gaps: GapsResult | null }) {
-  let text: ReactNode = null;
-  let href = "";
-  let cta = "";
-  if (data.assets && data.assets.length === 0) {
-    text = "Add the first machine you want to assess.";
-    href = "/assets";
-    cta = "Add an asset";
-  } else if (data.assessments && data.assessments.length === 0) {
-    text = "Upload a collector snapshot to an asset and assess it to get a posture score.";
-    href = "/assets";
-    cta = "Open assets";
-  } else if (data.twins && data.twins.filter((t) => t.state !== "destroyed").length === 0) {
-    text = "Build a twin so attack techniques have somewhere safe to run.";
-    href = "/twins";
-    cta = "Build a twin";
-  } else if (data.runs && data.runs.length === 0) {
-    text = "Run an emulation scenario against a twin to collect attack evidence.";
-    href = "/emulation";
-    cta = "Start a run";
-  } else if (gaps && gaps.gaps[0]) {
-    const g = gaps.gaps[0];
-    text = (
-      <>
-        Top gap: <span className="font-mono text-xs text-muted">{g.control_id}</span> {g.title}
-      </>
-    );
-    href = `/assessments/${gaps.assessment_id}`;
-    cta = "Review gaps";
-  }
-  if (!text) return null;
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
-      <span className="text-2xs font-medium uppercase tracking-[0.06em] text-faint">Next</span>
-      <span className="min-w-0 flex-1 text-sm text-fg">{text}</span>
-      <Button asChild size="sm">
-        <Link href={href}>
-          {cta}
-          <ArrowRight aria-hidden />
-        </Link>
-      </Button>
-    </div>
-  );
 }
 
 function PosturePanel({ assessments }: { assessments: Assessment[] | null }) {
@@ -270,8 +226,11 @@ function TopGaps({ latest, gaps, error }: { latest: Assessment | undefined; gaps
               <span className="font-mono text-xs text-faint">{i + 1}</span>
               <span className="font-medium tabular-nums text-fg">{g.priority}</span>
               <span className="min-w-0">
-                <span className="block truncate text-sm text-fg">{g.title}</span>
-                <span className="font-mono text-2xs text-subtle">{g.control_id}</span>
+                <span className="block truncate text-sm text-fg">{g.problem || g.title}</span>
+                <span className="block truncate text-2xs text-subtle">
+                  <span className="font-mono">{g.control_id}</span>
+                  {g.risk ? ` · ${g.risk}` : ""}
+                </span>
               </span>
               <SeverityLabel severity={g.severity} />
             </li>
@@ -331,6 +290,9 @@ export default function OverviewPage() {
   const [gaps, setGaps] = useState<GapsResult | null>(null);
   const [gapsError, setGapsError] = useState<string | null>(null);
 
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([api.listAssets(), api.listTwins(), api.listAssessments(), api.listRuns()]).then(([a, t, s, r]) => {
@@ -355,20 +317,31 @@ export default function OverviewPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
+
+  // Keep the journey moving while a twin builds or a run is in progress.
+  const busy =
+    (data.twins ?? []).some((t) => TWIN_BUILD_STATES.includes(t.state)) || (data.runs ?? []).some((r) => r.status === "running");
+  useEffect(() => {
+    if (!busy) return;
+    const t = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(t);
+  }, [busy, refresh]);
 
   const latest = data.assessments ? newestFirst(data.assessments)[0] : undefined;
   const loaded = data.assets !== null || data.errors.length > 0;
 
   return (
     <Page wide>
-      <PageHeader title="Overview" description="Posture, attack evidence and lab state for this workspace." />
+      <PageHeader title="Home" description="Where each machine stands, and the next thing to do." />
       {data.errors.length > 0 && (
         <ErrorNotice className="mb-4" title="Some data could not be loaded">
           {data.errors.join(" · ")}
         </ErrorNotice>
       )}
-      {loaded && <NextAction data={data} gaps={gaps} />}
+      {loaded && (
+        <Journey assessments={data.assessments ?? []} twins={data.twins ?? []} runs={data.runs ?? []} gaps={gaps} onChanged={refresh} />
+      )}
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="lg:col-span-5">
           <PosturePanel assessments={data.assessments ?? (loaded ? [] : null)} />

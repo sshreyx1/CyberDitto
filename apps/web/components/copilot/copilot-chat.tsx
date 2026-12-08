@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, ChevronRight, CircleCheck, CircleX, Square } from "lucide-react";
+import { ArrowUp, ChevronRight, CircleCheck, CircleX, Sparkles, Square } from "lucide-react";
 import { Badge, cn, IconButton, Tooltip } from "@cyberditto/ui";
 import {
   api,
@@ -21,14 +21,49 @@ interface Pending {
   intent: CopilotIntentEvent | null;
   tools: CopilotToolCall[];
   evidence: CopilotEvidence[];
+  /** The answer streamed so far (only counted while a draft is shown). */
   text: string;
+  /** The evidence-built answer, shown at once while the model polishes it. */
+  draft: string;
+  /** Set when the local model starts rewriting the draft. */
+  polishing: { model: string; since: number } | null;
+  startedAt: number;
 }
 
-const SUGGESTIONS = [
-  "What are my top gaps right now?",
-  "Why did my score change since the last assessment?",
-  "Which techniques did the last run miss?",
-  "How do I fix the highest-priority finding?",
+/** Ditto's answers fall into a few areas; each gets its own colour. */
+type Category = "posture" | "fixes" | "attacks" | "lab" | "other";
+
+const CATEGORY: Record<Category, { label: string; className: string }> = {
+  posture: { label: "Posture", className: "border-detected/30 bg-detected/10 text-detected" },
+  fixes: { label: "Gaps & fixes", className: "border-logged/30 bg-logged/10 text-logged" },
+  attacks: { label: "Attacks", className: "border-missed/30 bg-missed/10 text-missed" },
+  lab: { label: "Lab", className: "border-blocked/30 bg-blocked/10 text-blocked" },
+  other: { label: "General", className: "border-line-strong bg-hover text-muted" },
+};
+
+const INTENT_CATEGORY: Record<string, Category> = {
+  posture_summary: "posture",
+  explain_score: "posture",
+  compare_assessments: "posture",
+  top_gaps: "fixes",
+  explain_finding: "fixes",
+  remediation_help: "fixes",
+  run_status: "attacks",
+  technique_info: "attacks",
+  catalog_search: "attacks",
+  propose_run: "attacks",
+  twin_status: "lab",
+};
+
+function categoryOf(intent: string): Category {
+  return INTENT_CATEGORY[intent] ?? "other";
+}
+
+const SUGGESTIONS: { category: Category; questions: string[] }[] = [
+  { category: "posture", questions: ["How secure is my PC right now?", "Why did my score change?"] },
+  { category: "fixes", questions: ["What should I fix first?", "How do I fix the top gap?"] },
+  { category: "attacks", questions: ["Which attacks got through in the last run?", "Did the fixes stop the attacks?"] },
+  { category: "lab", questions: ["How close is my twin to my real PC?"] },
 ];
 
 const INTENT_LABEL: Record<string, string> = {
@@ -90,12 +125,17 @@ function ToolTrace({ tools }: { tools: CopilotToolCall[] }) {
 
 function AssistantMeta({ intent, confidence, narrator }: { intent: string; confidence: number; narrator?: string }) {
   if (!intent) return null;
+  const cat = CATEGORY[categoryOf(intent)];
   return (
     <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-      <Tooltip content={`Classified by the local intent model with ${Math.round(confidence * 100)}% confidence`}>
+      <span className="inline-flex size-5 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
+        <Sparkles className="size-3" />
+      </span>
+      <span className="text-xs font-semibold text-fg">Ditto</span>
+      <span className={cn("inline-flex h-5 items-center rounded-full border px-2 text-2xs font-medium", cat.className)}>{cat.label}</span>
+      <Tooltip content={`Understood as "${intentLabel(intent)}" by the local intent model (${Math.round(confidence * 100)}% sure)`}>
         <Badge tone="outline" size="sm" tabIndex={0}>
           {intentLabel(intent)}
-          <span className="font-mono text-faint">{Math.round(confidence * 100)}%</span>
         </Badge>
       </Tooltip>
       {narrator && <span className="text-2xs text-faint">{narrator}</span>}
@@ -104,7 +144,7 @@ function AssistantMeta({ intent, confidence, narrator }: { intent: string; confi
 }
 
 function AssistantMessage({ m }: { m: CopilotMessage }) {
-  const narrator = m.meta.narrator === "llm" ? `written by ${m.model}` : m.meta.narrator ? `${m.meta.narrator} answer` : undefined;
+  const narrator = m.meta.narrator === "llm" ? `polished by ${m.model}` : m.meta.narrator ? `${m.meta.narrator} answer` : undefined;
   return (
     <div className="space-y-2">
       <AssistantMeta intent={m.intent} confidence={m.confidence} narrator={narrator ? `${narrator}${m.meta.fallback_reason ? ` (${m.meta.fallback_reason})` : ""}` : undefined} />
@@ -118,6 +158,48 @@ function AssistantMessage({ m }: { m: CopilotMessage }) {
         <ToolTrace tools={m.tool_trace} />
       </div>
     </div>
+  );
+}
+
+/** Wall-clock time for event handlers (kept out of render). */
+function now(): number {
+  return Date.now();
+}
+
+/** Seconds since `since`, updated every second. */
+function useElapsed(since: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [since]);
+  return since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+}
+
+function words(text: string): number {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
+}
+
+/** What Ditto is doing right now, with a clock so a slow model never looks stuck. */
+function Progress({ pending }: { pending: Pending }) {
+  const elapsed = useElapsed(pending.startedAt);
+  let label = "Reading the question";
+  if (pending.polishing) label = `Polishing the wording with ${pending.polishing.model}`;
+  else if (pending.draft) label = "Drafted from your records";
+  else if (pending.tools.length) label = "Writing the answer";
+  else if (pending.intent) label = "Looking up your records";
+  const written = words(pending.text);
+  return (
+    <p className="inline-flex flex-wrap items-center gap-2 text-xs text-subtle" aria-live="off">
+      <span className="relative inline-flex size-2" aria-hidden>
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
+        <span className="relative inline-flex size-2 rounded-full bg-accent" />
+      </span>
+      <span>{label}…</span>
+      <span className="font-mono tabular-nums text-faint">{elapsed}s</span>
+      {pending.polishing && written > 0 && <span className="text-faint">· {written} words so far</span>}
+    </p>
   );
 }
 
@@ -202,7 +284,7 @@ export function CopilotChat({
     if (!question || pending) return;
     setError(null);
     setInput("");
-    setPending({ question, intent: null, tools: [], evidence: [], text: "" });
+    setPending({ question, intent: null, tools: [], evidence: [], text: "", draft: "", polishing: null, startedAt: now() });
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
@@ -229,6 +311,12 @@ export function CopilotChat({
             case "evidence":
               setPending((p) => p && { ...p, evidence: ev.data });
               break;
+            case "draft":
+              setPending((p) => p && { ...p, draft: ev.data.text });
+              break;
+            case "status":
+              setPending((p) => p && { ...p, polishing: { model: ev.data.model ?? "the local model", since: now() } });
+              break;
             case "token":
               setPending((p) => p && { ...p, text: p.text + ev.data.text });
               break;
@@ -252,7 +340,7 @@ export function CopilotChat({
       );
     } catch (err) {
       if (!ctrl.signal.aborted) {
-        setError(err instanceof ApiError ? err.detail || err.message : "The Copilot could not answer.");
+        setError(err instanceof ApiError ? err.detail || err.message : "Ditto could not answer.");
         setInput(question);
       }
     } finally {
@@ -281,25 +369,35 @@ export function CopilotChat({
       <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto py-4", pad)}>
         {empty ? (
           <div className={cn("flex h-full flex-col", compact ? "justify-end" : "mx-auto max-w-2xl justify-center")}>
-            <h2 className="text-base font-semibold tracking-tight text-fg">Ask about this workspace</h2>
+            <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary text-primary-fg" aria-hidden>
+              <Sparkles className="size-4" />
+            </span>
+            <h2 className="mt-3 text-lg font-semibold tracking-tight text-fg">Hi, I&apos;m Ditto</h2>
             <p className="mt-1 text-sm text-subtle">
-              Answers come from your own assessments, twins and runs, and cite them. Nothing leaves this machine, and a run is only ever
-              proposed: an approver has to start it.
+              I answer from your own scans, twins and attack runs, and link every claim to the record behind it. Everything runs on this
+              machine, and I can only suggest an attack run: a person has to approve it.
             </p>
-            <ul className="mt-4 grid gap-1.5">
-              {SUGGESTIONS.map((s) => (
-                <li key={s}>
-                  <button
-                    type="button"
-                    onClick={() => ask(s)}
-                    className="group flex w-full items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg"
-                  >
-                    {s}
-                    <ArrowUp className="size-3.5 shrink-0 rotate-45 text-faint group-hover:text-fg" aria-hidden />
-                  </button>
-                </li>
+            <div className="mt-5 space-y-3">
+              {SUGGESTIONS.map((group) => (
+                <div key={group.category}>
+                  <p className="mb-1.5 text-2xs font-medium uppercase tracking-[0.06em] text-faint">{CATEGORY[group.category].label}</p>
+                  <ul className="grid gap-1.5">
+                    {group.questions.map((s) => (
+                      <li key={s}>
+                        <button
+                          type="button"
+                          onClick={() => ask(s)}
+                          className="group flex w-full items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg"
+                        >
+                          {s}
+                          <ArrowUp className="size-3.5 shrink-0 rotate-45 text-faint group-hover:text-fg" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           </div>
         ) : (
           <div className={cn("space-y-6", !compact && "mx-auto max-w-2xl")} role="log" aria-live="polite" aria-label="Conversation">
@@ -320,14 +418,14 @@ export function CopilotChat({
                 <UserMessage text={pending.question} />
                 <div className="space-y-2">
                   {pending.intent && <AssistantMeta intent={pending.intent.intent} confidence={pending.intent.confidence} />}
-                  {pending.text ? (
+                  {/* The draft is already a full, cited answer: show it at once
+                      and swap in the polished wording when the model finishes. */}
+                  {pending.draft ? (
+                    <MessageContent text={pending.draft} evidence={pending.evidence} />
+                  ) : pending.text ? (
                     <MessageContent text={pending.text} evidence={pending.evidence} />
-                  ) : (
-                    <p className="inline-flex items-center gap-2 text-sm text-subtle">
-                      <span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
-                      {pending.tools.length ? "Writing the answer" : "Looking up your records"}
-                    </p>
-                  )}
+                  ) : null}
+                  <Progress pending={pending} />
                   <ToolTrace tools={pending.tools} />
                 </div>
               </>
@@ -348,7 +446,7 @@ export function CopilotChat({
             className="flex items-end gap-2 rounded-lg border border-line-strong bg-surface p-1.5 pl-3 transition-colors focus-within:border-fg/30"
           >
             <label htmlFor="copilot-input" className="sr-only">
-              Message the Copilot
+              Message Ditto
             </label>
             <textarea
               id="copilot-input"
@@ -358,7 +456,7 @@ export function CopilotChat({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               maxLength={2000}
-              placeholder="Ask about gaps, findings, runs or a technique…"
+              placeholder="Ask Ditto about your PC, its gaps, fixes or attacks…"
               className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1 text-sm text-fg outline-none placeholder:text-faint"
             />
             {pending ? (

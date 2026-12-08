@@ -21,6 +21,7 @@ import { OutcomeSummary } from "@/components/outcome-summary";
 import { ExecutionEvidenceSheet } from "@/components/execution-evidence";
 import { IdText, Page } from "@/components/page";
 import { useCrumb } from "@/components/shell/shell-context";
+import { VerificationView } from "@/components/verification-view";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -67,14 +68,24 @@ function buildLines(run: EmulationRun): Line[] {
   if (run.authorisation_statement) {
     lines.push({ t: time(run.created_at), tag: "auth", tagClass: "text-subtle", text: `acknowledged by ${run.authorised_by}`, dim: true });
   }
-  run.executions.forEach((e) =>
+  let phase: string | undefined;
+  run.executions.forEach((e) => {
+    if (run.verify_fixes && e.phase !== phase) {
+      phase = e.phase;
+      lines.push({
+        t: time(e.started_at),
+        tag: e.phase === "after" ? "after" : "before",
+        tagClass: "text-accent",
+        text: e.phase === "after" ? "fixes applied inside the twin; the same attacks again" : "attacks against the twin as copied",
+      });
+    }
     lines.push({
       t: time(e.started_at),
       tag: OUTCOME[e.outcome].label.toLowerCase(),
       tagClass: OUTCOME_TEXT[e.outcome],
       text: `${e.technique_id} ${e.test_name}${e.detail ? ` — ${e.detail}` : ""}`,
-    }),
-  );
+    });
+  });
   if (run.status !== "running") {
     lines.push({
       t: run.finished_at ? time(run.finished_at) : "--:--:--",
@@ -156,12 +167,13 @@ export default function RunDetailPage() {
     load();
   }, [load]);
 
-  // Poll while the run is in progress.
+  // Poll while the run is in progress (a verifying run's slow steps, the
+  // fixes and the second collection, don't need a 1 s poll).
   useEffect(() => {
     if (run?.status !== "running") return;
-    const t = setInterval(load, 1000);
+    const t = setInterval(load, run.verify_fixes ? 3000 : 1000);
     return () => clearInterval(t);
-  }, [run?.status, load]);
+  }, [run?.status, run?.verify_fixes, load]);
 
   async function onAbort() {
     setAborting(true);
@@ -224,6 +236,8 @@ export default function RunDetailPage() {
 
       {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
 
+      <VerificationView run={run} />
+
       {(run.provider === "fake" || allNotExecuted) && run.status !== "preflight_failed" && (
         <Callout icon={<Info />} className="mb-4">
           Nothing was actually executed. This instance uses the fake lab provider, which has no virtual machine, so every test
@@ -254,6 +268,9 @@ export default function RunDetailPage() {
                         <span className="text-sm text-fg">{e.test_name}</span>
                         <OutcomePill outcome={e.outcome} />
                         <span className="text-xs text-faint">{e.risk_tier}</span>
+                        {run.verify_fixes && (
+                          <span className="rounded-full border border-line px-1.5 text-2xs text-subtle">{e.phase === "after" ? "after fixes" : "before fixes"}</span>
+                        )}
                       </div>
                       {e.detail && <p className="mt-0.5 text-xs text-subtle">{e.detail}</p>}
                       <p className="mt-0.5 font-mono text-2xs text-faint">

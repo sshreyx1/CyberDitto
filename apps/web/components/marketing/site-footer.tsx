@@ -20,7 +20,7 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
       { href: "/docs", label: "Quickstart" },
       { href: "/docs/lab", label: "Lab guide" },
       { href: "/docs/outcome-classification", label: "Outcome classification" },
-      { href: "/docs/copilot", label: "Copilot and MCP" },
+      { href: "/docs/copilot", label: "Ditto and MCP" },
     ],
   },
   {

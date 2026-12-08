@@ -97,7 +97,15 @@ const columns = helper.columns([
     header: "Title",
     sortFn: "alphanumeric",
     filterFn: "includesString",
-    cell: (info) => <span className="text-fg">{info.getValue()}</span>,
+    cell: (info) => {
+      const f = info.row.original;
+      return (
+        <span className="block">
+          <span className="text-fg">{info.getValue()}</span>
+          {f.status === "fail" && f.risk && <span className="block text-xs text-subtle">{f.risk}</span>}
+        </span>
+      );
+    },
   }),
   helper.accessor("category", {
     header: "Category",
@@ -168,6 +176,12 @@ function EvidenceDrawer({ finding, onClose }: { finding: Finding | null; onClose
               ]}
             />
           </SheetSection>
+          {finding.status === "fail" && finding.problem && (
+            <SheetSection title="In plain words">
+              <p className="text-sm text-fg">{finding.problem}</p>
+              {finding.risk && <p className="mt-1 text-sm text-muted">What could happen: {finding.risk}</p>}
+            </SheetSection>
+          )}
           {finding.reason && (
             <SheetSection title="Why">
               <p className="text-sm text-fg">{finding.reason}</p>

@@ -9,7 +9,7 @@ import { GITHUB_URL, repoFile } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Security",
   description:
-    "The safety invariants enforced in CyberDitto's code, how the lab is isolated, how accounts, data and the Copilot are protected, and how to report a vulnerability.",
+    "The safety invariants enforced in CyberDitto's code, how the lab is isolated, how accounts, data and Ditto are protected, and how to report a vulnerability.",
   alternates: { canonical: "/security" },
 };
 
@@ -42,8 +42,8 @@ const PLATFORM = [
 
 const DATA = [
   { icon: <EyeOff />, title: "Collected with consent, read-only", body: "The collector changes nothing and reads no file contents, credentials or browser data. Host and account names can be pseudonymised before upload." },
-  { icon: <Gauge />, title: "The Copilot stays local", body: "A self-trained intent router and an optional local model on loopback. No hosted model API and no API key. Names are pseudonymised before any model sees them." },
-  { icon: <ShieldCheck />, title: "Tool output is untrusted", body: "The Copilot treats record contents as data. Its citations are checked after generation, and it can only ever create a pending approval." },
+  { icon: <Gauge />, title: "Ditto stays local", body: "A self-trained intent router and an optional local model on loopback. No hosted model API and no API key. Names are pseudonymised before any model sees them." },
+  { icon: <ShieldCheck />, title: "Tool output is untrusted", body: "Ditto treats record contents as data. Its citations are checked after generation, and it can only ever create a pending approval." },
 ];
 
 export default function SecurityPage() {

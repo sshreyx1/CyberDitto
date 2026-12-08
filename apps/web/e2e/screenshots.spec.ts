@@ -73,7 +73,7 @@ for (const theme of ["dark", "light"] as const) {
     await mockApi(page, { copilot: true });
     await page.goto("/overview");
     await expect(page.getByText("Top gaps").first()).toBeVisible();
-    await page.getByRole("button", { name: "Ask Copilot" }).click();
+    await page.getByRole("button", { name: "Ask Ditto" }).click();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, `copilot-panel-${theme}.png`) });

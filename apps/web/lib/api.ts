@@ -102,6 +102,8 @@ export interface Twin {
   id: string;
   workspace_id: string;
   snapshot_id: string;
+  /** "<asset> · twin N" by default; renameable. */
+  name: string;
   provider: string;
   state: TwinState;
   fidelity_score: number | null;
@@ -121,6 +123,10 @@ export interface FidelityReport {
   plan_failures: number;
   items: { category: string; setting: string; source: string; twin: string; status: FidelityItemStatus }[] | null;
   known_gaps: { category: string; reason: string }[] | null;
+  /** Settings Windows refused while configuring the twin (a sample). */
+  plan_errors?: string[];
+  /** How well each area of the machine was copied. */
+  categories?: { category: string; matched: number; compared: number; unknown?: number }[];
 }
 
 export interface Asset {
@@ -153,6 +159,9 @@ export interface Finding {
   reason: string;
   remediation: string;
   techniques: string[];
+  /** The failure in everyday words, and what it could lead to. */
+  problem?: string;
+  risk?: string;
 }
 
 export interface Assessment {
@@ -239,6 +248,8 @@ export interface Execution {
   outcome: Outcome;
   detail: string;
   evidence: ExecutionEvidence | null;
+  /** "before" the fixes (the twin as copied) or "after" them. */
+  phase?: "before" | "after";
   started_at: string;
   finished_at: string;
 }
@@ -278,8 +289,36 @@ export interface EmulationRun {
   authorised_by: string;
   authorisation_statement: string;
   executions: Execution[];
+  verify_fixes?: boolean;
+  verification?: Verification | null;
   created_at: string;
   finished_at: string | null;
+}
+
+/** The fix-and-retest result of a run (docs/lab.md, "Proving the fixes"). */
+export interface Verification {
+  status: "running" | "completed" | "failed" | "not_supported";
+  detail?: string;
+  score_before: number | null;
+  score_after: number | null;
+  fixes_applied: number;
+  fixes_failed: number;
+  fix_errors?: string[];
+  controls: { control_id: string; title: string; severity: Severity; automated: boolean; before: FindingStatus | ""; after: FindingStatus | "" }[];
+  tests: { test_guid: string; technique_id: string; test_name: string; before: Outcome; after: Outcome; improved: boolean; regressed: boolean }[];
+}
+
+export interface ScanStatus {
+  /** Whether this server can scan the machine it runs on. */
+  local_scan: boolean;
+  local_scan_reason: string;
+  collector_available: boolean;
+}
+
+/** A stored snapshot, assessed straight away when possible. */
+export interface ScanResult extends SnapshotSummary {
+  assessment_id?: string;
+  score?: number | null;
 }
 
 export interface GapFactor {
@@ -295,6 +334,8 @@ export interface Gap {
   severity: Severity;
   reason: string;
   remediation: string;
+  problem?: string;
+  risk?: string;
   priority: number;
   factors: GapFactor[];
   techniques: {
@@ -318,7 +359,7 @@ export interface GapsResult {
   gaps: Gap[];
 }
 
-// --- Ditto Copilot (docs/copilot.md) ---
+// --- Ditto (docs/copilot.md) ---
 
 export interface CopilotStatus {
   enabled: boolean;
@@ -438,6 +479,10 @@ export type CopilotEvent =
   | { type: "tool"; data: CopilotToolCall }
   | { type: "evidence"; data: CopilotEvidence[] }
   | { type: "token"; data: { text: string } }
+  // The answer built from evidence, sent before the model starts.
+  | { type: "draft"; data: { text: string } }
+  // The local model has started rewriting the draft.
+  | { type: "status"; data: { stage: "rewriting"; model?: string } }
   | { type: "reset"; data: Record<string, never> }
   | {
       type: "done";
@@ -448,7 +493,7 @@ export type CopilotEvent =
 export interface ApiToken {
   id: string;
   name: string;
-  scope: "read";
+  scope: "read" | "upload";
   created_at: string;
   expires_at: string;
   last_used_at: string | null;
@@ -512,7 +557,25 @@ export const api = {
   // The collector's output file is sent as-is (a Blob keeps the exact
   // bytes), so the server's SHA-256 matches the one the collector printed.
   uploadSnapshot: (assetId: string, file: Blob) =>
-    request<SnapshotSummary>(`/api/v1/assets/${assetId}/snapshots`, { method: "POST", body: file }),
+    request<ScanResult>(`/api/v1/assets/${assetId}/snapshots`, { method: "POST", body: file }),
+
+  scanStatus: () => request<ScanStatus>("/api/v1/scan/status"),
+
+  // Runs the collector on the server's own machine. It waits for the
+  // person there to approve Windows' elevation prompt, then for the scan.
+  scanLocal: (assetId: string, signal?: AbortSignal) =>
+    request<ScanResult>(`/api/v1/assets/${assetId}/scan-local`, { method: "POST", signal }),
+
+  /** The API's address as another machine on the network would use it. */
+  apiBase: () => API_BASE,
+
+  // A short-lived token that can only upload snapshots, for the
+  // one-line enrolment command on another machine.
+  createUploadToken: (name: string, expiresInDays = 1) =>
+    request<ApiToken & { token: string }>("/api/v1/tokens", {
+      method: "POST",
+      body: JSON.stringify({ name, scope: "upload", expires_in_days: expiresInDays }),
+    }),
 
   runAssessment: (target: { snapshot_id: string } | { twin_id: string }) =>
     request<Assessment>("/api/v1/assessments", { method: "POST", body: JSON.stringify(target) }),
@@ -559,6 +622,8 @@ export const api = {
     scenario_id?: string;
     test_guids?: string[];
     authorisation_acknowledged: boolean;
+    /** Apply the reviewed fixes inside the twin and rerun the same tests. */
+    verify_fixes?: boolean;
   }): Promise<EmulationRun> => {
     try {
       return await request<EmulationRun>("/api/v1/runs", { method: "POST", body: JSON.stringify(body) });
@@ -582,6 +647,9 @@ export const api = {
     request<Twin>("/api/v1/twins", { method: "POST", body: JSON.stringify({ snapshot_id: snapshotId }) }),
 
   getTwin: (id: string) => request<Twin>(`/api/v1/twins/${id}`),
+
+  renameTwin: (id: string, name: string) =>
+    request<Twin>(`/api/v1/twins/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
 
   startTwin: (id: string) => request<Twin>(`/api/v1/twins/${id}/start`, { method: "POST" }),
 

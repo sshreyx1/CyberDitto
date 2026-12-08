@@ -52,7 +52,7 @@ for (const theme of ["dark", "light"] as const) {
       await expect(page.getByTestId("demo-badge")).toBeVisible();
       await expect(page.getByText("Top gaps").first()).toBeVisible();
       await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
-      await expect(page.getByRole("note").filter({ hasText: "Authorised testing only." })).toBeVisible();
+      await expect(page.getByRole("note").filter({ hasText: "Authorised testing only." }).first()).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expectNoSeriousViolations(page, `/demo overview (${theme})`);
       expect(hits, "the demo must not call the API").toEqual([]);

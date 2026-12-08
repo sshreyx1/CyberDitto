@@ -28,7 +28,7 @@ for (const theme of ["dark", "light"] as const) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         if (!p.standalone) {
           // MASTER_PLAN §6.4 invariant 10: the notice is on every console page.
-          await expect(page.getByRole("note").filter({ hasText: "Authorised testing only." })).toBeVisible();
+          await expect(page.getByRole("note").filter({ hasText: "Authorised testing only." }).first()).toBeVisible();
         }
         await expectNoSeriousViolations(page, `${p.name} (${theme})`);
       });
@@ -172,8 +172,8 @@ test.describe("console interactions", () => {
   test("Copilot stays hidden while it is turned off", async ({ page }) => {
     await page.goto("/overview");
     await expect(page.getByText("Top gaps")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Copilot" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Ask Copilot" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ditto" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ask Ditto" })).toHaveCount(0);
   });
 });
 
@@ -195,10 +195,10 @@ test.describe("Copilot", () => {
 
   test("side panel opens from the top bar and closes with Escape", async ({ page }) => {
     await page.goto("/overview");
-    await expect(page.getByRole("link", { name: "Copilot" })).toBeVisible();
-    await page.getByRole("button", { name: "Ask Copilot" }).click();
-    const panel = page.getByRole("complementary", { name: "Copilot" });
-    await expect(panel.getByText("Ask about this workspace")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ditto" })).toBeVisible();
+    await page.getByRole("button", { name: "Ask Ditto" }).click();
+    const panel = page.getByRole("complementary", { name: "Ditto" });
+    await expect(panel.getByText("Hi, I'm Ditto")).toBeVisible();
     await expectNoSeriousViolations(page, "copilot panel");
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);

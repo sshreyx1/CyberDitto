@@ -296,6 +296,7 @@ async function route(request: Request): Promise<Response> {
           id: crypto.randomUUID(),
           workspace_id: seed.me.workspace_id,
           snapshot_id,
+          name: `Demo twin ${s.twins.length + 1}`,
           provider: "fake",
           state: "requested",
           fidelity_score: null,
@@ -382,6 +383,8 @@ async function route(request: Request): Promise<Response> {
     }
     case "tokens":
       return problem(422, NOT_IN_DEMO, "API tokens can't be created in the demo.");
+    case "scan":
+      return json({ local_scan: false, local_scan_reason: "the demo can't scan your PC", collector_available: false });
     default:
       return problem(404, "Not Found");
   }

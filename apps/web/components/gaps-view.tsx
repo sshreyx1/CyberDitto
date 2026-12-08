@@ -38,7 +38,8 @@ function GapRow({ gap, rank, maxPriority }: { gap: Gap; rank: number; maxPriorit
             <span className="font-mono text-xs text-subtle">{gap.control_id}</span>
             <SeverityLabel severity={gap.severity} />
           </span>
-          <span className="mt-0.5 block truncate text-sm text-fg">{gap.title}</span>
+          <span className="mt-0.5 block truncate text-sm text-fg">{gap.problem || gap.title}</span>
+          {gap.risk && <span className="block truncate text-xs text-subtle">{gap.risk}</span>}
         </span>
         <ChevronRight className={cn("size-4 text-faint transition-transform duration-100", open && "rotate-90")} aria-hidden />
       </button>
@@ -47,6 +48,7 @@ function GapRow({ gap, rank, maxPriority }: { gap: Gap; rank: number; maxPriorit
           <div className="space-y-4">
             <div>
               <h4 className="mb-1 text-2xs font-medium uppercase tracking-[0.06em] text-subtle">Why it failed</h4>
+              {gap.problem && <p className="mb-1 text-sm text-muted">{gap.title}</p>}
               <p className="text-sm text-fg">{gap.reason}</p>
             </div>
             <div>

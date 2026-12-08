@@ -8,6 +8,6 @@ export default function Image() {
   return ogImage({
     eyebrow: "Docs",
     title: "CyberDitto documentation",
-    subtitle: "Quickstart, concepts, the lab, outcome classification, the Copilot and the safety model.",
+    subtitle: "Quickstart, concepts, the lab, outcome classification, Ditto and the safety model.",
   });
 }

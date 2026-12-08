@@ -34,6 +34,7 @@ import { formatDateTime, formatRelative, plural } from "@/lib/format";
 import { RunStatusPill } from "@/lib/status";
 import { OutcomeSummary } from "@/components/outcome-summary";
 import { Page, PageHeader } from "@/components/page";
+import { AttackWarning } from "@/components/shell/authorised-notice";
 
 function ReadyItem({ ok, children, pending }: { ok: boolean; pending?: boolean; children: ReactNode }) {
   return (
@@ -59,6 +60,7 @@ export default function EmulationPage() {
   const [twinId, setTwinId] = useState("");
   const [scenarioId, setScenarioId] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
+  const [verifyFixes, setVerifyFixes] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openTest, setOpenTest] = useState<string | null>(null);
@@ -67,8 +69,13 @@ export default function EmulationPage() {
     Promise.all([api.getAttackCatalog(), api.listTwins(), api.listRuns()])
       .then(([c, t, r]) => {
         setCatalog(c);
-        setTwins(t.twins.filter((x) => x.state === "ready" || x.state === "running" || x.state === "stopped"));
+        const built = t.twins.filter((x) => x.state === "ready" || x.state === "running" || x.state === "stopped");
+        setTwins(built);
         setRuns(r.runs);
+        // Arriving from the home page's "Choose attacks" preselects the twin.
+        const wanted = new URLSearchParams(window.location.search).get("twin");
+        const pick = built.find((x) => x.id === wanted) ?? (built.length === 1 ? built[0] : undefined);
+        if (pick) setTwinId(pick.id);
         setScenarioId(c.scenarios[0]?.id ?? "");
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load emulation data."));
@@ -85,7 +92,7 @@ export default function EmulationPage() {
     setBusy(true);
     setError(null);
     try {
-      const run = await api.startRun({ twin_id: twinId, scenario_id: scenarioId, authorisation_acknowledged: acknowledged });
+      const run = await api.startRun({ twin_id: twinId, scenario_id: scenarioId, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
       router.push(`/emulation/runs/${run.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Could not start the run.");
@@ -118,7 +125,7 @@ export default function EmulationPage() {
   return (
     <Page wide>
       <PageHeader
-        title="Emulation"
+        title="Attack & verify"
         meta={
           catalog.verified ? (
             <StatusPill tone="blocked" icon={<ShieldCheck />} label="Catalog verified" />
@@ -128,6 +135,7 @@ export default function EmulationPage() {
         }
         description={
           <>
+            Run real attacker techniques against a twin, apply the fixes inside it, and run them again to prove the fixes work.
             Curated Atomic Red Team tests, pinned to{" "}
             <span className="font-mono text-xs text-muted">
               {catalog.repository}@{catalog.commit.slice(0, 12)}
@@ -136,6 +144,8 @@ export default function EmulationPage() {
           </>
         }
       />
+
+      <AttackWarning className="mb-4" />
 
       {!catalog.verified && (
         <ErrorNotice className="mb-4" title="Catalog NOT verified — every run will be refused">
@@ -170,8 +180,8 @@ export default function EmulationPage() {
                   </SelectTrigger>
                   <SelectContent>
                     {twins.map((t) => (
-                      <SelectItem key={t.id} value={t.id} description={`${t.provider} · snapshot ${t.snapshot_id.slice(0, 8)}`}>
-                        <span className="font-mono">{t.id.slice(0, 8)}</span> · {t.state}
+                      <SelectItem key={t.id} value={t.id} description={`${t.provider} · ${t.state} · twin ${t.id.slice(0, 8)}`}>
+                        {t.name || t.id.slice(0, 8)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -296,6 +306,16 @@ export default function EmulationPage() {
                 Authorisation acknowledged
               </ReadyItem>
             </ul>
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-md border border-accent/30 bg-accent-soft p-3 text-sm text-fg">
+              <Checkbox checked={verifyFixes} onCheckedChange={(v) => setVerifyFixes(v === true)} className="mt-0.5" aria-label="Prove the fixes" />
+              <span>
+                <span className="font-medium">Prove the fixes</span>
+                <span className="block text-xs text-subtle">
+                  After the attacks, apply the reviewed fixes inside the twin and run the same attacks again. Takes longer; shows before and
+                  after.
+                </span>
+              </span>
+            </label>
             <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-inset p-3 text-sm text-fg">
               <Checkbox checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} className="mt-0.5" aria-label="I acknowledge the authorisation statement" />
               <span>{catalog.authorisation_statement}</span>

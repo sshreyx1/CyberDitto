@@ -23,7 +23,7 @@ export function PageHeader({
     <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0 max-w-3xl">
         {meta && <div className="mb-2 flex flex-wrap items-center gap-2">{meta}</div>}
-        <h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1>
+        <h1 className="text-2xl font-semibold text-fg">{title}</h1>
         {description && <div className="mt-1 text-sm text-subtle">{description}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

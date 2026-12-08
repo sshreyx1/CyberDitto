@@ -9,7 +9,7 @@ import { api, ApiError, type CopilotApproval } from "@/lib/api";
 const STATUS_TONE = { pending: "detected", approved: "blocked", denied: "neutral" } as const;
 
 /**
- * A run the Copilot proposed. Nothing runs until an approver ticks the
+ * A run Ditto proposed. Nothing runs until an approver ticks the
  * authorised-use statement and approves it here; the server enforces both.
  */
 export function ApprovalCard({

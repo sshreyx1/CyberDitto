@@ -47,4 +47,4 @@ A **remediation bundle** is a PowerShell script per assessment. It dry-runs by d
 
 ## Re-test
 
-Today a re-test means collecting again after the fix, building a twin from the new snapshot, re-running the same scenario and comparing the two assessments. Applying a fix directly to the twin first is on the roadmap.
+A run with **Prove the fixes** applies the reviewed fixes inside the twin and runs the same attacks again, so the before and after sit side by side: the twin's score, each failing control, and each attack's outcome ([lab guide](/docs/lab)). After fixing the real machine, scan it again and compare the two assessments.

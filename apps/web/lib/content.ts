@@ -50,8 +50,8 @@ export const DOCS: DocPage[] = [
   },
   {
     slug: "copilot",
-    title: "Copilot and MCP",
-    description: "How the local-only Copilot answers, how to turn it on, and the read-only MCP server.",
+    title: "Ditto and MCP",
+    description: "How Ditto, the local-only assistant, answers, how to turn it on, and the read-only MCP server.",
     section: "Guides",
     file: "copilot.mdx",
     load: () => import("@/content/docs/copilot.mdx"),

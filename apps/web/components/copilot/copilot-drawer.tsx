@@ -9,7 +9,7 @@ import { api, type CopilotPageContext, type CopilotStatus } from "@/lib/api";
 import { CopilotChat } from "./copilot-chat";
 
 /**
- * null while loading and {enabled:false} when the Copilot is off or
+ * null while loading and {enabled:false} when Ditto is off or
  * unreachable, so callers render nothing in both cases.
  */
 export function useCopilotStatus(): CopilotStatus | null {
@@ -27,7 +27,7 @@ export function useCopilotStatus(): CopilotStatus | null {
   return status;
 }
 
-/** Tells the Copilot which record "this" refers to on the current page. */
+/** Tells Ditto which record "this" refers to on the current page. */
 export function pageContext(pathname: string): CopilotPageContext {
   const m =
     /^\/assessments\/([0-9a-f-]{36})/.exec(pathname) ??
@@ -48,14 +48,14 @@ export function CopilotToggle({ status, open, onToggle }: { status: CopilotStatu
   if (!status?.enabled || pathname.startsWith("/copilot")) return null;
   return (
     <Button size="sm" variant={open ? "secondary" : "ghost"} onClick={onToggle} aria-expanded={open} aria-controls="copilot-panel" leadingIcon={<MessagesSquare />}>
-      Ask Copilot
+      Ask Ditto
     </Button>
   );
 }
 
 /**
  * The side panel: a docked column right of the page, aware of what the
- * page is showing. Hidden on the full Copilot page.
+ * page is showing. Hidden on the full Ditto page.
  */
 export function CopilotDrawer({
   status,
@@ -84,13 +84,13 @@ export function CopilotDrawer({
   return (
     <aside
       id="copilot-panel"
-      aria-label="Copilot"
+      aria-label="Ditto"
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[420px] flex-col border-l border-line bg-bg shadow-xl 2xl:sticky 2xl:top-0 2xl:h-dvh 2xl:w-[400px] 2xl:shrink-0 2xl:shadow-none"
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
         <MessagesSquare className="size-4 text-subtle" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium leading-tight text-fg">Copilot</p>
+          <p className="text-sm font-medium leading-tight text-fg">Ditto</p>
           <p className="truncate text-2xs leading-tight text-faint">{narratorLabel(status)}</p>
         </div>
         <Tooltip content="New conversation">
@@ -114,7 +114,7 @@ export function CopilotDrawer({
           </Link>
         </Tooltip>
         <Tooltip content="Close" shortcut={<Kbd>Esc</Kbd>}>
-          <IconButton aria-label="Close Copilot" onClick={onClose}>
+          <IconButton aria-label="Close Ditto" onClick={onClose}>
             <X />
           </IconButton>
         </Tooltip>

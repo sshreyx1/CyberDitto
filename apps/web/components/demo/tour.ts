@@ -54,7 +54,7 @@ export const TOUR: TourStep[] = [
   {
     stage: "Re-test",
     title: "Prove the fix",
-    body: "Compare two assessments to see which controls improved or regressed. The ATT&CK map and the Copilot (in the sidebar) work on the same data.",
+    body: "Compare two assessments to see which controls improved or regressed. The ATT&CK map and Ditto (in the sidebar) work on the same data.",
     href: `/assessments/${latest.id}/diff?against=${previous.id}`,
   },
 ];

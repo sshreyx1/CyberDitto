@@ -11,7 +11,7 @@ CyberDitto runs real attacker techniques. It only ever targets an isolated lab *
 5. **Hard limits and a kill switch.** At most 25 tests per run, 30 minutes per run and 2 minutes per test. Abort powers the VM off and discards everything since the clean snapshot.
 6. **The twin agent runs only signed work.** Jobs are Ed25519-signed by the control plane, addressed to one twin, unexpired, not replayed, and of a closed set of kinds. A test job carries one catalog test; a configuration job carries typed settings under an allow-list. There is no "run this command" job.
 7. **The catalog is pinned and verified.** Atomic Red Team at one commit, with a SHA-256 per source file checked at startup. An unverified catalog refuses every run. Changing the pin is a reviewed code change.
-8. **AI never executes.** The Copilot can create a pending approval at most. Starting the run needs the approver-only capability and the same preflight as any other run.
+8. **AI never executes.** Ditto can create a pending approval at most. Starting the run needs the approver-only capability and the same preflight as any other run.
 9. **Authorised use is stated.** The console shows a persistent "Authorised testing only" notice, and the [acceptable use policy](/docs/acceptable-use) is what the run acknowledgement refers to.
 
 ## How the lab is contained

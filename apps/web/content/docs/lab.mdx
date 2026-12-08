@@ -73,7 +73,7 @@ Every emulation run boots from the clean snapshot and reverts to it afterwards. 
 
 ## Known fidelity gaps
 
-Virtualisation-based security (VBS/HVCI) and Credential Guard need nested virtualisation features the lab doesn't expose, so they are reported as known gaps rather than replicated. Installed software, local accounts, hotfixes and BitLocker are not copied either. A boot after a revert is a cold start of Windows, tens of seconds.
+Virtualisation-based security (VBS/HVCI) and Credential Guard need nested virtualisation features the lab doesn't expose, so they are reported as known gaps rather than replicated. Installed software, hotfixes, scheduled tasks and BitLocker are not copied either, and the PowerShell execution policy is kept at the twin's own value because the lab agent's launcher needs PowerShell. Local accounts and group membership are copied; accounts that exist only in the twin are disabled, never deleted. A boot after a revert is a cold start of Windows, tens of seconds.
 
 ## Troubleshooting
 

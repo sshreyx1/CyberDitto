@@ -8,6 +8,7 @@ import { Button, EmptyState, ErrorNotice, Input, Panel, SkeletonRows, Table, Tab
 import { api, ApiError, type Asset } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { Page, PageHeader } from "@/components/page";
+import { AddMachineChoices, useScanStatus } from "@/components/scan-actions";
 
 export default function AssetsPage() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function AssetsPage() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const scan = useScanStatus();
 
   const refresh = useCallback(async () => {
     try {
@@ -49,27 +51,31 @@ export default function AssetsPage() {
   return (
     <Page>
       <PageHeader
-        title="Assets"
-        description="Machines you track. Upload a collector snapshot to an asset, then build a twin from it."
+        title="Machines"
+        description="Each machine you scan. Its settings are read, stored as a snapshot and checked straight away."
         actions={
           <form onSubmit={onCreate} className="flex items-center gap-2">
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Asset name, e.g. finance-laptop-01"
+              placeholder="Name, e.g. finance-laptop-01"
               required
               maxLength={200}
               aria-label="Asset name"
               className="w-72"
             />
-            <Button type="submit" variant="primary" loading={creating} leadingIcon={<Plus />}>
-              {creating ? "Adding..." : "Add asset"}
+            <Button type="submit" variant="secondary" loading={creating} leadingIcon={<Plus />}>
+              {creating ? "Adding..." : "Add by name"}
             </Button>
           </form>
         }
       />
 
       {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
+
+      <div className="mb-6">
+        <AddMachineChoices status={scan} onScanned={(_, assetId) => router.push(`/assets/${assetId}`)} />
+      </div>
 
       <Panel>
         {assets === null ? (

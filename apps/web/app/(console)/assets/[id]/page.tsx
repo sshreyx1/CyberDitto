@@ -26,6 +26,7 @@ import {
 import { api, ApiError, type Asset, type Assessment, type SnapshotSummary } from "@/lib/api";
 import { formatDateTime, formatRelative, formatScore, plural } from "@/lib/format";
 import { IdText, Page, PageHeader } from "@/components/page";
+import { EnrolMachine, ScanThisPC, useScanStatus } from "@/components/scan-actions";
 import { useCrumb } from "@/components/shell/shell-context";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
@@ -39,6 +40,8 @@ export default function AssetDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const scan = useScanStatus();
+  const [enrolOpen, setEnrolOpen] = useState(false);
 
   useCrumb(id, asset?.name);
 
@@ -106,9 +109,14 @@ export default function AssetDetailPage() {
   const uploadButton = (
     <>
       <input ref={fileInput} type="file" accept="application/json,.json" onChange={onUpload} disabled={busy} aria-label="Snapshot file" className="sr-only" tabIndex={-1} />
-      <Button variant="primary" leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
+      {scan?.local_scan && <ScanThisPC assetId={id} status={scan} variant="primary" onScanned={() => refresh()} />}
+      <Button variant="secondary" onClick={() => setEnrolOpen(true)}>
+        Scan from that machine
+      </Button>
+      <Button variant={scan?.local_scan ? "ghost" : "primary"} leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
         Upload snapshot
       </Button>
+      <EnrolMachine open={enrolOpen} onOpenChange={setEnrolOpen} assetId={id} assetName={asset?.name} />
     </>
   );
 

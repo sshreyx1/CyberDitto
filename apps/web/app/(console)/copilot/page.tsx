@@ -83,7 +83,7 @@ function CopilotPageInner() {
         <Panel>
           <EmptyState
             icon={<MessagesSquare />}
-            title="Copilot is turned off"
+            title="Ditto is turned off"
             description="An administrator can turn it on with CD_AI_ENABLED=true. It runs entirely on this machine; see docs/copilot.md."
           />
         </Panel>
@@ -98,7 +98,7 @@ function CopilotPageInner() {
       <aside aria-label="Conversations" className="hidden w-64 shrink-0 flex-col border-r border-line bg-sidebar md:flex">
         <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-2">
           <div className="min-w-0">
-            <p className="text-sm font-medium leading-tight text-fg">Copilot</p>
+            <p className="text-sm font-medium leading-tight text-fg">Ditto</p>
             <p className="truncate text-2xs leading-tight text-faint">{narratorLabel(status)}</p>
           </div>
           <Tooltip content="New conversation">

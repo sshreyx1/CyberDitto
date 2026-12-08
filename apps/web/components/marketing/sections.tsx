@@ -62,7 +62,7 @@ export function Bento() {
           ))}
         </div>
       </Tile>
-      <Tile title="A Copilot that stays local" body="A self-trained intent router picks read-only tools and cites every claim. An optional local model only rewrites the draft. No API key.">
+      <Tile title="An assistant that stays local" body="A self-trained intent router picks read-only tools and cites every claim. An optional local model only rewrites the draft. No API key.">
         <ul className="space-y-1.5 rounded-md border border-line bg-surface p-3 text-xs text-muted">
           {[
             "Deterministic tools, numbered evidence E1…En",
@@ -128,7 +128,7 @@ export const INVARIANTS: { icon: ReactNode; title: string; body: string }[] = [
   { icon: <Timer />, title: "Hard limits and a kill switch", body: "At most 25 tests, 30 minutes per run and 2 minutes per test. Abort powers the twin off and discards everything since its clean snapshot." },
   { icon: <KeyRound />, title: "The agent runs signed jobs only", body: "Ed25519-signed by the control plane, addressed to one twin, unexpired, not replayed, from a closed set of kinds. There is no free-form command job." },
   { icon: <GitCommitHorizontal />, title: "The catalog is pinned and verified", body: "Atomic Red Team tests at one commit, hash-checked at startup. An unverified catalog refuses every run." },
-  { icon: <Bot />, title: "AI can propose, never execute", body: "The Copilot creates a pending approval at most. Starting the run takes an approver and the same preflight as any other run." },
+  { icon: <Bot />, title: "AI can propose, never execute", body: "Ditto creates a pending approval at most. Starting the run takes an approver and the same preflight as any other run." },
   { icon: <ShieldAlert />, title: "Authorised use, stated plainly", body: "A persistent notice on every console page and an acceptable use policy that the run acknowledgement refers to." },
 ];
 
@@ -203,7 +203,7 @@ export function ArchitectureDiagram() {
             <Node title="Web console" meta="Next.js" />
             <Node title="API + workers" meta="Go · domain / ports / adapters" />
             <Node title="PostgreSQL" meta="row-level security · audit chain" />
-            <Node title="Copilot" meta="intent router · read-only tools">
+            <Node title="Ditto" meta="intent router · read-only tools">
               <p className="mt-1.5 text-2xs text-subtle">Optional local model on loopback (Ollama).</p>
             </Node>
             <Node title="MCP server" meta="stdio · read-scoped token" className="sm:col-span-2" />

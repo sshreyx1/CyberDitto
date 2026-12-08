@@ -16,40 +16,41 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Neutrals: near-black, a hair cool, no hue cast you notice. */
-  --cd-bg: oklch(0.157 0.003 265);
-  --cd-bg-inset: oklch(0.135 0.003 265);
-  --cd-sidebar: oklch(0.145 0.003 265);
-  --cd-surface: oklch(0.185 0.004 265);
-  --cd-raised: oklch(0.215 0.005 265);
+  /* Neutrals: deep green-black "ink", not the usual blue-grey. */
+  --cd-bg: oklch(0.16 0.008 165);
+  --cd-bg-inset: oklch(0.135 0.007 165);
+  --cd-sidebar: oklch(0.145 0.008 165);
+  --cd-surface: oklch(0.19 0.009 165);
+  --cd-raised: oklch(0.22 0.01 165);
   --cd-hover: oklch(1 0 0 / 0.045);
   --cd-active: oklch(1 0 0 / 0.075);
   --cd-line: oklch(1 0 0 / 0.085);
   --cd-line-strong: oklch(1 0 0 / 0.15);
 
-  --cd-fg: oklch(0.955 0.002 265);
+  --cd-fg: oklch(0.96 0.006 120);
   /* subtle and faint both clear 4.5:1 on every dark surface (axe-checked);
      faint is for tertiary text, not for decoration-only greys. */
-  --cd-fg-muted: oklch(0.79 0.006 265);
-  --cd-fg-subtle: oklch(0.69 0.008 265);
-  --cd-fg-faint: oklch(0.62 0.008 265);
+  --cd-fg-muted: oklch(0.8 0.01 150);
+  --cd-fg-subtle: oklch(0.7 0.012 155);
+  --cd-fg-faint: oklch(0.63 0.012 155);
 
-  /* Primary actions are monochrome (inverted), the accent is for focus,
-     selection and the active nav marker only. */
-  --cd-primary: oklch(0.955 0.002 265);
-  --cd-primary-hover: oklch(0.86 0.003 265);
-  --cd-primary-fg: oklch(0.17 0.003 265);
+  /* The brand: "signal" lime. Primary actions are lime with ink text;
+     the same hue marks focus, selection and the active nav item. */
+  --cd-brand: oklch(0.88 0.19 128);
+  --cd-primary: oklch(0.88 0.19 128);
+  --cd-primary-hover: oklch(0.82 0.19 128);
+  --cd-primary-fg: oklch(0.2 0.04 140);
 
-  --cd-accent: oklch(0.72 0.13 285);
-  --cd-accent-soft: oklch(0.72 0.13 285 / 0.14);
-  --cd-ring: oklch(0.72 0.13 285);
+  --cd-accent: oklch(0.86 0.17 128);
+  --cd-accent-soft: oklch(0.86 0.17 128 / 0.13);
+  --cd-ring: oklch(0.86 0.17 128);
 
   /* Outcomes (MASTER_PLAN §8.1). Always paired with an icon + label. */
   --cd-blocked: oklch(0.76 0.14 162);
   --cd-detected: oklch(0.76 0.11 232);
   --cd-logged: oklch(0.82 0.13 82);
   --cd-missed: oklch(0.7 0.18 20);
-  --cd-neutral: oklch(0.66 0.008 265);
+  --cd-neutral: oklch(0.66 0.01 160);
 
   /* `danger` is for text/icons on surfaces; `danger-solid` is a fill dark
      enough for white text (≥ 4.5:1). */
@@ -59,48 +60,51 @@
   --cd-danger-fg: oklch(0.985 0 0);
 
   --cd-shadow: 0 0 0 1px oklch(1 0 0 / 0.06), 0 8px 24px -6px oklch(0 0 0 / 0.6);
-  --cd-overlay: oklch(0.1 0.003 265 / 0.6);
+  --cd-overlay: oklch(0.1 0.008 165 / 0.6);
 }
 
 [data-theme="light"] {
   color-scheme: light;
 
-  --cd-bg: oklch(0.99 0.001 265);
-  --cd-bg-inset: oklch(0.97 0.002 265);
-  --cd-sidebar: oklch(0.975 0.002 265);
+  --cd-bg: oklch(0.985 0.004 100);
+  --cd-bg-inset: oklch(0.965 0.006 100);
+  --cd-sidebar: oklch(0.972 0.006 100);
   --cd-surface: oklch(1 0 0);
   --cd-raised: oklch(1 0 0);
-  --cd-hover: oklch(0.2 0.01 265 / 0.045);
-  --cd-active: oklch(0.2 0.01 265 / 0.08);
-  --cd-line: oklch(0.2 0.01 265 / 0.1);
-  --cd-line-strong: oklch(0.2 0.01 265 / 0.18);
+  --cd-hover: oklch(0.25 0.02 150 / 0.045);
+  --cd-active: oklch(0.25 0.02 150 / 0.08);
+  --cd-line: oklch(0.25 0.02 150 / 0.11);
+  --cd-line-strong: oklch(0.25 0.02 150 / 0.19);
 
-  --cd-fg: oklch(0.2 0.006 265);
-  --cd-fg-muted: oklch(0.4 0.008 265);
-  --cd-fg-subtle: oklch(0.47 0.008 265);
-  --cd-fg-faint: oklch(0.52 0.006 265);
+  --cd-fg: oklch(0.21 0.015 155);
+  --cd-fg-muted: oklch(0.4 0.015 155);
+  --cd-fg-subtle: oklch(0.47 0.014 155);
+  --cd-fg-faint: oklch(0.52 0.012 155);
 
-  --cd-primary: oklch(0.2 0.006 265);
-  --cd-primary-hover: oklch(0.32 0.006 265);
-  --cd-primary-fg: oklch(0.99 0 0);
+  /* Lime can't carry white text, so in light mode actions are deep
+     forest and lime is kept for highlights. */
+  --cd-brand: oklch(0.88 0.19 128);
+  --cd-primary: oklch(0.3 0.06 150);
+  --cd-primary-hover: oklch(0.38 0.07 150);
+  --cd-primary-fg: oklch(0.97 0.03 125);
 
-  --cd-accent: oklch(0.5 0.17 285);
-  --cd-accent-soft: oklch(0.5 0.17 285 / 0.1);
-  --cd-ring: oklch(0.55 0.17 285);
+  --cd-accent: oklch(0.48 0.13 140);
+  --cd-accent-soft: oklch(0.7 0.17 130 / 0.16);
+  --cd-ring: oklch(0.5 0.14 140);
 
-  --cd-blocked: oklch(0.5 0.12 162);
-  --cd-detected: oklch(0.5 0.12 240);
+  --cd-blocked: oklch(0.46 0.11 162);
+  --cd-detected: oklch(0.47 0.12 240);
   --cd-logged: oklch(0.53 0.12 70);
   --cd-missed: oklch(0.52 0.19 22);
-  --cd-neutral: oklch(0.5 0.008 265);
+  --cd-neutral: oklch(0.5 0.01 160);
 
   --cd-danger: oklch(0.52 0.2 25);
   --cd-danger-solid: oklch(0.54 0.2 25);
   --cd-danger-hover: oklch(0.48 0.2 25);
   --cd-danger-fg: oklch(0.99 0 0);
 
-  --cd-shadow: 0 0 0 1px oklch(0.2 0.01 265 / 0.08), 0 8px 24px -8px oklch(0.2 0.01 265 / 0.18);
-  --cd-overlay: oklch(0.2 0.01 265 / 0.3);
+  --cd-shadow: 0 0 0 1px oklch(0.2 0.02 150 / 0.08), 0 8px 24px -8px oklch(0.2 0.02 150 / 0.18);
+  --cd-overlay: oklch(0.2 0.02 150 / 0.3);
 }
 
 @theme inline {
@@ -120,6 +124,7 @@
   --color-primary: var(--cd-primary);
   --color-primary-hover: var(--cd-primary-hover);
   --color-primary-fg: var(--cd-primary-fg);
+  --color-brand: var(--cd-brand);
   --color-accent: var(--cd-accent);
   --color-accent-soft: var(--cd-accent-soft);
   --color-ring: var(--cd-ring);
@@ -136,8 +141,9 @@
 
   --shadow-pop: var(--cd-shadow);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-sans: var(--font-brand-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-brand-display), var(--font-brand-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-brand-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
 @theme {
@@ -207,11 +213,16 @@
     font-family: var(--font-sans);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
-    font-feature-settings: "ss01" on;
+  }
+
+  h1,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   ::selection {
-    background: var(--cd-accent-soft);
+    background: oklch(0.88 0.19 128 / 0.3);
   }
 
   *,

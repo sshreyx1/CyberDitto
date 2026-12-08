@@ -72,9 +72,9 @@ export function CopilotLoop({ data }: { data: CopilotLoopData }) {
   const { tests } = data;
 
   return (
-    <div ref={ref} className="flex h-[520px] flex-col overflow-hidden rounded-lg border border-line-strong bg-bg" aria-label="Copilot conversation replay" role="img">
+    <div ref={ref} className="flex h-[520px] flex-col overflow-hidden rounded-lg border border-line-strong bg-bg" aria-label="Ditto conversation replay" role="img">
       <div className="flex h-9 items-center justify-between border-b border-line bg-sidebar px-3">
-        <span className="text-xs font-medium text-fg">Copilot</span>
+        <span className="text-xs font-medium text-fg">Ditto</span>
         <span className="font-mono text-2xs text-subtle">template answers · local</span>
       </div>
       <div className="flex-1 space-y-4 overflow-hidden p-4" aria-hidden>

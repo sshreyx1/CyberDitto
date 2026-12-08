@@ -10,7 +10,7 @@ import { GITHUB_URL } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Product",
   description:
-    "Collector, digital twins with measured fidelity, a native assessment engine, ATT&CK emulation in an isolated lab, evidence-weighted gaps, reversible remediation and a local-only Copilot.",
+    "Collector, digital twins with measured fidelity, a native assessment engine, ATT&CK emulation in an isolated lab, evidence-weighted gaps, reversible remediation and Ditto, a local-only assistant.",
   alternates: { canonical: "/product" },
 };
 
@@ -207,7 +207,7 @@ export default function ProductPage() {
         <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
           <div>
             <SectionHeading
-              eyebrow="Ditto Copilot and MCP"
+              eyebrow="Ditto and MCP"
               title={<span id="copilot-title">Questions answered from your records, on your machine.</span>}
               lede="A self-trained intent router picks read-only tools, every claim cites a record, and an optional local model only rewrites the draft. A read-only MCP server exposes the same tools to a desktop client with a read-scoped token."
             />

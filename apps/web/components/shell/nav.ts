@@ -26,26 +26,26 @@ export interface NavSection {
 export const NAV: NavSection[] = [
   {
     label: null,
-    items: [{ href: "/overview", label: "Overview", icon: LayoutDashboard, goKey: "o", keywords: ["home", "dashboard", "posture"] }],
+    items: [{ href: "/overview", label: "Home", icon: LayoutDashboard, goKey: "o", keywords: ["home", "dashboard", "posture"] }],
   },
   {
-    label: "Inventory",
+    label: "Your machines",
     items: [
-      { href: "/assets", label: "Assets", icon: Server, goKey: "a", keywords: ["machines", "snapshots", "collector"] },
+      { href: "/assets", label: "Machines", icon: Server, goKey: "a", keywords: ["machines", "snapshots", "collector"] },
       { href: "/twins", label: "Twins", icon: Layers, goKey: "t", keywords: ["lab", "vm", "build"] },
     ],
   },
   {
-    label: "Validate",
+    label: "Test",
     items: [
-      { href: "/assessments", label: "Assessments", icon: ClipboardCheck, goKey: "s", keywords: ["compliance", "controls", "findings", "gaps", "reports"] },
-      { href: "/emulation", label: "Emulation", icon: Crosshair, goKey: "e", keywords: ["attack", "runs", "atomic", "scenario"] },
-      { href: "/attack", label: "ATT&CK", icon: Grid3x3, goKey: "m", keywords: ["matrix", "heatmap", "techniques", "mitre"] },
+      { href: "/assessments", label: "Checks", icon: ClipboardCheck, goKey: "s", keywords: ["compliance", "controls", "findings", "gaps", "reports"] },
+      { href: "/emulation", label: "Attack & verify", icon: Crosshair, goKey: "e", keywords: ["attack", "runs", "atomic", "scenario"] },
+      { href: "/attack", label: "Coverage map", icon: Grid3x3, goKey: "m", keywords: ["matrix", "heatmap", "techniques", "mitre"] },
     ],
   },
   {
     label: "Assist",
-    items: [{ href: "/copilot", label: "Copilot", icon: MessagesSquare, goKey: "c", keywords: ["ask", "chat", "assistant", "explain"], feature: "copilot" }],
+    items: [{ href: "/copilot", label: "Ditto", icon: MessagesSquare, goKey: "c", keywords: ["ask", "chat", "assistant", "explain"], feature: "copilot" }],
   },
 ];
 

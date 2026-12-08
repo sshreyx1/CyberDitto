@@ -17,7 +17,7 @@ const LESSONS = [
 
 const STATUS: { label: string; state: "done" | "next" | "later"; body: string }[] = [
   { label: "Collect, assess, attack, prioritise, export", state: "done", body: "Built and tested, with the fake provider and with real QEMU/KVM twins." },
-  { label: "Local-only Copilot and MCP server", state: "done", body: "Answer quality with a real local model has not been measured yet." },
+  { label: "Local-only Ditto assistant and MCP server", state: "done", body: "Answer quality with a real local model has not been measured yet." },
   { label: "Website, docs and demo", state: "done", body: "This site." },
   { label: "Apply a fix on the twin, then re-test", state: "next", body: "Today the re-test needs a new snapshot from the fixed machine." },
   { label: "Hardening and launch", state: "next", body: "Self penetration test, signed releases with an SBOM, self-host and backup guides, a tagged v2.0.0." },

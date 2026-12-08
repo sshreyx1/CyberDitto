@@ -8,6 +8,6 @@ export default function Image() {
   return ogImage({
     eyebrow: "Product",
     title: "A security assessment you can rerun on a copy.",
-    subtitle: "Collector, twins with measured fidelity, assessment, emulation, evidence-weighted gaps and a local Copilot.",
+    subtitle: "Collector, twins with measured fidelity, assessment, emulation, evidence-weighted gaps and Ditto, a local assistant.",
   });
 }
