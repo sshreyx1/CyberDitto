@@ -217,7 +217,10 @@ func (p *Provider) ensureRunning(ctx context.Context, id uuid.UUID) error {
 }
 
 func (p *Provider) collect(ctx context.Context, id uuid.UUID) (asset.Document, error) {
-	res, err := p.job(ctx, id, protocol.KindCollect, nil, 10*time.Minute)
+	// Up to 20 minutes: right after a boot Windows can keep both vCPUs busy
+	// with one-off background work, and every PowerShell start is slow.
+	// The agent stops a job 20 minutes after it was issued anyway.
+	res, err := p.job(ctx, id, protocol.KindCollect, nil, 20*time.Minute)
 	if err != nil {
 		return asset.Document{}, err
 	}
