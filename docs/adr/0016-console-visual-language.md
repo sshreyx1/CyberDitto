@@ -66,3 +66,15 @@ We studied the patterns of well-regarded tools and borrowed patterns only. No as
 - **The violet→fuchsia gradient accent:** it reads as generic and competes with the outcome colours.
 - **A coloured (accent-filled) primary button:** it puts too much accent on screen. Monochrome primaries keep the accent meaningful.
 - **Shadows and elevation for structure:** they are muddy in dark mode. Hairlines are crisper and denser.
+
+## Revision (2026-12-08): a brand of its own
+
+The first version read as a generic developer-tool template: Geist, near-black blue-grey, monochrome buttons, a violet accent. Owner feedback was that it looked machine-made and wasn't easy to follow. Changed:
+
+- **Type:** Instrument Sans for text, Bricolage Grotesque for page titles and headings, JetBrains Mono for IDs, hashes and commands. All self-hosted by `next/font` at build time.
+- **Colour:** a "signal" lime brand (`--cd-brand`, oklch 0.88 0.19 128) on green-black "ink" neutrals. In dark mode primary buttons are lime with ink text; in light mode, where lime can't carry text, they are deep forest and lime is kept for highlights. Outcome colours are unchanged, and the light theme's blocked and detected tones were darkened to keep 4.5:1 on the warmer background.
+- **Flow over pages:** the home page is a five-step journey (scan, twin, weak spots, attack and prove the fixes, fix the real machine) that ticks itself off, and the navigation uses everyday words (Machines, Checks, Attack & verify, Coverage map, Ditto).
+- **Plain language:** every control has a one-sentence problem and risk, shown wherever a failed control is listed.
+- **The authorised-use notice** (§6.4 invariant 10) stays on every console page as a compact note in the top bar; the full warning moved into the attack flow, where it is relevant.
+
+This supersedes "monochrome primaries" above: the brand colour now marks the one primary action on a screen.

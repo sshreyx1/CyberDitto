@@ -1,4 +1,4 @@
-# Ditto Copilot and the MCP server
+# Ditto and the MCP server
 
 Ditto Copilot answers questions about your own workspace: posture, gaps, findings, score changes, remediation, twins, emulation runs and the ATT&CK test catalog. Everything runs on your machine. No hosted model API is called, and there is no API key to configure ([ADR 0015](adr/0015-local-copilot.md)).
 
@@ -34,7 +34,11 @@ docker compose -f deploy/compose/dev.yml exec ollama ollama pull qwen3:4b-instru
 
 The model URL must be loopback or a compose service name. Pointing it at another machine needs `CD_AI_ALLOW_REMOTE_LLM=true`. Only do that for an Ollama you run yourself.
 
-Limits per turn: at most 6 tool calls, answers of up to 400 tokens, and a 180 s timeout (`CD_AI_TIMEOUT_SECONDS`), after which the template answer is used. On a CPU-only host qwen3:4b-instruct-2507-q4_K_M writes about 6 tokens a second, so a full answer takes a minute or more; a GPU makes it a few seconds. Each user can send 12 messages a minute.
+Limits per turn: at most 6 tool calls, answers of up to 320 tokens, and a 180 s timeout (`CD_AI_TIMEOUT_SECONDS`), after which the template answer is used. Each user can send 12 messages a minute.
+
+**Speed.** The cited template answer is built from the evidence before the model starts, and it is streamed at once as a `draft` event, so an answer is on screen within a second whatever the model does. A `status` event then says the model is rewriting it; the console shows "Polishing…" with a timer and swaps in the polished wording when the `done` event arrives. On a CPU-only host qwen3:4b-instruct-2507-q4_K_M writes about 6 tokens a second, so polishing takes 30 to 60 s; a GPU makes it a few seconds. The API asks Ollama to keep the model loaded for 30 minutes (`keep_alive`) and loads it at start-up, so the first question doesn't pay the load time. There is no response-header timeout on the model call; the turn timeout above bounds it instead.
+
+Answers use a small subset of Markdown (short paragraphs, lists, **bold**, `code`), rendered without HTML. Each answer is labelled with its area: posture, gaps and fixes, attacks or lab.
 
 ## Retraining the intent model
 

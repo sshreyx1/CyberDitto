@@ -60,16 +60,34 @@ task dev
 
 1. **Imaging:** a copy-on-write disk is created from the golden image and the VM boots with a per-twin guest-tools CD (agent, collector, the twin's certificate and the control plane's public key).
 2. **Provisioning:** the agent starts, dials the lab gateway and answers a signed ping.
-3. **Applying:** the collector runs inside the twin, the control plane diffs it against the source snapshot and sends a signed plan containing only the settings that differ. These are registry policy values under an allow-list, firewall profiles, and Defender preferences.
-4. **Verifying:** the collector runs again and the **fidelity score** is measured setting by setting: matched ÷ compared, with unknowns excluded, never guessed. Categories that can't be replicated (software, accounts, hotfixes, BitLocker, VBS) are listed as known gaps.
+3. **Applying:** the collector runs inside the twin, the control plane diffs it against the source snapshot and sends signed plans containing only the settings that differ: the security-relevant registry tree (policies, LSA, SMB, RDP, WDigest, name resolution), service start types, firewall profiles and rules, Defender preferences and ASR rules, password, lockout and user-rights policy, audit policy, local users and group membership, shared folders, optional Windows features, exploit protection and AppLocker. Settings are applied in dependency order (accounts before group membership and rights) and in batches. Every plan step Windows refuses is recorded.
+4. **Verifying:** the collector runs again and the **fidelity score** is measured setting by setting: matched ÷ compared, with unknowns excluded, never guessed, and broken down by area. Categories that can't be replicated (software, hotfixes, BitLocker, VBS, scheduled tasks) are listed as known gaps. The PowerShell execution policy is deliberately not copied: the agent's launcher needs PowerShell.
 5. **Ready:** the twin shuts down and its disk is sealed as the clean snapshot.
 
 Every emulation run boots from the clean snapshot and reverts to it afterwards. **Abort** (the kill switch) powers the VM off hard and discards everything since the seal.
+
+## Proving the fixes
+
+A run started with **Prove the fixes** (the default in the console) does more than attack:
+
+1. It runs the chosen attacks against the twin as copied, and records each outcome.
+2. It reverts the twin, applies the reviewed fixes for every control the twin failed (the same changes the remediation script makes), collects and assesses the twin again, and re-checks isolation.
+3. It runs the same attacks again and compares: the score before and after, each failing control's new status, and each attack's outcome before and after. An attack that got through before and is blocked or detected after is counted as improved; one that does better after the fixes is flagged as a regression.
+4. It reverts the twin to its sealed state.
+
+So the fix script has been tried on a copy of the machine, against real techniques, before anyone runs it on the real one. Controls with no automated fix are listed as manual, never hidden. The fake provider can't do this and says so.
+
+## Scanning machines
+
+- **Scan this PC** runs `bin/collector.exe` on the machine the API runs on, through Windows' elevation prompt; the person at the machine has to approve it. It is only offered to someone signed in to the console, never to an API token. Turn it off with `CD_LOCAL_SCAN=false`.
+- **Another machine** gets a one-line command with a 24-hour token whose only permission is uploading snapshots. It downloads the collector from `GET /api/v1/collector/download`, scans with `--consent` and uploads with `--upload`.
+- Every snapshot is assessed as soon as it arrives.
 
 ## How attacks are contained
 
 - **No network:** the twin's only NIC is QEMU user networking with `restrict=on`. Its single forward leads to its own agent socket inside the lab container. Before every run, labd checks the running VM's real command line, and the agent tries to reach public DNS, public IPs, the host and a typical LAN gateway; every attempt must fail, or preflight refuses the run.
 - **Signed work only:** labd has no signing key. The agent executes only jobs signed by the control plane, addressed to its own twin, unexpired and not replayed, and only of a fixed set of kinds. A test job is one test from the pinned, hash-verified Atomic Red Team catalog, sent after preflight: twin ready, isolation verified, catalog verified, no destructive technique, approver acknowledgement.
+- **The twin can't lock its own agent out:** whatever is copied, the agent keeps an outbound firewall rule, ASR and controlled-folder exclusions for its own binary, and AppLocker allow rules for `C:\CyberDitto`. Test scripts get none of these exemptions.
 - **Nothing runs on the host:** attack commands exist only inside the twin's disk. The host-side components are labd (Go), QEMU, swtpm and socat.
 - **Outcomes need evidence:** see [outcome-classification.md](outcome-classification.md).
 

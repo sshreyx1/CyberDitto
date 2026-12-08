@@ -44,7 +44,7 @@ Collect → Build Twin → Assess (CIS-style) → Attack (ATT&CK) → Correlate 
 5. **Correlate** — failed controls are linked to the techniques that actually exploited them, ranked by evidence-weighted priority — not guesswork.
 6. **Remediate, re-test, export** — a fix is applied to the *twin*, the same attack is re-run to prove the fix works, and only then is a reviewed script bundle exported for production. Nothing touches the real machine automatically.
 
-**Ditto Copilot** sits on top to explain findings, walk through remediation and answer "why did this technique succeed?". It runs entirely on your machine: a small intent model trained in this repo picks which records to read, a local open-weights model (via Ollama) writes the prose, and every sentence cites the record it came from. It can propose an attack run but never start one; an approver does. No API key, nothing sent to a hosted model ([ADR 0015](docs/adr/0015-local-copilot.md)).
+**Ditto**, the assistant, sits on top to explain findings, walk through remediation and answer "why did this technique succeed?". It runs entirely on your machine: a small intent model trained in this repo picks which records to read, a local open-weights model (via Ollama) writes the prose, and every sentence cites the record it came from. It can propose an attack run but never start one; an approver does. No API key, nothing sent to a hosted model ([ADR 0015](docs/adr/0015-local-copilot.md)).
 
 ## Why it exists
 
@@ -69,7 +69,7 @@ Verified on real hardware (December 2026, Windows 11 host, Docker Desktop on WSL
 - **Golden image** — unattended Windows 11 Enterprise LTSC Evaluation build with Secure Boot and a software TPM (115 minutes, 10.8 GiB, once).
 - **Twin** — built from a pseudonymised snapshot in 5.5 minutes, **Fidelity 97.06 %** (33 of 34 compared settings match; the one mismatch, the OS build, is reported along with 9 known gaps).
 - **Attack run** — six discovery tests from the pinned catalog. All seven preflight checks passed, including a live in-twin probe that found every egress target unreachable. Every test really ran inside the twin; its output is kept as evidence and each was classified *missed*, which is right for a stock configuration. The twin was reverted afterwards.
-- **Ditto Copilot** — grounded, cited answers from a local `qwen3:4b-instruct-2507` model on CPU, with the cited template answer as the fallback; an unsafe request was refused.
+- **Ditto** — grounded, cited answers from a local `qwen3:4b-instruct-2507` model on CPU, with the cited template answer as the fallback; an unsafe request was refused.
 - **Self-hosting** — the container stack (Postgres, API, console, Caddy over HTTPS) from an empty volume, first-run setup, backup and restore.
 
 What's in it:
@@ -79,7 +79,7 @@ What's in it:
 - **Compliance engine** — 28 controls with CyberDitto's own IDs and wording, each verdict backed by observed values, and a weighted posture score that excludes unknowns rather than counting them as passes.
 - **Attack emulation** — 26 curated Atomic Red Team tests pinned to one commit and verified by SHA-256; a code-level denylist; a preflight policy engine; an abort switch that reverts the twin. Outcomes come from Defender and the twin's own logs, never invented ([ADR 0014](docs/adr/0014-emulation-without-a-real-lab.md)).
 - **Gaps, remediation, reports** — failed controls ranked with the techniques they make easier; PowerShell remediation bundles that dry-run by default and can roll back; JSON, SARIF 2.1.0 and ATT&CK Navigator exports.
-- **Ditto Copilot and MCP server** — local only, cited, propose-only ([ADR 0015](docs/adr/0015-local-copilot.md)).
+- **Ditto and the MCP server** — local only, cited, propose-only ([ADR 0015](docs/adr/0015-local-copilot.md)).
 - **Console and website** — a designed console in light and dark, a public site with docs, and an offline demo mode.
 - **Platform security** — Postgres row-level security, Argon2id, server-side sessions with idle timeout, RBAC tested route × role, CSRF and security headers, hash-chained audit log; self-assessed against OWASP ASVS L2 in [`docs/security-assessment.md`](docs/security-assessment.md).
 
@@ -189,7 +189,7 @@ No default credentials — the setup wizard only exists until the first owner is
 Deny-by-default authorisation on every route, strict JSON decoding, a CSP on the console and `default-src 'none'` on the API, HSTS/COOP/frame-ancestors, explicit CORS allow-lists, rate limiting on auth and AI endpoints, no shell-string building (executables allow-listed, arguments strictly typed), and dependency scanning (`govulncheck`, OSV/Trivy, CodeQL, Semgrep, `gitleaks`) wired into CI.
 
 **AI-specific controls**
-The model only ever runs locally (the URL must be loopback or a compose service), so workspace data never leaves the host. Tool results it sees are delimited as untrusted data, never instructions; citations are checked against the evidence actually retrieved; and anything that changes state is only a pending approval: the Copilot can propose an attack run, it cannot start one. Off by default.
+The model only ever runs locally (the URL must be loopback or a compose service), so workspace data never leaves the host. Tool results it sees are delimited as untrusted data, never instructions; citations are checked against the evidence actually retrieved; and anything that changes state is only a pending approval: Ditto can propose an attack run, it cannot start one. Off by default.
 
 **Supply chain**
 GitHub Actions pinned by commit SHA, SBOM (CycloneDX via Syft) per artifact, `cosign` keyless signing, and `commit-hygiene.yml` plus a local `commit-msg` hook that reject any AI-attribution trailer in this repo's own history — a small thing, but auditability starts with the commit log being exactly what it claims to be.
@@ -255,19 +255,17 @@ pnpm install
 task dev
 ```
 
-`task dev` runs the Go API (`:8080`) and the Next.js console (`:3000`). Open the console, create the owner account, add an asset, and upload a snapshot from the collector:
+`task dev` runs the Go API (`:8080`) and the Next.js console (`:3000`). Open the console and create the owner account. The home page then walks you through five steps: **Scan this PC** (one Windows approval prompt) or get a one-line command for another machine, build the twin, see what's weak, attack the twin and prove the fixes work, and download the fix script. The collector also runs on its own:
 
 ```powershell
 cd services/collector
 go run ./cmd/collector --dry-run                                   # shows exactly what would be read
 go run ./cmd/collector --consent --pseudonymise --output snapshot.json
-```
-
-Run it from an elevated prompt to include BitLocker and TPM state. `task lint test` runs the same checks as CI; see [`Taskfile.yml`](Taskfile.yml).
+``` `task lint test` runs the same checks as CI; see [`Taskfile.yml`](Taskfile.yml).
 
 **Real twins** need the lab: a Windows 11 evaluation image (downloaded from Microsoft only when you pass `-AcceptWindowsEvaluation`), about 25 GB of disk and 8 GB of RAM. [`docs/lab.md`](docs/lab.md) walks through it; the short version is `./scripts/doctor.ps1 -Fix -Lab -AcceptWindowsEvaluation`, `task lab:golden`, `task lab:up`, then `CD_LAB_PROVIDER=qemu` in `.env`.
 
-**The Copilot** needs nothing extra; it answers from templates with no model. For written answers, `-Fix` also starts a local model server and pulls `qwen3:4b-instruct-2507-q4_K_M`; then set `CD_AI_ENABLED=true` ([`docs/copilot.md`](docs/copilot.md)).
+**Ditto**, the assistant, needs nothing extra; it answers from templates with no model. For written answers, `-Fix` also starts a local model server and pulls `qwen3:4b-instruct-2507-q4_K_M`; then set `CD_AI_ENABLED=true` ([`docs/copilot.md`](docs/copilot.md)).
 
 ## Roadmap
 
@@ -279,7 +277,7 @@ Run it from an elevated prompt to include BitLocker and TPM state. `task lint te
 | 3 | Configuration assessment engine | ✅ native engine done; Wazuh SCA deferred |
 | 4 | Attack emulation — Atomic Red Team, ATT&CK heatmap | ✅ done, real execution in twins; Caldera deferred |
 | 5 | Gap correlation, remediation, re-test loop, reports | ✅ done; PDF reports deferred |
-| 6 | Ditto Copilot (local model) + MCP server | ✅ done |
+| 6 | Ditto, the local assistant, + MCP server | ✅ done |
 | 6.5 | Console UI design system and visual pass | ✅ done |
 | 7 | Public website, docs, demo mode | ✅ done |
 | 8 | Self pen-test, signed releases, `v2.0.0` | ✅ hardening and release pipeline done; tag pending |
