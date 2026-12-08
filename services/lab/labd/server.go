@@ -108,9 +108,12 @@ func (a *API) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeout := time.Duration(req.TimeoutSecs) * time.Second
-	if timeout <= 0 || timeout > 15*time.Minute {
+	// The agent stops a job two lifetimes after it was issued, so waiting
+	// longer than that is pointless; anything else asked for is clamped.
+	if timeout <= 0 {
 		timeout = 5 * time.Minute
 	}
+	timeout = min(timeout, 2*protocol.MaxJobLifetime)
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	res, err := mb.Deliver(ctx, req.JobID, req.Job)

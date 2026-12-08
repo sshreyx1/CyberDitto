@@ -62,7 +62,7 @@ func New(baseURL, token, keyFile string, log *slog.Logger) (*Provider, error) {
 		return nil, err
 	}
 	return &Provider{baseURL: strings.TrimRight(baseURL, "/"), token: token, key: key,
-		http: &http.Client{Timeout: 20 * time.Minute}, log: log, now: time.Now}, nil
+		http: &http.Client{Timeout: 25 * time.Minute}, log: log, now: time.Now}, nil
 }
 
 func loadOrCreateKey(path string) (ed25519.PrivateKey, error) {
