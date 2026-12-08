@@ -259,7 +259,7 @@ func TestCompareWithThePreviousAssessment(t *testing.T) {
 		}
 	}
 	if summary == nil || summary.RefID != h.assessment.String()+".."+newer.ID.String() || !strings.Contains(summary.Detail, "improved") {
-		t.Fatalf("no before→after summary: %+v", m.Evidence)
+		t.Fatalf("no before→after summary: %+v | %s | %+v", m.Evidence, m.Content, m.ToolTrace)
 	}
 }
 
@@ -282,5 +282,31 @@ func TestAuditTrail(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("no %s audit event", want)
 		}
+	}
+}
+
+// The cited template answer is sent before the model starts, so the user
+// reads an answer at once instead of waiting for a slow local model.
+func TestDraftArrivesBeforeTheModel(t *testing.T) {
+	h := newHarness(t, Config{}, true)
+	h.llm.Reply = citeAll
+	_, events := h.ask(t, h.thread(t), "summarise my posture", copilot.PageContext{})
+	types := eventTypes(events)
+	draft, status, token := -1, -1, -1
+	for i, typ := range types {
+		switch {
+		case typ == "draft" && draft < 0:
+			draft = i
+		case typ == "status" && status < 0:
+			status = i
+		case typ == "token" && token < 0:
+			token = i
+		}
+	}
+	if draft < 0 || status < draft || token < status {
+		t.Fatalf("events = %v: want draft, then status, then the model's tokens", types)
+	}
+	if text, _ := events[draft].Data.(string); !strings.Contains(text, "[E1]") {
+		t.Fatalf("draft is not a cited answer: %q", text)
 	}
 }

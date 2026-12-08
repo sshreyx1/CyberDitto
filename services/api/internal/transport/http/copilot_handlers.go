@@ -200,7 +200,7 @@ func (h *copilotHandlers) sendMessage(w http.ResponseWriter, r *http.Request) {
 func writeCopilotEvent(w http.ResponseWriter, e appcopilot.Event) {
 	var data any
 	switch e.Type {
-	case "token":
+	case "token", "draft":
 		s, _ := e.Data.(string)
 		data = map[string]any{"text": s}
 	case "reset":

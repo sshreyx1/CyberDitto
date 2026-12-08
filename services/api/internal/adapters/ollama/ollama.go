@@ -129,10 +129,12 @@ func newTransport(allowRemote bool) *http.Transport {
 		}
 	}
 	return &http.Transport{
-		DialContext:           d.DialContext,
-		ResponseHeaderTimeout: 2 * time.Minute, // a cold model load can take a while
-		MaxIdleConns:          4,
-		IdleConnTimeout:       90 * time.Second,
+		DialContext: d.DialContext,
+		// No ResponseHeaderTimeout: on a CPU, loading the model and reading
+		// the prompt can take minutes before the first byte. The caller's
+		// context (the Copilot's turn timeout) bounds the whole request.
+		MaxIdleConns:    4,
+		IdleConnTimeout: 90 * time.Second,
 	}
 }
 
@@ -157,6 +159,34 @@ type chatRequest struct {
 	// trace; the Copilot only wants the answer.
 	Think   bool        `json:"think"`
 	Options chatOptions `json:"options"`
+	// KeepAlive keeps the model loaded between questions, so only the
+	// first one after a quiet spell pays for loading it.
+	KeepAlive string `json:"keep_alive,omitempty"`
+}
+
+// keepAlive is how long the model stays loaded after a request.
+const keepAlive = "30m"
+
+// Warm loads the model into memory (an empty generate request), so the
+// first real question doesn't wait for it. Errors are ignored by callers:
+// a cold model still answers, just later.
+func (c *Client) Warm(ctx context.Context) error {
+	payload, _ := json.Marshal(map[string]any{"model": c.model, "keep_alive": keepAlive})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.String()+"/api/generate", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("ollama: warm-up returned %d", resp.StatusCode)
+	}
+	return nil
 }
 
 type chatChunk struct {
@@ -174,7 +204,7 @@ type chatChunk struct {
 
 // Chat streams a completion from POST /api/chat.
 func (c *Client) Chat(ctx context.Context, req ports.ChatRequest, onToken func(string) error) (ports.ChatResult, error) {
-	body := chatRequest{Model: c.model, Stream: true, Think: false,
+	body := chatRequest{Model: c.model, Stream: true, Think: false, KeepAlive: keepAlive,
 		Options: chatOptions{Temperature: req.Temperature, NumPredict: req.MaxTokens}}
 	for _, m := range req.Messages {
 		body.Messages = append(body.Messages, chatMessage{Role: m.Role, Content: m.Content})

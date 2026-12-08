@@ -82,7 +82,7 @@ var DefaultConfig = Config{
 	// 400-token answer plus prompt processing fits in 180 s; on a GPU it
 	// takes seconds. Past the timeout the template answer is used.
 	MaxToolCalls: 6, Timeout: 180 * time.Second, DailyTokenBudget: 200_000,
-	RateLimit: 12, RateWindow: time.Minute, MaxAnswerTokens: 400, Temperature: 0.2,
+	RateLimit: 12, RateWindow: time.Minute, MaxAnswerTokens: 320, Temperature: 0.2,
 }
 
 // Deps are the Copilot's collaborators. LLM may be nil (template only).
@@ -273,8 +273,15 @@ func (s *Service) ownThread(ctx context.Context, a Actor, id uuid.UUID) (copilot
 
 // Event is one server-sent event of a turn.
 type Event struct {
-	Type string // intent | tool | evidence | token | done | error
+	// intent | tool | evidence | draft | status | token | reset | done | error
+	Type string
 	Data any
+}
+
+// TurnStatus says what a turn is waiting on, so the console can show it.
+type TurnStatus struct {
+	Stage string `json:"stage"` // rewriting: the local model is rewriting the draft
+	Model string `json:"model,omitempty"`
 }
 
 // Done is the final event's payload.
@@ -428,6 +435,11 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 	content := draft
 	reply.Meta.Narrator = "template"
 	if useLLM {
+		// The template answer is complete and cited: show it at once, and
+		// let the local model's rewrite replace it when (and if) it passes
+		// the same checks. On a CPU that rewrite can take a minute.
+		emit(Event{Type: "draft", Data: p.Reverse(draft)})
+		emit(Event{Type: "status", Data: TurnStatus{Stage: "rewriting", Model: s.d.LLM.Model()}})
 		msgs := copilot.BuildPrompt(copilot.PromptInput{
 			Question: p.Apply(question), Intent: reply.Intent, Evidence: masked, Draft: draft, Nonce: nonce(),
 		})
@@ -461,19 +473,19 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 			if streamed {
 				emit(Event{Type: "reset", Data: nil})
 			}
-			emit(Event{Type: "token", Data: draft})
+			emit(Event{Type: "token", Data: p.Reverse(draft)})
 		case answer == "":
 			reply.Meta.FallbackReason = "local model returned an empty answer"
 			emit(Event{Type: "reset", Data: nil})
-			emit(Event{Type: "token", Data: draft})
+			emit(Event{Type: "token", Data: p.Reverse(draft)})
 		case result.Truncated:
 			reply.Meta.FallbackReason = "local model's answer was cut off at the token limit"
 			emit(Event{Type: "reset", Data: nil})
-			emit(Event{Type: "token", Data: draft})
+			emit(Event{Type: "token", Data: p.Reverse(draft)})
 		case uncited:
 			reply.Meta.FallbackReason = "local model's answer cited none of the evidence"
 			emit(Event{Type: "reset", Data: nil})
-			emit(Event{Type: "token", Data: draft})
+			emit(Event{Type: "token", Data: p.Reverse(draft)})
 		default:
 			content, reply.Meta.Narrator = answer, "llm"
 			if rewrote {
@@ -485,7 +497,7 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 		reply.Model = result.Model
 		reply.PromptTokens, reply.CompletionTokens = result.PromptTokens, result.CompletionTokens
 	} else {
-		emit(Event{Type: "token", Data: draft})
+		emit(Event{Type: "token", Data: p.Reverse(draft)})
 	}
 
 	grounded = grounded && len(evidence) > 0
