@@ -5,7 +5,12 @@ package twin
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -83,16 +88,19 @@ func CanTransition(from, to State) bool {
 // to exist yet (Assets/Snapshots upload is still unbuilt — see
 // docs/PROGRESS.md), so callers may pass any UUID until that lands.
 type Twin struct {
-	ID            uuid.UUID
-	WorkspaceID   uuid.UUID
-	SnapshotID    uuid.UUID
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	SnapshotID  uuid.UUID
+	// Name is how people tell twins apart: "<asset> · twin N" unless
+	// someone renamed it.
+	Name          string
 	Provider      string
 	State         State
 	FidelityScore *float64
 	// FidelityReport is the JSON fidelity.Report behind FidelityScore.
 	FidelityReport json.RawMessage
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Event is one lifecycle step, persisted and streamed to the browser over
@@ -105,4 +113,33 @@ type Event struct {
 	State     State
 	Message   string
 	CreatedAt time.Time
+}
+
+// ErrInvalidName: a twin name must be 1–80 printable characters.
+var ErrInvalidName = errors.New("a twin name must be 1 to 80 characters with no control characters")
+
+// NormaliseName trims a proposed twin name and checks it.
+func NormaliseName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 80 {
+		return "", ErrInvalidName
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", ErrInvalidName
+		}
+	}
+	return name, nil
+}
+
+// DefaultName is "<asset> · twin N", N counting the asset's twins.
+func DefaultName(assetName string, n int) string {
+	base := strings.TrimSpace(assetName)
+	if base == "" {
+		base = "Twin"
+	}
+	if r := []rune(base); len(r) > 60 {
+		base = string(r[:60])
+	}
+	return fmt.Sprintf("%s · twin %d", base, n)
 }

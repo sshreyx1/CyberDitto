@@ -81,6 +81,19 @@ func (r *TwinRepo) UpdateState(ctx context.Context, workspaceID, id uuid.UUID, s
 	return twinFromRow(row), nil
 }
 
+func (r *TwinRepo) Rename(ctx context.Context, workspaceID, id uuid.UUID, name string) (twin.Twin, error) {
+	var row pgdb.Twin
+	err := withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
+		var err error
+		row, err = q.RenameTwin(ctx, pgdb.RenameTwinParams{ID: id, WorkspaceID: workspaceID, Name: name})
+		return err
+	})
+	if err != nil {
+		return twin.Twin{}, notFound(err)
+	}
+	return twinFromRow(row), nil
+}
+
 func (r *TwinRepo) UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error) {
 	var num pgtype.Numeric
 	if score != nil {
@@ -144,7 +157,7 @@ func (r *TwinRepo) ListEvents(ctx context.Context, workspaceID, twinID uuid.UUID
 
 func twinFromRow(row pgdb.Twin) twin.Twin {
 	t := twin.Twin{
-		ID: row.ID, WorkspaceID: row.WorkspaceID, SnapshotID: row.SnapshotID,
+		ID: row.ID, WorkspaceID: row.WorkspaceID, SnapshotID: row.SnapshotID, Name: row.Name,
 		Provider: row.Provider, State: twin.State(row.State),
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 		FidelityReport: row.FidelityReport,

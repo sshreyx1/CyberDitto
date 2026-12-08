@@ -29,3 +29,8 @@ VALUES ($1, $2, $3, $4, $5) RETURNING *;
 SELECT * FROM twin_events
 WHERE twin_id = $1 AND workspace_id = $2 AND sequence > $3
 ORDER BY sequence;
+
+-- name: RenameTwin :one
+UPDATE twins SET name = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;

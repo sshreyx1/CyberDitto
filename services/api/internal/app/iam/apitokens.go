@@ -35,6 +35,19 @@ func (s *Service) WithAPITokens(repo ports.APITokenRepository) *Service {
 // plaintext exactly once. Only a session can mint tokens: a token can
 // never be used to extend its own reach or lifetime.
 func (s *Service) CreateAPIToken(ctx context.Context, ac *AuthContext, name string, ttl time.Duration) (string, iam.APIToken, error) {
+	return s.createToken(ctx, ac, name, ttl, iam.ScopeRead)
+}
+
+// CreateUploadToken mints a token that can only upload snapshots, for a
+// collector on another machine. It is short-lived by default.
+func (s *Service) CreateUploadToken(ctx context.Context, ac *AuthContext, name string, ttl time.Duration) (string, iam.APIToken, error) {
+	if ttl == 0 {
+		ttl = 24 * time.Hour
+	}
+	return s.createToken(ctx, ac, name, ttl, iam.ScopeUpload)
+}
+
+func (s *Service) createToken(ctx context.Context, ac *AuthContext, name string, ttl time.Duration, scope iam.Scope) (string, iam.APIToken, error) {
 	if s.apiTokens == nil {
 		return "", iam.APIToken{}, ErrAPITokensDisabled
 	}
@@ -58,7 +71,7 @@ func (s *Service) CreateAPIToken(ctx context.Context, ac *AuthContext, name stri
 	raw = iam.APITokenPrefix + raw
 	t, err := s.apiTokens.CreateAPIToken(ctx, iam.APIToken{
 		WorkspaceID: ac.Membership.WorkspaceID, UserID: ac.User.ID, Name: name,
-		TokenHash: hashToken(raw), Scope: iam.ScopeRead, ExpiresAt: s.now().Add(ttl),
+		TokenHash: hashToken(raw), Scope: scope, ExpiresAt: s.now().Add(ttl),
 	})
 	if err != nil {
 		return "", iam.APIToken{}, err

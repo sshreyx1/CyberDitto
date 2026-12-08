@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
+	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
@@ -18,7 +20,27 @@ import (
 const snapshotDigestHeader = "X-Snapshot-SHA256"
 
 type assetHandlers struct {
-	svc *appassets.Service
+	svc         *appassets.Service
+	assessments *appassessments.Service // assesses each new snapshot; nil skips
+}
+
+// autoAssess evaluates a snapshot as soon as it arrives, so its results
+// are waiting when someone opens the asset. A failure here is not the
+// upload's failure: the snapshot is stored either way and can be
+// assessed by hand.
+func autoAssess(r *http.Request, svc *appassessments.Service, snap asset.Snapshot, out map[string]any) {
+	if svc == nil {
+		return
+	}
+	ac := authFromContext(r.Context())
+	id := snap.ID
+	a, err := svc.Run(r.Context(), ac.User.ID, ac.Membership.WorkspaceID, appassessments.Target{SnapshotID: &id})
+	if err != nil {
+		slog.Warn("automatic assessment failed", "snapshot", snap.ID, "error", err)
+		return
+	}
+	out["assessment_id"] = a.ID
+	out["score"] = a.Score
 }
 
 func assetResponse(a asset.Asset) map[string]any {
@@ -150,7 +172,9 @@ func (h *assetHandlers) uploadSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snap.Data = nil
-	writeJSON(w, http.StatusCreated, snapshotResponse(snap))
+	out := snapshotResponse(snap)
+	autoAssess(r, h.assessments, snap, out)
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (h *assetHandlers) listSnapshots(w http.ResponseWriter, r *http.Request) {

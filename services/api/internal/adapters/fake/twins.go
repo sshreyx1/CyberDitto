@@ -75,6 +75,18 @@ func (r *TwinRepo) UpdateState(ctx context.Context, workspaceID, id uuid.UUID, s
 	return t, nil
 }
 
+func (r *TwinRepo) Rename(ctx context.Context, workspaceID, id uuid.UUID, name string) (twin.Twin, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.twins[id]
+	if !ok || t.WorkspaceID != workspaceID {
+		return twin.Twin{}, errNotFound
+	}
+	t.Name, t.UpdatedAt = name, time.Now()
+	r.twins[id] = t
+	return t, nil
+}
+
 func (r *TwinRepo) UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

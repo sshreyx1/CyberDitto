@@ -23,6 +23,7 @@ func twinResponse(t twin.Twin) map[string]any {
 		"id":              t.ID,
 		"workspace_id":    t.WorkspaceID,
 		"snapshot_id":     t.SnapshotID,
+		"name":            t.Name,
 		"provider":        t.Provider,
 		"state":           t.State,
 		"fidelity_score":  t.FidelityScore,
@@ -40,6 +41,8 @@ func writeTwinError(w http.ResponseWriter, err error) {
 		writeProblem(w, http.StatusUnprocessableEntity, "snapshot not found", "snapshot_id does not reference a snapshot in this workspace")
 	case errors.Is(err, ports.ErrNotFound):
 		writeProblem(w, http.StatusNotFound, "twin not found", "")
+	case errors.Is(err, twin.ErrInvalidName):
+		writeProblem(w, http.StatusBadRequest, "invalid twin name", err.Error())
 	default:
 		writeProblem(w, http.StatusInternalServerError, "request failed", "")
 	}
@@ -109,6 +112,31 @@ func (h *twinHandlers) start(w http.ResponseWriter, r *http.Request) {
 func (h *twinHandlers) stop(w http.ResponseWriter, r *http.Request) { h.doTransition(w, r, h.svc.Stop) }
 func (h *twinHandlers) destroy(w http.ResponseWriter, r *http.Request) {
 	h.doTransition(w, r, h.svc.Destroy)
+}
+
+type renameTwinRequest struct {
+	Name string `json:"name"`
+}
+
+func (h *twinHandlers) rename(w http.ResponseWriter, r *http.Request) {
+	ac := authFromContext(r.Context())
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req renameTwinRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid request body", err.Error())
+		return
+	}
+	t, err := h.svc.Rename(r.Context(), ac.User.ID, ac.Membership.WorkspaceID, id, req.Name)
+	if err != nil {
+		writeTwinError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, twinResponse(t))
 }
 
 func (h *twinHandlers) doTransition(w http.ResponseWriter, r *http.Request, op twinOp) {

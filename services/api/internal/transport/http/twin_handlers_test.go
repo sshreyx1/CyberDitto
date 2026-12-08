@@ -168,3 +168,45 @@ func TestTwinEvents_ResumesAfterLastEventID(t *testing.T) {
 		t.Errorf("resume after Last-Event-ID 3 should replay 4 and 5:\n%s", out)
 	}
 }
+
+func TestTwinNames_DefaultAndRename(t *testing.T) {
+	router, cookies := setupAs(t, iam.RoleOwner, true)
+	id := createTwin(t, router, cookies)
+
+	rec := doJSON(t, router, http.MethodGet, "/api/v1/twins/"+id, nil, cookies)
+	var got struct {
+		Name string `json:"name"`
+	}
+	_ = json.NewDecoder(rec.Body).Decode(&got)
+	if !strings.Contains(got.Name, "twin 1") {
+		t.Fatalf("default name = %q, want it to end in %q", got.Name, "twin 1")
+	}
+
+	rec = doJSON(t, router, http.MethodPatch, "/api/v1/twins/"+id, map[string]string{"name": "  Finance laptop  "}, cookies)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	_ = json.NewDecoder(rec.Body).Decode(&got)
+	if got.Name != "Finance laptop" {
+		t.Fatalf("renamed = %q, want %q", got.Name, "Finance laptop")
+	}
+
+	for _, bad := range []string{"", "   ", strings.Repeat("x", 81)} {
+		rec = doJSON(t, router, http.MethodPatch, "/api/v1/twins/"+id, map[string]string{"name": bad}, cookies)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("rename to %q: status = %d, want 400", bad, rec.Code)
+		}
+	}
+	rec = doJSON(t, router, http.MethodPatch, "/api/v1/twins/"+uuid.NewString(), map[string]string{"name": "x"}, cookies)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("rename unknown twin: status = %d, want 404", rec.Code)
+	}
+}
+
+func TestTwinRename_ViewerForbidden(t *testing.T) {
+	router, cookies := setupAs(t, iam.RoleViewer, true)
+	rec := doJSON(t, router, http.MethodPatch, "/api/v1/twins/"+uuid.NewString(), map[string]string{"name": "x"}, cookies)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer rename: status = %d, want 403", rec.Code)
+	}
+}

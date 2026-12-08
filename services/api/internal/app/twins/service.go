@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -47,7 +48,8 @@ func NewService(repo ports.TwinRepository, snapshots ports.AssetRepository, prov
 // Create records a new twin for an existing snapshot and starts its build
 // in the background, returning as soon as the Requested record exists.
 func (s *Service) Create(ctx context.Context, actorID, workspaceID, snapshotID uuid.UUID) (twin.Twin, error) {
-	if _, err := s.snapshots.GetSnapshot(ctx, workspaceID, snapshotID); err != nil {
+	snap, err := s.snapshots.GetSnapshot(ctx, workspaceID, snapshotID)
+	if err != nil {
 		if errors.Is(err, ports.ErrNotFound) {
 			return twin.Twin{}, ErrSnapshotNotFound
 		}
@@ -57,6 +59,9 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, snapshotID u
 	t, err := s.repo.Create(ctx, workspaceID, snapshotID, s.providerName)
 	if err != nil {
 		return twin.Twin{}, fmt.Errorf("twins: create: %w", err)
+	}
+	if named, err := s.repo.Rename(ctx, workspaceID, t.ID, s.defaultName(ctx, workspaceID, snap.AssetID)); err == nil {
+		t = named
 	}
 
 	if _, err := s.audit.Record(ctx, workspaceID, &actorID, "twin.create", "twin", t.ID.String(),
@@ -69,6 +74,41 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, snapshotID u
 	// values.
 	go s.runBuild(context.WithoutCancel(ctx), t)
 
+	return t, nil
+}
+
+// defaultName is "<asset> · twin N", N one more than the asset's twins.
+func (s *Service) defaultName(ctx context.Context, workspaceID, assetID uuid.UUID) string {
+	a, err := s.snapshots.GetAsset(ctx, workspaceID, assetID)
+	if err != nil {
+		return twin.DefaultName("", 1)
+	}
+	n := 1
+	if all, err := s.repo.List(ctx, workspaceID); err == nil {
+		prefix := twin.DefaultName(a.Name, 0)
+		prefix = prefix[:len(prefix)-1] // "<asset> · twin "
+		for _, t := range all {
+			if strings.HasPrefix(t.Name, prefix) {
+				n++
+			}
+		}
+	}
+	return twin.DefaultName(a.Name, n)
+}
+
+// Rename gives a twin a new name.
+func (s *Service) Rename(ctx context.Context, actorID, workspaceID, id uuid.UUID, name string) (twin.Twin, error) {
+	name, err := twin.NormaliseName(name)
+	if err != nil {
+		return twin.Twin{}, err
+	}
+	t, err := s.repo.Rename(ctx, workspaceID, id, name)
+	if err != nil {
+		return twin.Twin{}, err
+	}
+	if _, err := s.audit.Record(ctx, workspaceID, &actorID, "twin.rename", "twin", id.String(), map[string]any{"name": name}); err != nil {
+		return twin.Twin{}, err
+	}
 	return t, nil
 }
 

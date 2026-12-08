@@ -13,6 +13,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/argon2"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/atomic"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/fake"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/localscan"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/ollama"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/qemulab"
@@ -110,6 +111,18 @@ func main() {
 		Runs: emulationSvc, Twins: twinsSvc, Assets: assetsSvc, Catalog: catalog, Starter: emulationSvc,
 	}, copilotConfig())
 
+	// "Scan this PC": the collector, run elevated after the person at this
+	// machine approves the Windows prompt. Off with CD_LOCAL_SCAN=false.
+	collectorPath := localscan.FindCollector(os.Getenv("CD_COLLECTOR_PATH"))
+	scanner := localscan.Scanner{
+		CollectorPath: collectorPath,
+		DataDir:       getenv("CD_DATA_DIR", ".data"),
+		Disabled:      os.Getenv("CD_LOCAL_SCAN") == "false",
+	}
+	if ok, reason := scanner.Available(); !ok {
+		slog.Info("scan this PC unavailable", "reason", reason)
+	}
+
 	router := transporthttp.NewRouter(transporthttp.Deps{
 		IAM:            iamSvc,
 		Assets:         assetsSvc,
@@ -123,6 +136,8 @@ func main() {
 		Secure:         secure,
 		AllowedOrigins: allowedOrigins,
 		TrustedProxies: trustedProxies,
+		LocalScan:      scanner,
+		CollectorPath:  collectorPath,
 	})
 
 	srv := &http.Server{
@@ -188,6 +203,14 @@ func copilotLLM() ports.LLM {
 			os.Exit(1)
 		}
 		slog.Info("Copilot using a local model", "url", getenv("CD_AI_LOCAL_URL", ollama.DefaultURL), "model", llm.Model())
+		// Load the model now rather than on the first question.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			defer cancel()
+			if err := llm.Warm(ctx); err != nil {
+				slog.Info("local model warm-up skipped", "error", err)
+			}
+		}()
 		return llm
 	default:
 		slog.Error("unsupported CD_AI_PROVIDER (local or off)", "provider", p)

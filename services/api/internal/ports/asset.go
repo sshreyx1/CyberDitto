@@ -24,3 +24,15 @@ type AssetRepository interface {
 	ListSnapshots(ctx context.Context, workspaceID, assetID uuid.UUID) ([]asset.Snapshot, error)
 	GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) (asset.Snapshot, error)
 }
+
+// LocalScanner runs the collector on the API's own machine.
+type LocalScanner interface {
+	// Available says whether a local scan can run here, and if not why.
+	Available() (bool, string)
+	// Scan runs the collector (elevated, after the person at the machine
+	// approves) and returns the snapshot JSON it wrote.
+	Scan(ctx context.Context) ([]byte, error)
+}
+
+// ErrScanDeclined: the person at the machine declined the elevation prompt.
+var ErrScanDeclined = errors.New("the administrator prompt was declined, so nothing was scanned")

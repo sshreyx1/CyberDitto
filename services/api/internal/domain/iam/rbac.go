@@ -19,15 +19,16 @@ const (
 	CapRunEmulation     Capability = "emulation:run"     // requires Approver, see Can
 	CapApplyRemediation Capability = "remediation:apply" // requires Approver, see Can
 	CapViewAuditLog     Capability = "audit:view"
-	CapUseCopilot       Capability = "copilot:use"   // ask Ditto Copilot (read-only tools; proposals need CapRunEmulation to approve)
-	CapManageTokens     Capability = "tokens:manage" // create/list/revoke one's own read-only API tokens
+	CapUseCopilot       Capability = "copilot:use"      // ask Ditto Copilot (read-only tools; proposals need CapRunEmulation to approve)
+	CapManageTokens     Capability = "tokens:manage"    // create/list/revoke one's own read-only API tokens
+	CapUploadSnapshots  Capability = "snapshots:upload" // send a collector snapshot for an existing asset
 )
 
 // roleCapabilities is the base grant per role, before the Approver overlay.
 var roleCapabilities = map[Role]map[Capability]bool{
 	RoleOwner: {
 		CapViewWorkspace: true, CapManageMembers: true,
-		CapManageAssets: true, CapViewAssets: true,
+		CapManageAssets: true, CapViewAssets: true, CapUploadSnapshots: true,
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
@@ -35,7 +36,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 	},
 	RoleAdmin: {
 		CapViewWorkspace: true, CapManageMembers: true,
-		CapManageAssets: true, CapViewAssets: true,
+		CapManageAssets: true, CapViewAssets: true, CapUploadSnapshots: true,
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
@@ -43,7 +44,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 	},
 	RoleAnalyst: {
 		CapViewWorkspace: true,
-		CapManageAssets:  true, CapViewAssets: true,
+		CapManageAssets:  true, CapViewAssets: true, CapUploadSnapshots: true,
 		CapManageTwins: true, CapViewTwins: true,
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
@@ -96,7 +97,12 @@ const (
 	// MCP server can read posture data and nothing else — not even ask the
 	// Copilot, mint tokens, or export anything that changes state.
 	ScopeRead Scope = "read"
+	// ScopeUpload allows only sending snapshots: the token a remote
+	// machine's collector uses to upload its own scan, and nothing else.
+	ScopeUpload Scope = "upload"
 )
+
+var uploadCapabilities = map[Capability]bool{CapUploadSnapshots: true}
 
 var readCapabilities = map[Capability]bool{
 	CapViewWorkspace: true, CapViewAssets: true, CapViewTwins: true,
@@ -113,6 +119,8 @@ func CanScoped(m Membership, scope Scope, cap Capability) bool {
 		return true
 	case ScopeRead:
 		return readCapabilities[cap]
+	case ScopeUpload:
+		return uploadCapabilities[cap]
 	default:
 		return false
 	}

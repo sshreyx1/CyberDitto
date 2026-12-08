@@ -21,6 +21,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 // maxRequestBodyBytes caps JSON request bodies (docs/MASTER_PLAN.md §6.3:
@@ -53,6 +54,10 @@ type Deps struct {
 	Copilot        *appcopilot.Service // nil or disabled: Copilot routes 404, status says disabled
 	Secure         bool                // true in prod (HTTPS); controls cookie Secure/__Host- and HSTS
 	AllowedOrigins []string
+	// LocalScan runs the collector on this machine ("Scan this PC"); nil
+	// hides the button. CollectorPath is served to other machines.
+	LocalScan     ports.LocalScanner
+	CollectorPath string
 	// TrustedProxies are reverse proxies whose X-Forwarded-For is believed
 	// (CD_TRUSTED_PROXIES); empty means use the TCP peer address only.
 	TrustedProxies []netip.Prefix
@@ -75,13 +80,18 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", auth.logout)
 	mux.Handle("GET /api/v1/me", requireAuth(http.HandlerFunc(auth.me)))
 
-	as := &assetHandlers{svc: deps.Assets}
+	as := &assetHandlers{svc: deps.Assets, assessments: deps.Assessments}
 	mux.Handle("POST /api/v1/assets", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.create)))
 	mux.Handle("GET /api/v1/assets", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.list)))
 	mux.Handle("GET /api/v1/assets/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.get)))
-	mux.Handle("POST /api/v1/assets/{id}/snapshots", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.uploadSnapshot)))
+	mux.Handle("POST /api/v1/assets/{id}/snapshots", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(as.uploadSnapshot)))
 	mux.Handle("GET /api/v1/assets/{id}/snapshots", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.listSnapshots)))
 	mux.Handle("GET /api/v1/snapshots/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.getSnapshot)))
+
+	sc := &scanHandlers{assets: deps.Assets, assessments: deps.Assessments, scanner: deps.LocalScan, collectorPath: deps.CollectorPath}
+	mux.Handle("GET /api/v1/scan/status", requireCapability(iam.CapViewAssets)(http.HandlerFunc(sc.status)))
+	mux.Handle("POST /api/v1/assets/{id}/scan-local", requireCapability(iam.CapManageAssets)(http.HandlerFunc(sc.scanLocal)))
+	mux.Handle("GET /api/v1/collector/download", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(sc.collector)))
 
 	ah := &assessmentHandlers{svc: deps.Assessments}
 	mux.Handle("POST /api/v1/assessments", requireCapability(iam.CapRunAssessment)(http.HandlerFunc(ah.run)))
@@ -109,6 +119,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/twins", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.create)))
 	mux.Handle("GET /api/v1/twins", requireCapability(iam.CapViewTwins)(http.HandlerFunc(tw.list)))
 	mux.Handle("GET /api/v1/twins/{id}", requireCapability(iam.CapViewTwins)(http.HandlerFunc(tw.get)))
+	mux.Handle("PATCH /api/v1/twins/{id}", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.rename)))
 	mux.Handle("GET /api/v1/twins/{id}/events", requireCapability(iam.CapViewTwins)(http.HandlerFunc(tw.events)))
 	mux.Handle("POST /api/v1/twins/{id}/start", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.start)))
 	mux.Handle("POST /api/v1/twins/{id}/stop", requireCapability(iam.CapManageTwins)(http.HandlerFunc(tw.stop)))

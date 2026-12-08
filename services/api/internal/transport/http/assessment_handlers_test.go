@@ -54,8 +54,9 @@ func TestAssessments_RunOnSnapshotAndTwin(t *testing.T) {
 		Assessments []assessmentBody `json:"assessments"`
 	}
 	_ = json.NewDecoder(rec.Body).Decode(&list)
-	if len(list.Assessments) != 1 || list.Assessments[0].Findings != nil {
-		t.Fatalf("list = %+v, want one summary without findings", list.Assessments)
+	// Two: the one run automatically when the snapshot arrived, and this one.
+	if len(list.Assessments) != 2 || list.Assessments[0].Findings != nil {
+		t.Fatalf("list = %+v, want two summaries without findings", list.Assessments)
 	}
 
 	// A twin that hasn't finished building can't be assessed yet.
@@ -134,8 +135,9 @@ func TestAssessments_HistoryAndDiff(t *testing.T) {
 		Assessments []assessmentBody `json:"assessments"`
 	}
 	_ = json.NewDecoder(rec.Body).Decode(&hist)
-	if len(hist.Assessments) != 2 {
-		t.Fatalf("history = %d assessments, want 2", len(hist.Assessments))
+	// Each upload was also assessed automatically.
+	if len(hist.Assessments) != 4 {
+		t.Fatalf("history = %d assessments, want 4", len(hist.Assessments))
 	}
 
 	rec = doJSON(t, router, http.MethodGet, "/api/v1/assessments/"+v2+"/diff?against="+v1, nil, cookies)

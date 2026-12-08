@@ -37,6 +37,9 @@ func writeTokenError(w http.ResponseWriter, err error) {
 type createTokenRequest struct {
 	Name          string `json:"name"`
 	ExpiresInDays int    `json:"expires_in_days"`
+	// Scope is "read" (default) or "upload" (a collector on another
+	// machine sending its snapshot).
+	Scope string `json:"scope,omitempty"`
 }
 
 // create returns the plaintext token exactly once.
@@ -49,7 +52,16 @@ func (h *tokenHandlers) create(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "invalid token request", appiam.ErrInvalidTokenTTL.Error())
 		return
 	}
-	raw, t, err := h.svc.CreateAPIToken(r.Context(), authFromContext(r.Context()), req.Name, time.Duration(req.ExpiresInDays)*24*time.Hour)
+	create := h.svc.CreateAPIToken
+	switch req.Scope {
+	case "", string(iam.ScopeRead):
+	case string(iam.ScopeUpload):
+		create = h.svc.CreateUploadToken
+	default:
+		writeProblem(w, http.StatusBadRequest, "invalid token request", "scope must be read or upload")
+		return
+	}
+	raw, t, err := create(r.Context(), authFromContext(r.Context()), req.Name, time.Duration(req.ExpiresInDays)*24*time.Hour)
 	if err != nil {
 		writeTokenError(w, err)
 		return

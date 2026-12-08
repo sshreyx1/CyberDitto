@@ -14,7 +14,7 @@ import (
 
 const createTwin = `-- name: CreateTwin :one
 INSERT INTO twins (workspace_id, snapshot_id, provider, state)
-VALUES ($1, $2, $3, $4) RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
+VALUES ($1, $2, $3, $4) RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name
 `
 
 type CreateTwinParams struct {
@@ -42,12 +42,13 @@ func (q *Queries) CreateTwin(ctx context.Context, arg CreateTwinParams) (Twin, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FidelityReport,
+		&i.Name,
 	)
 	return i, err
 }
 
 const getTwin = `-- name: GetTwin :one
-SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report FROM twins WHERE id = $1 AND workspace_id = $2
+SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name FROM twins WHERE id = $1 AND workspace_id = $2
 `
 
 type GetTwinParams struct {
@@ -68,6 +69,7 @@ func (q *Queries) GetTwin(ctx context.Context, arg GetTwinParams) (Twin, error) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FidelityReport,
+		&i.Name,
 	)
 	return i, err
 }
@@ -147,7 +149,7 @@ func (q *Queries) ListTwinEvents(ctx context.Context, arg ListTwinEventsParams) 
 }
 
 const listTwins = `-- name: ListTwins :many
-SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report FROM twins WHERE workspace_id = $1 ORDER BY created_at DESC
+SELECT id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name FROM twins WHERE workspace_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin, error) {
@@ -169,6 +171,7 @@ func (q *Queries) ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FidelityReport,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
@@ -191,10 +194,40 @@ func (q *Queries) NextTwinEventSequence(ctx context.Context, twinID uuid.UUID) (
 	return column_1, err
 }
 
+const renameTwin = `-- name: RenameTwin :one
+UPDATE twins SET name = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name
+`
+
+type RenameTwinParams struct {
+	ID          uuid.UUID `json:"id"`
+	WorkspaceID uuid.UUID `json:"workspace_id"`
+	Name        string    `json:"name"`
+}
+
+func (q *Queries) RenameTwin(ctx context.Context, arg RenameTwinParams) (Twin, error) {
+	row := q.db.QueryRow(ctx, renameTwin, arg.ID, arg.WorkspaceID, arg.Name)
+	var i Twin
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SnapshotID,
+		&i.Provider,
+		&i.State,
+		&i.FidelityScore,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.FidelityReport,
+		&i.Name,
+	)
+	return i, err
+}
+
 const updateTwinFidelity = `-- name: UpdateTwinFidelity :one
 UPDATE twins SET fidelity_score = $3, fidelity_report = $4, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
+RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name
 `
 
 type UpdateTwinFidelityParams struct {
@@ -222,6 +255,7 @@ func (q *Queries) UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelity
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FidelityReport,
+		&i.Name,
 	)
 	return i, err
 }
@@ -229,7 +263,7 @@ func (q *Queries) UpdateTwinFidelity(ctx context.Context, arg UpdateTwinFidelity
 const updateTwinState = `-- name: UpdateTwinState :one
 UPDATE twins SET state = $3, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report
+RETURNING id, workspace_id, snapshot_id, provider, state, fidelity_score, created_at, updated_at, fidelity_report, name
 `
 
 type UpdateTwinStateParams struct {
@@ -251,6 +285,7 @@ func (q *Queries) UpdateTwinState(ctx context.Context, arg UpdateTwinStateParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FidelityReport,
+		&i.Name,
 	)
 	return i, err
 }
