@@ -116,6 +116,8 @@ type EmulationRun struct {
 	AuthorisationStatement string             `json:"authorisation_statement"`
 	CreatedAt              pgtype.Timestamptz `json:"created_at"`
 	FinishedAt             pgtype.Timestamptz `json:"finished_at"`
+	VerifyFixes            bool               `json:"verify_fixes"`
+	Verification           []byte             `json:"verification"`
 }
 
 type Finding struct {
@@ -158,6 +160,7 @@ type RunExecution struct {
 	FinishedAt  pgtype.Timestamptz `json:"finished_at"`
 	Seq         *int64             `json:"seq"`
 	Evidence    []byte             `json:"evidence"`
+	Phase       string             `json:"phase"`
 }
 
 type Session struct {
@@ -191,6 +194,7 @@ type Twin struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	FidelityReport []byte             `json:"fidelity_report"`
+	Name           string             `json:"name"`
 }
 
 type TwinEvent struct {

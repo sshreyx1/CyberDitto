@@ -41,6 +41,7 @@ func (r *RunRepo) Create(ctx context.Context, run emulation.Run) (emulation.Run,
 			CatalogSource: run.CatalogSource, CatalogCommit: run.CatalogCommit, Provider: run.Provider,
 			AuthorisedBy:           pgtype.UUID{Bytes: run.AuthorisedBy, Valid: run.AuthorisedBy != uuid.Nil},
 			AuthorisationStatement: run.AuthorisationStatement,
+			VerifyFixes:            run.VerifyFixes,
 		})
 		return err
 	})
@@ -56,7 +57,32 @@ func (r *RunRepo) AddExecution(ctx context.Context, workspaceID, runID uuid.UUID
 			WorkspaceID: workspaceID, RunID: runID, TestGuid: e.TestGUID, TechniqueID: e.TechniqueID,
 			TestName: e.TestName, RiskTier: string(e.RiskTier), Outcome: string(e.Outcome), Detail: e.Detail,
 			StartedAt: ts(e.StartedAt), FinishedAt: ts(e.FinishedAt), Evidence: e.Evidence,
+			Phase: string(phaseOf(e)),
 		})
+	})
+}
+
+func phaseOf(e emulation.Execution) emulation.Phase {
+	if e.Phase == "" {
+		return emulation.PhaseBefore
+	}
+	return e.Phase
+}
+
+func (r *RunRepo) SetVerification(ctx context.Context, workspaceID, runID uuid.UUID, v emulation.Verification) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("runs: encode verification: %w", err)
+	}
+	return withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
+		n, err := q.SetRunVerification(ctx, pgdb.SetRunVerificationParams{ID: runID, WorkspaceID: workspaceID, Verification: raw})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ports.ErrNotFound
+		}
+		return nil
 	})
 }
 
@@ -96,6 +122,7 @@ func (r *RunRepo) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation
 			TestGUID: e.TestGuid, TechniqueID: e.TechniqueID, TestName: e.TestName,
 			RiskTier: emulation.RiskTier(e.RiskTier), Outcome: emulation.Outcome(e.Outcome), Detail: e.Detail,
 			StartedAt: e.StartedAt.Time, FinishedAt: e.FinishedAt.Time, Evidence: e.Evidence,
+			Phase: emulation.Phase(e.Phase),
 		})
 	}
 	return run, nil
@@ -132,7 +159,14 @@ func runFromRow(row pgdb.EmulationRun) (emulation.Run, error) {
 		TestGUIDs: row.TestGuids, Status: emulation.RunStatus(row.Status), Detail: row.Detail,
 		Preflight: checks, CatalogSource: row.CatalogSource, CatalogCommit: row.CatalogCommit,
 		Provider: row.Provider, AuthorisationStatement: row.AuthorisationStatement,
-		CreatedAt: row.CreatedAt.Time,
+		CreatedAt: row.CreatedAt.Time, VerifyFixes: row.VerifyFixes,
+	}
+	if len(row.Verification) > 0 {
+		var v emulation.Verification
+		if err := json.Unmarshal(row.Verification, &v); err != nil {
+			return emulation.Run{}, fmt.Errorf("runs: decode verification: %w", err)
+		}
+		run.Verification = &v
 	}
 	if row.AuthorisedBy.Valid {
 		run.AuthorisedBy = uuid.UUID(row.AuthorisedBy.Bytes)

@@ -12,6 +12,9 @@ import (
 const (
 	MaxTestsPerRun = 25
 	MaxRunDuration = 30 * time.Minute
+	// MaxVerifyRunDuration bounds a run that also proves its fixes: two
+	// passes of tests, two collections, a revert and the fixes themselves.
+	MaxVerifyRunDuration = 90 * time.Minute
 	// MaxTestDuration bounds one test; the provider must enforce it.
 	MaxTestDuration = 2 * time.Minute
 )

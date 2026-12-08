@@ -10,8 +10,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/remediation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
+	"github.com/sshreyx1/cyberditto/services/lab/protocol"
 )
 
 var (
@@ -27,6 +30,9 @@ type Request struct {
 	ScenarioID   string
 	TestGUIDs    []string
 	Acknowledged bool
+	// VerifyFixes: after the tests, apply the reviewed fixes for the
+	// twin's failed controls and run the same tests again.
+	VerifyFixes bool
 }
 
 type activeRun struct {
@@ -115,7 +121,7 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		WorkspaceID: workspaceID, TwinID: tw.ID, ScenarioID: req.ScenarioID, TestGUIDs: guids,
 		Status: emulation.RunRunning, Preflight: checks,
 		CatalogSource: s.catalog.Source(), CatalogCommit: s.catalog.Commit(),
-		Provider: s.providerName, AuthorisedBy: actorID,
+		Provider: s.providerName, AuthorisedBy: actorID, VerifyFixes: req.VerifyFixes,
 	}
 	if req.Acknowledged {
 		run.AuthorisationStatement = emulation.AuthorisationStatement
@@ -146,7 +152,11 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		return stored, ErrPreflightFailed
 	}
 
-	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emulation.MaxRunDuration)
+	limit := emulation.MaxRunDuration
+	if req.VerifyFixes {
+		limit = emulation.MaxVerifyRunDuration
+	}
+	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 	ar := &activeRun{cancel: cancel, done: make(chan struct{})}
 	s.mu.Lock()
 	s.active[stored.ID] = ar
@@ -163,22 +173,24 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 	defer ar.cancel()
 	bg := context.WithoutCancel(ctx)
 
-	for i, t := range tests {
+	var v *emulation.Verification
+	var before []compliance.Finding
+	if run.VerifyFixes {
+		v = &emulation.Verification{Status: emulation.VerifyRunning, Detail: "reading the twin's configuration before any change"}
+		before = s.assessTwin(ctx, run, v, true)
+		s.saveVerification(bg, run, v)
+	}
+
+	execs := s.runTests(ctx, run, tests, emulation.PhaseBefore)
+
+	if v != nil && v.Status == emulation.VerifyRunning {
 		if ctx.Err() != nil {
-			for _, rest := range tests[i:] {
-				now := s.now()
-				_ = s.runs.AddExecution(bg, run.WorkspaceID, run.ID, emulation.Execution{
-					TestGUID: rest.GUID, TechniqueID: rest.TechniqueID, TestName: rest.Name, RiskTier: rest.RiskTier,
-					Outcome: emulation.OutcomeSkipped, Detail: "run stopped before this test started",
-					StartedAt: now, FinishedAt: now,
-				})
-			}
-			break
+			v.Status, v.Detail = emulation.VerifyFailed, "the run stopped before the fixes could be tried"
+		} else {
+			execs = append(execs, s.verifyFixes(ctx, run, tests, before, v)...)
+			v.Tests = emulation.CompareTests(execs)
 		}
-		tctx, tcancel := context.WithTimeout(ctx, emulation.MaxTestDuration)
-		e := s.provider.Execute(tctx, run.TwinID, t)
-		tcancel()
-		_ = s.runs.AddExecution(bg, run.WorkspaceID, run.ID, e)
+		s.saveVerification(bg, run, v)
 	}
 
 	// Every run ends with a revert to the clean snapshot, whatever happened.
@@ -203,6 +215,149 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 	}
 	_ = s.runs.Finish(bg, run.WorkspaceID, run.ID, status, detail, s.now())
 	_, _ = s.audit.Record(bg, run.WorkspaceID, &actorID, "emulation.run.finish", "emulation_run", run.ID.String(), map[string]any{"status": string(status)})
+}
+
+// runTests executes tests in order, recording each one; tests left when
+// the run is stopped are recorded as skipped.
+func (s *Service) runTests(ctx context.Context, run emulation.Run, tests []emulation.Test, phase emulation.Phase) []emulation.Execution {
+	bg := context.WithoutCancel(ctx)
+	var out []emulation.Execution
+	for i, t := range tests {
+		if ctx.Err() != nil {
+			for _, rest := range tests[i:] {
+				now := s.now()
+				e := emulation.Execution{
+					TestGUID: rest.GUID, TechniqueID: rest.TechniqueID, TestName: rest.Name, RiskTier: rest.RiskTier,
+					Outcome: emulation.OutcomeSkipped, Detail: "run stopped before this test started",
+					StartedAt: now, FinishedAt: now, Phase: phase,
+				}
+				_ = s.runs.AddExecution(bg, run.WorkspaceID, run.ID, e)
+				out = append(out, e)
+			}
+			break
+		}
+		tctx, tcancel := context.WithTimeout(ctx, emulation.MaxTestDuration)
+		e := s.provider.Execute(tctx, run.TwinID, t)
+		tcancel()
+		e.Phase = phase
+		_ = s.runs.AddExecution(bg, run.WorkspaceID, run.ID, e)
+		out = append(out, e)
+	}
+	return out
+}
+
+// assessTwin collects a snapshot inside the twin and evaluates it. It
+// records the score on v (before or after) and returns the findings; on
+// failure it marks v failed (or unsupported) and returns nil.
+func (s *Service) assessTwin(ctx context.Context, run emulation.Run, v *emulation.Verification, isBefore bool) []compliance.Finding {
+	doc, err := s.provider.Collect(ctx, run.TwinID)
+	switch {
+	case errors.Is(err, ports.ErrLabUnsupported):
+		v.Status, v.Detail = emulation.VerifyUnsupported, "this lab provider has no real machine, so fixes can't be applied or re-tested; use the QEMU lab"
+		return nil
+	case err != nil:
+		v.Status, v.Detail = emulation.VerifyFailed, "collecting the twin's configuration failed: "+err.Error()
+		return nil
+	}
+	findings := compliance.Evaluate(compliance.Catalog(), compliance.NewFacts(doc, s.now()))
+	score, _ := compliance.Score(findings)
+	if isBefore {
+		v.ScoreBefore = score
+	} else {
+		v.ScoreAfter = score
+	}
+	return findings
+}
+
+// verifyFixes reverts the twin to its clean state, applies the reviewed
+// fixes for every control it failed, re-assesses it and runs the same
+// tests again. It fills v and returns the "after" executions.
+func (s *Service) verifyFixes(ctx context.Context, run emulation.Run, tests []emulation.Test, before []compliance.Finding, v *emulation.Verification) []emulation.Execution {
+	bg := context.WithoutCancel(ctx)
+	templates := remediation.Templates()
+	var settings []protocol.Setting
+	for _, f := range before {
+		if f.Status != compliance.StatusFail {
+			continue
+		}
+		tpl, ok := templates[f.ControlID]
+		fix := tpl.TwinSettings()
+		cc := emulation.ControlChange{ControlID: f.ControlID, Title: f.Title, Severity: string(f.Severity), Automated: ok && len(fix) > 0, Before: string(f.Status)}
+		settings = append(settings, fix...)
+		v.Controls = append(v.Controls, cc)
+	}
+	if len(v.Controls) == 0 {
+		v.Status, v.Detail = emulation.VerifyCompleted, "the twin passed every measurable control: there was nothing to fix"
+		return nil
+	}
+	if len(settings) == 0 {
+		v.Status, v.Detail = emulation.VerifyCompleted, "none of the failed controls has an automated fix; they are manual steps in the remediation bundle"
+		for i := range v.Controls {
+			v.Controls[i].After = v.Controls[i].Before
+		}
+		return nil
+	}
+
+	v.Detail = "restoring the twin to its clean state"
+	s.saveVerification(bg, run, v)
+	rctx, rcancel := context.WithTimeout(ctx, 3*time.Minute)
+	err := s.provider.Revert(rctx, run.TwinID)
+	rcancel()
+	if err != nil {
+		v.Status, v.Detail = emulation.VerifyFailed, "restoring the twin before applying the fixes failed: "+err.Error()
+		return nil
+	}
+
+	v.Detail = fmt.Sprintf("applying %d fix settings to the twin", len(settings))
+	s.saveVerification(bg, run, v)
+	failed, errs, err := s.provider.ApplyFixes(ctx, run.TwinID, settings)
+	if err != nil {
+		v.Status, v.Detail = emulation.VerifyFailed, "applying the fixes failed: "+err.Error()
+		return nil
+	}
+	v.FixesApplied, v.FixesFailed, v.FixErrors = len(settings)-failed, failed, errs
+
+	v.Detail = "re-reading the twin's configuration after the fixes"
+	s.saveVerification(bg, run, v)
+	after := s.assessTwin(ctx, run, v, false)
+	if after == nil {
+		return nil
+	}
+	status := map[string]compliance.Status{}
+	for _, f := range after {
+		status[f.ControlID] = f.Status
+	}
+	for i := range v.Controls {
+		v.Controls[i].After = string(status[v.Controls[i].ControlID])
+	}
+
+	// The fixes changed the twin's own configuration, never its network:
+	// isolation is still checked again before attacking it a second time.
+	iso, err := s.provider.VerifyIsolation(ctx, run.TwinID)
+	if err != nil || !iso.Verified {
+		v.Status, v.Detail = emulation.VerifyFailed, "isolation could not be re-verified after the fixes; the second pass of tests was not run"
+		return nil
+	}
+	v.Detail = "running the same tests against the fixed twin"
+	s.saveVerification(bg, run, v)
+	execs := s.runTests(ctx, run, tests, emulation.PhaseAfter)
+	if ctx.Err() != nil {
+		v.Status, v.Detail = emulation.VerifyFailed, "the run stopped during the second pass of tests"
+		return execs
+	}
+	fixed := 0
+	for _, c := range v.Controls {
+		if c.After == string(compliance.StatusPass) {
+			fixed++
+		}
+	}
+	v.Status = emulation.VerifyCompleted
+	v.Detail = fmt.Sprintf("%d of %d failed controls pass after the fixes", fixed, len(v.Controls))
+	return execs
+}
+
+func (s *Service) saveVerification(ctx context.Context, run emulation.Run, v *emulation.Verification) {
+	_ = s.runs.SetVerification(ctx, run.WorkspaceID, run.ID, *v)
 }
 
 // Abort is the kill switch (§6.4 invariant 5): stop the run now and revert

@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/twin"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
+	"github.com/sshreyx1/cyberditto/services/lab/protocol"
 )
 
 // buildSteps is the fake provider's build order; it must stay in lockstep
@@ -95,6 +97,17 @@ func (p *LabProvider) Execute(ctx context.Context, twinID uuid.UUID, test emulat
 	}
 	e.Outcome, e.Detail, e.FinishedAt = emulation.OutcomeNotExecuted, NotExecutedDetail, time.Now()
 	return e
+}
+
+// Collect has no VM to collect from.
+func (p *LabProvider) Collect(context.Context, uuid.UUID) (asset.Document, error) {
+	return asset.Document{}, ports.ErrLabUnsupported
+}
+
+// ApplyFixes has no VM to change: verification is reported unsupported,
+// never simulated.
+func (p *LabProvider) ApplyFixes(context.Context, uuid.UUID, []protocol.Setting) (int, []string, error) {
+	return 0, nil, ports.ErrLabUnsupported
 }
 
 func (p *LabProvider) Revert(ctx context.Context, twinID uuid.UUID) error {

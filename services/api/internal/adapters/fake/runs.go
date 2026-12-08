@@ -52,6 +52,18 @@ func (r *RunRepo) Finish(ctx context.Context, workspaceID, runID uuid.UUID, stat
 	return nil
 }
 
+func (r *RunRepo) SetVerification(ctx context.Context, workspaceID, runID uuid.UUID, v emulation.Verification) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run, ok := r.runs[runID]
+	if !ok || run.WorkspaceID != workspaceID {
+		return errNotFound
+	}
+	run.Verification = &v
+	r.runs[runID] = run
+	return nil
+}
+
 func (r *RunRepo) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation.Run, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

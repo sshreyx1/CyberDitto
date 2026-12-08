@@ -40,7 +40,7 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) (int64, er
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at FROM emulation_runs WHERE id = $1 AND workspace_id = $2
+SELECT id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at, verify_fixes, verification FROM emulation_runs WHERE id = $1 AND workspace_id = $2
 `
 
 type GetRunParams struct {
@@ -67,14 +67,16 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (EmulationRun, e
 		&i.AuthorisationStatement,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.VerifyFixes,
+		&i.Verification,
 	)
 	return i, err
 }
 
 const insertExecution = `-- name: InsertExecution :exec
 INSERT INTO run_executions
-    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, evidence)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    (workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, evidence, phase)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertExecutionParams struct {
@@ -89,6 +91,7 @@ type InsertExecutionParams struct {
 	StartedAt   pgtype.Timestamptz `json:"started_at"`
 	FinishedAt  pgtype.Timestamptz `json:"finished_at"`
 	Evidence    []byte             `json:"evidence"`
+	Phase       string             `json:"phase"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -104,6 +107,7 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.StartedAt,
 		arg.FinishedAt,
 		arg.Evidence,
+		arg.Phase,
 	)
 	return err
 }
@@ -111,9 +115,9 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 const insertRun = `-- name: InsertRun :one
 INSERT INTO emulation_runs
     (workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight,
-     catalog_source, catalog_commit, provider, authorised_by, authorisation_statement)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at
+     catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, verify_fixes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at, verify_fixes, verification
 `
 
 type InsertRunParams struct {
@@ -129,6 +133,7 @@ type InsertRunParams struct {
 	Provider               string      `json:"provider"`
 	AuthorisedBy           pgtype.UUID `json:"authorised_by"`
 	AuthorisationStatement string      `json:"authorisation_statement"`
+	VerifyFixes            bool        `json:"verify_fixes"`
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (EmulationRun, error) {
@@ -145,6 +150,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Emulation
 		arg.Provider,
 		arg.AuthorisedBy,
 		arg.AuthorisationStatement,
+		arg.VerifyFixes,
 	)
 	var i EmulationRun
 	err := row.Scan(
@@ -163,12 +169,14 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Emulation
 		&i.AuthorisationStatement,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.VerifyFixes,
+		&i.Verification,
 	)
 	return i, err
 }
 
 const listExecutions = `-- name: ListExecutions :many
-SELECT id, workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, seq, evidence FROM run_executions WHERE run_id = $1 AND workspace_id = $2 ORDER BY seq
+SELECT id, workspace_id, run_id, test_guid, technique_id, test_name, risk_tier, outcome, detail, started_at, finished_at, seq, evidence, phase FROM run_executions WHERE run_id = $1 AND workspace_id = $2 ORDER BY seq
 `
 
 type ListExecutionsParams struct {
@@ -199,6 +207,7 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 			&i.FinishedAt,
 			&i.Seq,
 			&i.Evidence,
+			&i.Phase,
 		); err != nil {
 			return nil, err
 		}
@@ -211,7 +220,7 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at FROM emulation_runs WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT $2
+SELECT id, workspace_id, twin_id, scenario_id, test_guids, status, detail, preflight, catalog_source, catalog_commit, provider, authorised_by, authorisation_statement, created_at, finished_at, verify_fixes, verification FROM emulation_runs WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT $2
 `
 
 type ListRunsParams struct {
@@ -244,6 +253,8 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Emulation
 			&i.AuthorisationStatement,
 			&i.CreatedAt,
 			&i.FinishedAt,
+			&i.VerifyFixes,
+			&i.Verification,
 		); err != nil {
 			return nil, err
 		}
@@ -253,4 +264,22 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Emulation
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRunVerification = `-- name: SetRunVerification :execrows
+UPDATE emulation_runs SET verification = $3 WHERE id = $1 AND workspace_id = $2
+`
+
+type SetRunVerificationParams struct {
+	ID           uuid.UUID `json:"id"`
+	WorkspaceID  uuid.UUID `json:"workspace_id"`
+	Verification []byte    `json:"verification"`
+}
+
+func (q *Queries) SetRunVerification(ctx context.Context, arg SetRunVerificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRunVerification, arg.ID, arg.WorkspaceID, arg.Verification)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

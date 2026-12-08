@@ -67,10 +67,12 @@ type Querier interface {
 	ListTwins(ctx context.Context, workspaceID uuid.UUID) ([]Twin, error)
 	NextSnapshotVersion(ctx context.Context, assetID uuid.UUID) (int32, error)
 	NextTwinEventSequence(ctx context.Context, twinID uuid.UUID) (int32, error)
+	RenameTwin(ctx context.Context, arg RenameTwinParams) (Twin, error)
 	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (int64, error)
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
 	SetCopilotApprovalRun(ctx context.Context, arg SetCopilotApprovalRunParams) (int64, error)
+	SetRunVerification(ctx context.Context, arg SetRunVerificationParams) (int64, error)
 	SumCopilotTokensSince(ctx context.Context, arg SumCopilotTokensSinceParams) (int64, error)
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchCopilotThread(ctx context.Context, arg TouchCopilotThreadParams) (int64, error)

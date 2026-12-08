@@ -3,11 +3,13 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/twin"
+	"github.com/sshreyx1/cyberditto/services/lab/protocol"
 )
 
 // StepFunc is supplied by the app layer to a LabProvider's Build call so the
@@ -55,7 +57,21 @@ type LabProvider interface {
 	// Revert restores the twin to its clean snapshot — after every run,
 	// and as the kill switch (§6.4 invariant 5).
 	Revert(ctx context.Context, twinID uuid.UUID) error
+
+	// Collect takes a fresh snapshot inside the twin (the same collector
+	// as on the source machine), so a fix is judged on what the twin
+	// actually reports, never on what was meant to change.
+	Collect(ctx context.Context, twinID uuid.UUID) (asset.Document, error)
+	// ApplyFixes applies reviewed fix settings to the running twin (it is
+	// reverted to its clean snapshot afterwards like every run). It
+	// returns how many Windows refused and a sample of why. A provider
+	// that can't change a twin returns ErrLabUnsupported.
+	ApplyFixes(ctx context.Context, twinID uuid.UUID, settings []protocol.Setting) (failed int, errs []string, err error)
 }
+
+// ErrLabUnsupported is returned by providers that can't do an operation
+// for real (the fake provider), so callers report it instead of faking it.
+var ErrLabUnsupported = errors.New("the lab provider cannot do this for real")
 
 // TwinRepository persists twin records and their append-only event log.
 // Every method takes the workspace explicitly so the Postgres adapter can
@@ -71,4 +87,5 @@ type TwinRepository interface {
 	ListEvents(ctx context.Context, workspaceID, twinID uuid.UUID, afterSequence int) ([]twin.Event, error)
 	// UpdateFidelity records a measured fidelity score and its report.
 	UpdateFidelity(ctx context.Context, workspaceID, id uuid.UUID, score *float64, report json.RawMessage) (twin.Twin, error)
+	Rename(ctx context.Context, workspaceID, id uuid.UUID, name string) (twin.Twin, error)
 }

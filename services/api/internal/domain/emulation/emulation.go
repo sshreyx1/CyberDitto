@@ -99,7 +99,17 @@ type Execution struct {
 	Evidence   json.RawMessage
 	StartedAt  time.Time
 	FinishedAt time.Time
+	// Phase is "before" (the twin as replicated) or "after" (the same test
+	// once the fixes were applied), for runs that verify fixes.
+	Phase Phase
 }
+
+type Phase string
+
+const (
+	PhaseBefore Phase = "before"
+	PhaseAfter  Phase = "after"
+)
 
 // AuthorisationStatement is what the approver acknowledges for every run
 // (§6.4 invariant 4). It is stored verbatim with the run.
@@ -119,7 +129,100 @@ type Run struct {
 	Provider               string
 	AuthorisedBy           uuid.UUID
 	AuthorisationStatement string
-	Executions             []Execution
-	CreatedAt              time.Time
-	FinishedAt             *time.Time
+	// VerifyFixes asks the run to apply the fixes for the twin's failed
+	// controls and run the same tests again; Verification is the result.
+	VerifyFixes  bool
+	Verification *Verification
+	Executions   []Execution
+	CreatedAt    time.Time
+	FinishedAt   *time.Time
+}
+
+// VerificationStatus is how far proving the fixes got.
+type VerificationStatus string
+
+const (
+	VerifyRunning     VerificationStatus = "running"
+	VerifyCompleted   VerificationStatus = "completed"
+	VerifyFailed      VerificationStatus = "failed"
+	VerifyUnsupported VerificationStatus = "not_supported"
+)
+
+// Verification is the before/after evidence that the fixes work: the
+// twin's failed controls, which fixes were applied to it, how each control
+// and each attack came out afterwards. Nothing is inferred: every "after"
+// comes from a fresh collection and a fresh execution.
+type Verification struct {
+	Status VerificationStatus `json:"status"`
+	Detail string             `json:"detail,omitempty"`
+	// ScoreBefore/After are the twin's posture scores from the collections
+	// taken before the fixes and after them.
+	ScoreBefore *float64 `json:"score_before"`
+	ScoreAfter  *float64 `json:"score_after"`
+	// FixesApplied counts agent settings Windows accepted; FixErrors
+	// samples what it refused.
+	FixesApplied int             `json:"fixes_applied"`
+	FixesFailed  int             `json:"fixes_failed"`
+	FixErrors    []string        `json:"fix_errors,omitempty"`
+	Controls     []ControlChange `json:"controls"`
+	Tests        []TestChange    `json:"tests"`
+}
+
+// ControlChange is one control the twin failed before the fixes.
+type ControlChange struct {
+	ControlID string `json:"control_id"`
+	Title     string `json:"title"`
+	Severity  string `json:"severity"`
+	// Automated is whether a reviewed fix was applied; manual-only
+	// controls are listed so the comparison never hides them.
+	Automated bool   `json:"automated"`
+	Before    string `json:"before"`
+	After     string `json:"after"`
+}
+
+// TestChange pairs one test's outcome before and after the fixes.
+type TestChange struct {
+	TestGUID    string  `json:"test_guid"`
+	TechniqueID string  `json:"technique_id"`
+	TestName    string  `json:"test_name"`
+	Before      Outcome `json:"before"`
+	After       Outcome `json:"after"`
+	// Improved: the attack got through before (missed or only logged) and
+	// is blocked or detected after.
+	Improved bool `json:"improved"`
+	// Regressed: the opposite, which would mean a fix made things worse.
+	Regressed bool `json:"regressed"`
+}
+
+// outcomeRank orders outcomes from worst (the attack went unnoticed) to
+// best (it was stopped). Error, skipped and not executed have no rank.
+var outcomeRank = map[Outcome]int{OutcomeMissed: 0, OutcomeLogged: 1, OutcomeDetected: 2, OutcomeBlocked: 3}
+
+// CompareTests pairs before/after executions by test.
+func CompareTests(execs []Execution) []TestChange {
+	after := map[string]Execution{}
+	for _, e := range execs {
+		if e.Phase == PhaseAfter {
+			after[e.TestGUID] = e
+		}
+	}
+	var out []TestChange
+	for _, b := range execs {
+		if b.Phase == PhaseAfter {
+			continue
+		}
+		a, ok := after[b.TestGUID]
+		if !ok {
+			continue
+		}
+		tc := TestChange{TestGUID: b.TestGUID, TechniqueID: b.TechniqueID, TestName: b.TestName, Before: b.Outcome, After: a.Outcome}
+		rb, okb := outcomeRank[b.Outcome]
+		ra, oka := outcomeRank[a.Outcome]
+		if okb && oka {
+			tc.Improved = rb <= 1 && ra >= 2
+			tc.Regressed = ra < rb
+		}
+		out = append(out, tc)
+	}
+	return out
 }

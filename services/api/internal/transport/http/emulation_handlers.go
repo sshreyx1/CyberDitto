@@ -44,7 +44,7 @@ func runResponse(run emulation.Run) map[string]any {
 		execs = append(execs, map[string]any{
 			"test_guid": e.TestGUID, "technique_id": e.TechniqueID, "test_name": e.TestName,
 			"risk_tier": e.RiskTier, "outcome": e.Outcome, "detail": e.Detail, "evidence": e.Evidence,
-			"started_at": e.StartedAt, "finished_at": e.FinishedAt,
+			"started_at": e.StartedAt, "finished_at": e.FinishedAt, "phase": phaseOf(e.Phase),
 		})
 	}
 	preflight := run.Preflight
@@ -65,9 +65,18 @@ func runResponse(run emulation.Run) map[string]any {
 		"authorised_by":           run.AuthorisedBy,
 		"authorisation_statement": run.AuthorisationStatement,
 		"executions":              execs,
+		"verify_fixes":            run.VerifyFixes,
+		"verification":            run.Verification,
 		"created_at":              run.CreatedAt,
 		"finished_at":             run.FinishedAt,
 	}
+}
+
+func phaseOf(p emulation.Phase) emulation.Phase {
+	if p == "" {
+		return emulation.PhaseBefore
+	}
+	return p
 }
 
 type startRunRequest struct {
@@ -75,6 +84,7 @@ type startRunRequest struct {
 	ScenarioID                string   `json:"scenario_id,omitempty"`
 	TestGUIDs                 []string `json:"test_guids,omitempty"`
 	AuthorisationAcknowledged bool     `json:"authorisation_acknowledged"`
+	VerifyFixes               bool     `json:"verify_fixes,omitempty"`
 }
 
 func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +104,7 @@ func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
 
 	run, err := h.svc.Start(r.Context(), ac.User.ID, ac.Membership.WorkspaceID,
 		iam.Can(ac.Membership, iam.CapRunEmulation),
-		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged})
+		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged, VerifyFixes: req.VerifyFixes})
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, runResponse(run))
