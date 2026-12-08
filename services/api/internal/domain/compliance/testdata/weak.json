@@ -52,6 +52,16 @@
     "security.autorun": {"source": "security.autorun", "collected_at": "2026-11-23T06:00:00Z",
       "value": {"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer": {"present": false, "values": {}}}},
     "network.listening_ports": {"source": "network.listening_ports", "collected_at": "2026-11-23T06:00:00Z",
-      "value": [{"address": "0.0.0.0", "port": 23, "process": "tlntsvr"}]}
+      "value": [{"address": "0.0.0.0", "port": 23, "process": "tlntsvr"}]},
+    "registry.tree": {"source": "registry.tree", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"keys": {"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest": {"UseLogonCredential": {"type": "REG_DWORD", "data": "0x1"}}, "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters": {"RequireSecuritySignature": {"type": "REG_DWORD", "data": "0x0"}}}}},
+    "security.policy": {"source": "security.policy", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"system_access": {"MinimumPasswordLength": "0", "LockoutBadCount": "0"}, "privilege_rights": {}}},
+    "audit.policy": {"source": "audit.policy", "collected_at": "2026-11-23T06:00:00Z",
+      "value": [{"subcategory": "Process Creation", "guid": "{0CCE922B-69AE-11D9-BED3-505054503030}", "value": 0}]},
+    "windows.features": {"source": "windows.features", "collected_at": "2026-11-23T06:00:00Z",
+      "value": [{"name": "MicrosoftWindowsPowerShellV2Root", "state": 1}, {"name": "MicrosoftWindowsPowerShellV2", "state": 1}]},
+    "defender.preferences": {"source": "defender.preferences", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"disable_realtime_monitoring": true, "disable_ioav_protection": true, "disable_intrusion_prevention_system": true, "asr_rules": []}}
   }
 }

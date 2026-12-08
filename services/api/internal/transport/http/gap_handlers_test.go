@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
 )
 
@@ -87,8 +88,8 @@ func TestGaps_ForAssessment(t *testing.T) {
 	}
 	_ = json.NewDecoder(rec.Body).Decode(&body)
 
-	if len(body.Gaps) != 28 {
-		t.Fatalf("gaps = %d, want 28 (every control fails on the weak fixture)", len(body.Gaps))
+	if len(body.Gaps) != len(compliance.Catalog()) {
+		t.Fatalf("gaps = %d, want %d (every control fails on the weak fixture)", len(body.Gaps), len(compliance.Catalog()))
 	}
 	if len(body.EvidenceBase.Twins) != 1 || body.EvidenceBase.Runs != 1 || body.EvidenceBase.Observations == 0 {
 		t.Errorf("evidence base = %+v, want the one twin and its one run", body.EvidenceBase)

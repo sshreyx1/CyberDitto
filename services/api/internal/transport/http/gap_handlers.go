@@ -46,6 +46,7 @@ func (h *gapHandlers) forAssessment(w http.ResponseWriter, r *http.Request) {
 			"control_id": g.ControlID, "title": g.Title, "category": g.Category, "severity": g.Severity,
 			"reason": g.Reason, "remediation": g.Remediation, "priority": g.Priority,
 			"factors": factors, "techniques": techniques,
+			"problem": plainOf(g.ControlID).Problem, "risk": plainOf(g.ControlID).Risk,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

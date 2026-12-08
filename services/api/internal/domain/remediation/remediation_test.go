@@ -48,6 +48,9 @@ var pathCategory = map[string]string{
 	pathPSScript:   "logging.powershell",
 	pathWinRM:      "remote.winrm",
 	pathExplorerPo: "security.autorun",
+	pathWDigest:    "registry.tree",
+	pathDNSClient:  "registry.tree",
+	pathLanmanWks:  "registry.tree",
 }
 
 // factsWithRegistry builds a snapshot containing only the given registry
@@ -86,6 +89,18 @@ func factsWithRegistry(t *testing.T, controlID string, values []regValue) compli
 	// rather than passing because RDP is off.
 	if controlID == "CD-RDP-001" {
 		cats["remote.rdp"][`HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server`] = map[string]any{"present": true, "values": map[string]string{"fDenyTSConnections": "0x0"}}
+	}
+	if tree := cats["registry.tree"]; tree != nil {
+		keys := map[string]map[string]map[string]string{}
+		for key, e := range tree {
+			keys[key] = map[string]map[string]string{}
+			for n, v := range e.(map[string]any)["values"].(map[string]string) {
+				keys[key][n] = map[string]string{"type": "REG_DWORD", "data": v}
+			}
+		}
+		raw, _ := json.Marshal(map[string]any{"keys": keys})
+		fields["registry.tree"] = asset.Field{Source: "registry.tree", Value: raw}
+		delete(cats, "registry.tree")
 	}
 	for cat, keys := range cats {
 		raw, _ := json.Marshal(keys)
@@ -171,6 +186,22 @@ func weakFindings(t *testing.T) []compliance.Finding {
 		t.Fatal(err)
 	}
 	return compliance.Evaluate(compliance.Catalog(), compliance.NewFacts(doc, time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)))
+}
+
+// TestTemplates_TwinSettingsAreValid: every automated fix can also be
+// applied to a twin, and the agent would accept it.
+func TestTemplates_TwinSettingsAreValid(t *testing.T) {
+	for id, tpl := range Templates() {
+		settings := tpl.TwinSettings()
+		if len(settings) == 0 {
+			t.Errorf("%s has no twin form, so it can't be verified on a twin", id)
+		}
+		for _, s := range settings {
+			if err := s.Validate(); err != nil {
+				t.Errorf("%s twin setting %+v refused: %v", id, s, err)
+			}
+		}
+	}
 }
 
 func TestRender_SplitsAutomatedAndManual(t *testing.T) {

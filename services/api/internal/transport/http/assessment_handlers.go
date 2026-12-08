@@ -47,6 +47,8 @@ func assessmentResponse(a compliance.Assessment, withFindings bool) map[string]a
 				"reason":      f.Reason,
 				"remediation": f.Remediation,
 				"techniques":  techniques,
+				"problem":     plainOf(f.ControlID).Problem,
+				"risk":        plainOf(f.ControlID).Risk,
 			})
 		}
 		out["findings"] = findings
@@ -212,6 +214,8 @@ func (h *assessmentHandlers) controls(w http.ResponseWriter, r *http.Request) {
 			"remediation": c.Remediation,
 			"techniques":  c.Techniques,
 			"reads":       c.Reads,
+			"problem":     plainOf(c.ID).Problem,
+			"risk":        plainOf(c.ID).Risk,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -219,4 +223,10 @@ func (h *assessmentHandlers) controls(w http.ResponseWriter, r *http.Request) {
 		"engine_version": compliance.EngineVersion,
 		"controls":       out,
 	})
+}
+
+// plainOf is the everyday explanation of a control, empty if there is none.
+func plainOf(controlID string) compliance.Plain {
+	p, _ := compliance.PlainLanguage(controlID)
+	return p
 }

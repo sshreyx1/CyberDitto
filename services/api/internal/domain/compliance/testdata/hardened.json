@@ -53,6 +53,16 @@
     "security.autorun": {"source": "security.autorun", "collected_at": "2026-11-23T06:00:00Z",
       "value": {"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer": {"present": true, "values": {"NoDriveTypeAutoRun": "0xff"}}}},
     "network.listening_ports": {"source": "network.listening_ports", "collected_at": "2026-11-23T06:00:00Z",
-      "value": [{"address": "0.0.0.0", "port": 135, "process": "svchost"}, {"address": "127.0.0.1", "port": 23, "process": "devtool"}]}
+      "value": [{"address": "0.0.0.0", "port": 135, "process": "svchost"}, {"address": "127.0.0.1", "port": 23, "process": "devtool"}]},
+    "registry.tree": {"source": "registry.tree", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"keys": {"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest": {"UseLogonCredential": {"type": "REG_DWORD", "data": "0x0"}}, "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient": {"EnableMulticast": {"type": "REG_DWORD", "data": "0x0"}}, "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters": {"RequireSecuritySignature": {"type": "REG_DWORD", "data": "0x1"}}}}},
+    "security.policy": {"source": "security.policy", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"system_access": {"MinimumPasswordLength": "14", "LockoutBadCount": "5"}, "privilege_rights": {"SeDebugPrivilege": ["*S-1-5-32-544"]}}},
+    "audit.policy": {"source": "audit.policy", "collected_at": "2026-11-23T06:00:00Z",
+      "value": [{"subcategory": "Process Creation", "guid": "{0cce922b-69ae-11d9-bed3-505054503030}", "value": 1}]},
+    "windows.features": {"source": "windows.features", "collected_at": "2026-11-23T06:00:00Z",
+      "value": [{"name": "MicrosoftWindowsPowerShellV2Root", "state": 2}]},
+    "defender.preferences": {"source": "defender.preferences", "collected_at": "2026-11-23T06:00:00Z",
+      "value": {"disable_realtime_monitoring": false, "asr_rules": [{"id": "9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2", "action": 1}]}}
   }
 }

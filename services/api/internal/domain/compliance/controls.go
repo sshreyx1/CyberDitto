@@ -35,7 +35,7 @@ const (
 
 // Catalog returns the native engine's controls in a stable order.
 func Catalog() []Control {
-	return []Control{
+	return append([]Control{
 		{
 			ID: "CD-FW-001", Title: "Windows Firewall is on for every profile", Category: "Network",
 			Severity:    SeverityHigh,
@@ -288,7 +288,7 @@ func Catalog() []Control {
 			Reads:       []string{"network.listening_ports"},
 			Check:       checkLegacyListeners,
 		},
-	}
+	}, extendedControls()...)
 }
 
 // --- firewall ---
