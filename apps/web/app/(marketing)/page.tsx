@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Cpu, HardDrive, KeyRound, ShieldCheck } from "lucide-react";
 import { ArchitectureLive } from "@/components/marketing/architecture-live";
+import { LogoMark } from "@/components/shell/logo";
 import { BeforeAfter } from "@/components/marketing/before-after";
 import { CopilotLoop } from "@/components/marketing/copilot-loop";
 import { HeroVisual } from "@/components/marketing/hero-visual";
@@ -38,10 +39,24 @@ export default function LandingPage() {
             Real twins on QEMU/KVM and Ditto, a local-only assistant
             <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
           </Link>
-          <h1 className="mt-7 max-w-[15ch] text-balance text-[44px] font-semibold leading-[1.02] tracking-[-0.045em] text-fg sm:text-[60px] lg:text-[68px]">
-            {TAGLINE}
+          <h1 className="mt-10">
+            <span className="sr-only">CyberDitto: </span>
+            {/* The brand, large: the mark keeps building its twin. */}
+            <span aria-hidden className="cd-hero-brand flex items-center gap-[0.16em] font-display text-[clamp(60px,12.4vw,172px)] leading-[0.86] tracking-[-0.055em] text-fg">
+              <span className="relative shrink-0">
+                <span className="absolute inset-[-18%] -z-10 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--cd-accent)_32%,transparent),transparent)] blur-2xl" />
+                <LogoMark motion="loop" className="size-[0.92em]" />
+              </span>
+              <span className="whitespace-nowrap">
+                <span className="cd-hero-word inline-block font-semibold [animation-delay:80ms]">Cyber</span>
+                <span className="cd-hero-word inline-block font-extrabold [animation-delay:200ms]">Ditto</span>
+              </span>
+            </span>
+            <span className="cd-hero-word mt-6 block max-w-[22ch] text-balance text-[clamp(28px,3.9vw,50px)] font-semibold leading-[1.05] tracking-[-0.04em] text-fg [animation-delay:340ms]">
+              {TAGLINE}
+            </span>
           </h1>
-          <p className="mt-6 max-w-[38rem] text-pretty text-base leading-7 text-muted sm:text-[17px] sm:leading-8">
+          <p className="cd-hero-word mt-6 max-w-[38rem] text-pretty [animation-delay:460ms] text-base leading-7 text-muted sm:text-[17px] sm:leading-8">
             CyberDitto copies a Windows machine&apos;s configuration into an isolated lab VM, runs MITRE ATT&CK techniques against the
             copy, and ranks every fix by what the attacks actually proved.
           </p>

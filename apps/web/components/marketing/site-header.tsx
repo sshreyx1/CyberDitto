@@ -68,12 +68,17 @@ export function SiteHeader() {
       >
         Skip to content
       </a>
-      <div className={cn("mx-auto flex max-w-[1200px] items-center gap-6 px-6 transition-[height] duration-500 ease-out sm:px-10", hero ? "h-24" : "h-14")}>
-        <Link href="/" aria-label="CyberDitto home" className="rounded-md">
-          <Wordmark
-            className={cn("origin-left transition-[font-size] duration-500 ease-out", hero ? "text-[26px]" : "text-[15px]")}
-            motion="intro"
-          />
+      <div className={cn("mx-auto flex max-w-[1200px] items-center gap-6 px-6 transition-[height] duration-500 ease-out sm:px-10", hero ? "h-20" : "h-14")}>
+        <Link
+          href="/"
+          aria-label="CyberDitto home"
+          inert={hero || undefined}
+          className={cn(
+            "rounded-md transition-[opacity,transform,filter] duration-500 ease-out",
+            hero ? "pointer-events-none -translate-y-2 opacity-0 blur-[2px]" : "translate-y-0 opacity-100 blur-0",
+          )}
+        >
+          <Wordmark className="text-[16px]" motion="loop" />
         </Link>
         <nav aria-label="Main" className="hidden md:block" inert={hero || undefined}>
           <ul className="flex items-center gap-1">

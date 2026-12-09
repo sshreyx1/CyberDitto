@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@cyberditto/ui";
 import { useInView, useReducedMotion } from "@/lib/motion";
 
@@ -92,7 +93,9 @@ const STEPS: { title: string; body: string; edges: EdgeId[]; nodes: NodeId[]; pa
   },
 ];
 
-const STEP_MS = 3200;
+const STEP_MS = 3600;
+/** After a person picks a step, it stays this long before autoplay resumes. */
+const HOLD_MS = 12000;
 
 function Node({ id, lit }: { id: NodeId; lit: boolean }) {
   const n = NODES[id];
@@ -136,14 +139,27 @@ export function ArchitectureLive() {
   const reduced = useReducedMotion();
   const [ref, inView] = useInView<HTMLElement>();
   const [step, setStep] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const playing = inView && !paused && !reduced;
+  // Autoplay never stops for good: a click holds the chosen step for
+  // HOLD_MS (restarted by every click), then it carries on.
+  const [held, setHeld] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  const playing = inView && !reduced;
+  const wait = held ? HOLD_MS : STEP_MS;
 
   useEffect(() => {
     if (!playing) return;
-    const t = window.setTimeout(() => setStep((s) => (s + 1) % STEPS.length), STEP_MS);
+    const t = window.setTimeout(() => {
+      setHeld(false);
+      setStep((s) => (s + 1) % STEPS.length);
+    }, wait);
     return () => window.clearTimeout(t);
-  }, [playing, step]);
+  }, [playing, step, wait, nonce]);
+
+  const goTo = (i: number) => {
+    setStep((i + STEPS.length) % STEPS.length);
+    setHeld(true);
+    setNonce((n) => n + 1);
+  };
 
   const s = STEPS[step]!;
   const litEdges = new Set<EdgeId>(reduced ? (Object.keys(EDGES) as EdgeId[]) : s.edges);
@@ -153,10 +169,6 @@ export function ArchitectureLive() {
     <figure
       ref={ref}
       aria-labelledby="arch-live-caption"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
       className="overflow-hidden rounded-lg border border-line bg-bg"
     >
       <div className="relative bg-[radial-gradient(circle_at_1px_1px,var(--cd-line)_1px,transparent_0)] [background-size:22px_22px] p-3 sm:p-5">
@@ -212,27 +224,63 @@ export function ArchitectureLive() {
         </svg>
       </div>
 
-      <figcaption id="arch-live-caption" className="grid gap-4 border-t border-line bg-surface p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
-        <div key={step} className="animate-rise min-h-[4.5rem]" aria-live="polite">
-          <p className="flex items-center gap-2 font-mono text-2xs uppercase tracking-wider text-faint">
-            <span className="text-accent">{String(step + 1).padStart(2, "0")}</span>
-            <span aria-hidden className="h-px w-6 bg-line-strong" />
-            {s.packet}
-          </p>
-          <p className="mt-1 text-[15px] font-medium text-fg">{s.title}</p>
-          <p className="mt-1 max-w-3xl text-[13px] leading-6 text-muted">{s.body}</p>
+      <figcaption id="arch-live-caption" className="border-t border-line bg-surface">
+        {playing && (
+          <div aria-hidden className="h-0.5 bg-line">
+            <div
+              key={`${step}-${nonce}`}
+              className={cn("h-full origin-left", held ? "bg-subtle" : "bg-accent")}
+              style={{ animation: `cd-stage-progress ${wait}ms linear both` }}
+            />
+          </div>
+        )}
+        <div className="flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
+          <button
+            type="button"
+            onClick={() => goTo(step - 1)}
+            aria-label="Previous step"
+            className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong text-muted transition-colors hover:border-fg/50 hover:text-fg"
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <div key={step} className="animate-rise min-h-[5.5rem] min-w-0 flex-1" aria-live="polite">
+            <p className="flex items-center gap-2 font-mono text-2xs uppercase tracking-wider text-faint">
+              <span className="text-accent">
+                {String(step + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
+              </span>
+              <span aria-hidden className="h-px w-6 bg-line-strong" />
+              {s.packet}
+              {held && <span className="ml-auto normal-case tracking-normal text-faint">held · resumes by itself</span>}
+            </p>
+            <p className="mt-1 text-[15px] font-medium text-fg">{s.title}</p>
+            <p className="mt-1 max-w-3xl text-[13px] leading-6 text-muted">{s.body}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => goTo(step + 1)}
+            aria-label="Next step"
+            className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong text-muted transition-colors hover:border-fg/50 hover:text-fg"
+          >
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
         </div>
-        <ol className="flex items-center" aria-label="Steps">
+        <ol className="flex gap-1 overflow-x-auto border-t border-line px-3 py-2 sm:px-4" aria-label="Steps">
           {STEPS.map((x, i) => (
-            <li key={x.title}>
+            <li key={x.title} className="min-w-0 flex-1">
               <button
                 type="button"
-                onClick={() => setStep(i)}
-                aria-label={`Step ${i + 1}: ${x.title}`}
+                onClick={() => goTo(i)}
                 aria-current={i === step ? "step" : undefined}
-                className="group flex h-6 min-w-6 items-center justify-center"
+                title={x.title}
+                className={cn(
+                  "flex w-full min-w-11 flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors",
+                  i === step ? "bg-active" : "hover:bg-hover",
+                )}
               >
-                <span className={cn("block h-1.5 rounded-full transition-all duration-300", i === step ? "w-7 bg-accent" : "w-2 bg-line-strong group-hover:bg-subtle")} />
+                <span className={cn("block h-1 rounded-full transition-colors duration-300", i === step ? "bg-accent" : i < step ? "bg-fg/35" : "bg-line-strong")} />
+                <span className={cn("truncate font-mono text-2xs", i === step ? "text-fg" : "text-faint")}>
+                  {String(i + 1).padStart(2, "0")} <span className="hidden lg:inline">{x.packet}</span>
+                </span>
               </button>
             </li>
           ))}
