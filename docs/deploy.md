@@ -18,6 +18,7 @@ Pick a target:
 | Docker Compose, one machine ([self-host.md](self-host.md)) | Most installs: simplest, one box | Same machine (`--profile lab`) |
 | Kubernetes, minikube ([below](#kubernetes-and-minikube)) | Practising the production shape on a laptop | Fake provider, or the lab component with KVM |
 | Kubernetes, a real cluster | Teams already on Kubernetes | A KVM node pool, or a separate lab host |
+| **Free: your own machine, reached privately** ([below](#free-hosting)) | Every feature at no cost; nothing public | Same machine |
 | Render + Vercel ([below](#render-and-vercel)) | A hosted control plane with little operations work | A separate KVM host, over a private tunnel or mTLS |
 
 ## What scales, and how failures are handled
@@ -26,7 +27,7 @@ Pick a target:
 - **Worker (`CD_ROLE=worker`)** claims twin builds and attack runs from the `jobs` table. It uses `FOR UPDATE SKIP LOCKED`, so workers never take the same job and no coordinator is needed. A claim is a 90-second lease that the worker renews every 30 seconds.
   - **If a worker dies**, its lease expires and another worker recovers the job. A recovered attack run is **never re-run**: its twin is reverted and the run is marked aborted. A twin that had started building is marked failed.
 - **The kill switch** works from any API replica. It flags the job, and the worker holding it stops at its next renewal and reverts the twin.
-- **Deploys** send SIGTERM. The API drains open requests. The worker stops claiming, gives running jobs `CD_WORKER_GRACE_SECONDS` to finish, then stops them and reverts. Give the platform a shutdown timeout longer than that grace period plus a few minutes for the revert. The Kubernetes manifests use 240 s.
+- **Deploys** send SIGTERM. The API drains open requests. The worker stops claiming, gives running jobs `CD_WORKER_GRACE_SECONDS` to finish, then stops them and reverts. Give the platform a shutdown timeout longer than that grace period plus a few minutes for the revert. The Kubernetes manifests give jobs 300 s, enough for a run in flight to finish, and the pod 480 s. Render allows at most 300 s, so `render.yaml` keeps 60 s: a deploy there can stop a long run, which is then marked aborted and its twin reverted.
 - **Postgres** is the single point of truth. Use a managed one with backups and failover.
 - **The lab** is one labd per KVM host. Twins at once are capped by `LABD_MAX_RUNNING`, and each twin needs about 4 GB of RAM. If the lab is down, every run fails preflight and nothing executes.
 
@@ -71,6 +72,30 @@ There is no call to run a command on the host, read host files, or touch any oth
 - **Pin the job-signing key on labd.** Set `LABD_JOB_PUBLIC_KEY`, so a stolen lab token cannot create twins that trust a different key.
 - **Secrets.** Every value marked `CHANGE_ME` must be replaced. The binaries refuse the placeholders.
 - **Images.** Pin images by version or digest, and verify releases ([releases.md](releases.md)).
+
+## Free hosting
+
+Researched December 2026; nothing is deployed. The full comparison and reasoning are in [ADR 0020](adr/0020-free-hosting-and-local-model.md).
+
+No free cloud tier can run the lab: twins need an x86 machine with KVM and about 8 GB of RAM. The free way to keep **every** feature is to run the whole stack on your own machine and reach it privately:
+
+1. **Run it:** `task k8s:up` (minikube) or the self-host compose file.
+2. **Reach it, invite-only (recommended):** install Tailscale (free for 6 users) on the machine and on each device that should get in. Then run `tailscale serve --https=443 https+insecure://localhost:443`. The console is at `https://<machine>.<tailnet>.ts.net`, reachable only from your tailnet: no domain, no router ports, nothing public. Add that name as a host on the Ingress (or as `CD_SITE_ADDRESS` with compose), and its origin to `CD_ALLOWED_ORIGINS`.
+3. **Or public, behind an identity check:** use Cloudflare Tunnel (`cloudflared`, outbound-only, so no open ports) plus a Cloudflare Access policy (free for 50 users) that requires an email code or SSO before anything reaches CyberDitto. This needs a domain on Cloudflare (the one cost).
+4. **For showing people:** deploy `apps/web` to Vercel Hobby and share `/demo`. It is the real console on mocked data, with no backend, no data and no lab.
+
+Never expose labd, Postgres or Ollama themselves. Only the console goes out, and only through one of the routes above.
+
+**Ditto Copilot:** keep Ollama on the same machine. Free hosted LLM APIs would receive your findings, and free tiers often allow the provider to use them. Without a model the Copilot still answers, from cited templates.
+
+**Memory:** a twin (about 4 GB), minikube (about 3 GB) and a loaded model (about 3 GB) together need more than Docker's default share. Docker Desktop on WSL2 gets half your RAM unless `%USERPROFILE%\.wslconfig` says otherwise, for example:
+
+```ini
+[wsl2]
+memory=11GB
+```
+
+Then run `wsl --shutdown` and restart Docker Desktop.
 
 ## Render and Vercel
 
@@ -119,37 +144,50 @@ Put its public key in labd's `LABD_JOB_PUBLIC_KEY`.
 
 ## Kubernetes and minikube
 
-**Status:** the manifests render cleanly with `kubectl kustomize` for both overlays. They have not yet been applied to a running cluster: no cluster was available where they were written. Treat them as reviewed but untested until you run them on minikube (owner item 14).
+**Status (2026-12-09):** run end to end on minikube v1.39 (Kubernetes 1.37, Cilium, docker driver on Windows/WSL2) with the real lab and Ollama outside the cluster. Verified there:
+- Restricted Pod Security is enforced: a privileged pod is rejected.
+- The migrate Job runs, then the setup gate holds: 403 without the setup code, 201 with it, 409 after.
+- Sign-in works through the ingress with a `__Host-` session cookie.
+- A real twin builds and is attacked through the external lab, with labd pinned to the control plane's job key.
+- Deleting an API pod mid-build: 30 of 30 console requests during the replacement succeeded.
+- Default-deny holds: an unlabelled pod cannot reach Postgres, the API, the lab, the model or the internet. API and worker pods reach exactly Postgres, the lab and the model.
+- The HPA reads live CPU from metrics-server.
 
 Where Kubernetes fits:
 - **Locally (minikube):** to practise the multi-replica shape: several API pods, workers, rolling updates, killing pods to watch recovery.
-- **Online:** on a managed cluster (GKE, EKS, AKS, DigitalOcean and others) instead of Render. The control plane runs anywhere. The lab needs nodes with `/dev/kvm` (nested-virtualisation or bare-metal node pools), or stays on its own host as with Render.
+- **Online:** on a managed cluster (GKE, EKS, AKS, DigitalOcean and others) instead of Render. The control plane runs anywhere. The lab needs nodes with `/dev/kvm` (nested-virtualisation or bare-metal node pools), or stays on its own host.
 - **Render and Vercel** do not use these files. They have their own configs (`render.yaml`, `apps/web/vercel.json`).
 
 `deploy/k8s/` is a Kustomize tree:
 
-- `base/`: namespace under the `restricted` Pod Security Standard; API (2 replicas, HPA 2-6, PDB); worker (PDB, 240 s termination grace); web; a Postgres StatefulSet; the migrate Job; a single-origin Ingress with buffering off for event streams; default-deny NetworkPolicies.
-- `overlays/minikube/`: locally built images, one replica each, host `cyberditto.local`.
+- `base/`: namespace under the `restricted` Pod Security Standard; API (2 replicas, HPA 2-6, PDB); worker (PDB, 480 s termination grace); web; a Postgres StatefulSet; the migrate Job; a single-origin Ingress with buffering off for event streams; default-deny NetworkPolicies.
+- `overlays/minikube/`: locally built images, the real lab and Ollama on the host reached through selector-less Services (`lab`, `ollama`), host `cyberditto.localhost`.
 - `overlays/production/`: release images, managed Postgres (the in-cluster one is removed), cert-manager TLS, and the lab component.
 - `components/lab/`: labd as a StatefulSet in its own `baseline` namespace, on KVM nodes (`devices.kubevirt.io/kvm`), with no egress. Only API and worker pods can reach it.
 
-On minikube:
+### On minikube
+
+One-time: install minikube, then
 
 ```sh
-minikube start --cpus 4 --memory 8g
+minikube start --cpus 4 --memory 3200 --cni cilium
 minikube addons enable ingress
-minikube image build -t cyberditto-api:dev -f deploy/docker/api.Dockerfile .
-minikube image build -t cyberditto-web:dev -f deploy/docker/web.Dockerfile .
-cp deploy/k8s/base/secrets.env.example deploy/k8s/base/secrets.env   # replace every CHANGE_ME
-kubectl apply -k deploy/k8s/overlays/minikube
-kubectl -n cyberditto get pods -w
+minikube addons enable metrics-server
+task lab:up        # the lab, as for compose (needs the golden image from task lab:golden)
 ```
 
-Then:
-1. Map `cyberditto.local` to `minikube ip` in your hosts file.
-2. Open `https://cyberditto.local/setup` (the ingress addon's certificate is self-signed).
-3. Enter `CD_SETUP_TOKEN` from `secrets.env`.
+Then `task k8s:up` (`scripts/k8s-local.sh up`). It:
+1. creates the lab signing key and `deploy/k8s/base/secrets.env` with random passwords (both gitignored);
+2. restarts labd pinned to that key, and attaches labd (192.168.49.50) and Ollama (192.168.49.51) to minikube's network;
+3. builds and loads the images, applies the overlay, waits for the migrate Job and the rollouts;
+4. port-forwards the ingress to `https://cyberditto.localhost` (self-signed: accept it once) and prints the one-time setup code.
 
-On minikube the lab is the fake provider: twins are recorded, never booted. Real twins on Kubernetes need nodes that expose `/dev/kvm` through a device plugin. On a single developer machine, the compose lab is simpler.
+`task k8s:status`, `task k8s:open` (after a reboot), `task k8s:reset` (fresh database) and `task k8s:down` do what they say.
 
-**Render does not run Kubernetes manifests.** minikube is for learning and testing the multi-replica shape locally. To deploy what you tested there to a real cluster, use `overlays/production`. For Render, use `render.yaml`.
+Two workarounds are specific to minikube on WSL2, and both live only in the minikube overlay and script:
+- **Probes run inside the containers.** Cilium falls back to legacy host routing on WSL2's kernel and labels the kubelet's probe traffic as "world", which default-deny drops. Real clusters keep the base's HTTP probes.
+- **Pod traffic to the lab and model is SNATed on the node.** Cilium finds no egress device there and installs no masquerade rule. The script adds exactly two rules, pod → 192.168.49.50 and pod → 192.168.49.51, and nothing broader.
+
+**Memory:** minikube takes about 3 GB, a twin about 4 GB and a loaded model about 3 GB. With Docker's default WSL share (half of RAM), run twins and the Copilot's model one at a time, or raise `memory=` in `%USERPROFILE%\.wslconfig`.
+
+**Render does not run Kubernetes manifests.** To deploy what you tested on minikube to a real cluster, use `overlays/production`. For Render, use `render.yaml`.

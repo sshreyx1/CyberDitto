@@ -306,6 +306,22 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
   - **Known classifier issue found by this run:** T1112 (WDigest `reg add`) was scored "blocked" before the fixes. The Defender alert in its window was `HackTool:PowerShell/Lsassdump.A` from the preceding T1003 test, landing late. The command succeeded both times, so the "regressed" verdict is false. The classifier should only credit a Defender event that matches the test.
   - Not verified: minikube itself (not installed; owner item 14) and Render/Vercel (need accounts; owner item 15).
 
+## Session 2026-12-09 (afternoon): Kubernetes for real, free hosting
+
+- **minikube installed (owner's go-ahead) and CyberDitto run on it** with the real lab and Ollama outside the cluster: `scripts/k8s-local.sh`, `task k8s:*`. The results are in `docs/deploy.md` → Kubernetes and minikube.
+- **Bugs found by running it:**
+  - The overlay's own resources had no namespace and landed in `default`.
+  - Mounted secrets were unreadable by uid 10001 (added `fsGroup`, mode 0440).
+  - A copied `secrets.env.example` was accepted as secrets; the script now replaces it.
+  - Probes had 1 s timeouts.
+  - Two WSL2 + Cilium quirks, with workarounds kept in the minikube overlay and script: probe traffic is labelled "world", and no masquerade rule is installed.
+- **Lab link mutual TLS now has a test** (`qemulab/tls_test.go`): a trusted client certificate is accepted; a missing one, one from another CA, and a lab with an untrusted server certificate are all refused.
+- **Free hosting researched** (ADR 0020, `docs/deploy.md` → Free hosting). No free tier offers x86 KVM, so the free route keeping every feature is home-hosted, reached through Tailscale or Cloudflare Tunnel + Access. The Copilot's model stays local.
+- **Cleanup:**
+  - The Taskfile placeholders became real tasks (`e2e`, `media`, `k8s:*`).
+  - The README module diagram now shows only components that exist.
+  - The lab compose file accepts the job-key pin.
+
 ## Next action
 
 0. Outcome classifier: attribute a Defender event to a test only when it matches that test (threat name, process or path), not merely because it falls in the test's time window (see T1112 above).
