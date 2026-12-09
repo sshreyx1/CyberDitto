@@ -6,7 +6,7 @@
 # the same origin (/api/v1 behind the reverse proxy), so NEXT_PUBLIC_API_URL
 # is empty by default; set it only if the API lives on another origin.
 
-FROM node:24.14.0-trixie-slim AS build
+FROM node:26.14.0-trixie-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN npm install -g pnpm@12.15.0
 WORKDIR /src
@@ -22,7 +22,7 @@ ARG NEXT_PUBLIC_SITE_URL="http://localhost:3000"
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 RUN pnpm --filter @cyberditto/web build
 
-FROM node:24.14.0-trixie-slim
+FROM node:26.14.0-trixie-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=node:node /src/apps/web/.next/standalone ./
