@@ -129,10 +129,11 @@ tasks:
       - pnpm test:e2e
 
   media:
-    desc: Redraw the README architecture diagram and flow GIF (docs/images).
+    desc: Redraw the README banner, architecture diagram and flow GIF (docs/images) and the favicon.
     cmds:
       - node scripts/readme-media/architecture.mjs
       - node scripts/readme-media/flow.mjs
+      - node scripts/readme-media/banner.mjs
 
   k8s:up:
     desc: Run CyberDitto on minikube with the real lab outside the cluster (docs/deploy.md).

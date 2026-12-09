@@ -1,13 +1,18 @@
-// Draws docs/images/architecture.svg (and .png): the deployed system, how
-// requests are balanced, and how each failure is handled.
+// Draws docs/images/architecture.svg: the deployed system, animated.
+// A scan travels through it step by step with a caption, an API replica
+// fails and the load balancer routes around it, the worker's lease beats,
+// and the lab's isolation boundary marches. GitHub plays SMIL and CSS
+// animation inside SVG images. A static PNG is written too.
 //
 //   node scripts/readme-media/architecture.mjs
 //
-// Colours follow the console's ink-and-lime palette (ADR 0016).
+// Colours are the console's dark palette (packages/ui), on GitHub's dark
+// page colour so the diagram sits on the README.
 import { writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LOGO, logoMark } from "./logo.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -27,218 +32,256 @@ export function loadSharp() {
 }
 
 export const C = {
-  bg: "#0d1310",
-  panel: "#131b17",
-  card: "#18221d",
-  card2: "#1d2923",
-  line: "#2c3a33",
-  lineStrong: "#3d4f46",
-  fg: "#eef3ea",
-  muted: "#b9c4bc",
-  subtle: "#8e9b93",
-  lime: "#c4ec4f",
-  limeSoft: "rgba(196,236,79,0.12)",
-  red: "#f0776b",
-  redSoft: "rgba(240,119,107,0.12)",
-  amber: "#f2c14e",
-  blue: "#7cc4f2",
-  blueSoft: "rgba(124,196,242,0.10)",
+  bg: "#0d1117",
+  panel: "#10161a",
+  card: "#151c1d",
+  card2: "#1a2322",
+  line: "#253030",
+  lineStrong: "#36463f",
+  fg: "#f1f2ee",
+  muted: "#b9c0ba",
+  subtle: "#8f9892",
+  lime: "#b3ee55",
+  limeSoft: "rgba(179,238,85,0.12)",
+  red: "#fa676e",
+  redSoft: "rgba(250,103,110,0.10)",
+  amber: "#eebb58",
+  amberSoft: "rgba(238,187,88,0.16)",
+  blue: "#60bdeb",
+  blueSoft: "rgba(96,189,235,0.10)",
 };
-export const SANS = "Segoe UI, Inter, Helvetica, Arial, sans-serif";
-export const MONO = "Cascadia Mono, Consolas, monospace";
+export const SANS = "'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif";
+export const MONO = "'Cascadia Mono', 'SF Mono', Consolas, monospace";
 
 export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function text(x, y, s, { size = 14, fill = C.fg, weight = 400, anchor = "start", font = SANS, opacity = 1 } = {}) {
-  return `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" opacity="${opacity}">${esc(s)}</text>`;
+export function text(x, y, s, { size = 14, fill = C.fg, weight = 400, anchor = "start", font = SANS, opacity = 1, extra = "" } = {}) {
+  return `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}"${opacity !== 1 ? ` opacity="${opacity}"` : ""}${extra}>${esc(s)}</text>`;
 }
 
-export function box(x, y, w, h, { fill = C.card, stroke = C.line, r = 12, dash = "", sw = 1.2 } = {}) {
-  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+export function box(x, y, w, h, { fill = C.card, stroke = C.line, r = 12, dash = "", sw = 1.2, extra = "" } = {}) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ""}${extra}/>`;
 }
 
-function pill(x, y, s, { fill = C.limeSoft, color = C.lime, size = 11 } = {}) {
-  const w = s.length * size * 0.62 + 16;
-  return `${box(x, y, w, size + 10, { fill, stroke: "none", r: (size + 10) / 2 })}${text(x + w / 2, y + size + 3, s, { size, fill: color, weight: 600, anchor: "middle", font: MONO })}`;
-}
+// ---- icons (24x24 line glyphs) ----
+const ICON = {
+  browser: "M3 5h18v14H3zM3 9h18M6 7h.01M8.5 7h.01",
+  pc: "M3 4h18v12H3zM8 20h8M12 16v4",
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  lb: "M12 3v6M12 9l-7 6M12 9l7 6M12 9v6M3 15h4v5H3zM10 15h4v5h-4zM17 15h4v5h-4z",
+  web: "M4 4h16v16H4zM4 9h16M9 9v11",
+  db: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  lab: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
+  vm: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6",
+  lock: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4",
+};
+const icon = (name, x, y, color, size = 22) =>
+  `<g transform="translate(${x} ${y}) scale(${size / 24})"><path d="${ICON[name]}" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 
-// A card: title, optional tag, and bullet lines.
-function card(x, y, w, title, lines, { tag, accent = C.lime, fill = C.card, h } = {}) {
-  const height = h ?? 44 + lines.length * 19 + 10;
-  let s = box(x, y, w, height, { fill });
-  s += `<rect x="${x}" y="${y + 14}" width="3" height="18" rx="1.5" fill="${accent}"/>`;
-  s += text(x + 16, y + 28, title, { size: 15, weight: 600 });
-  if (tag) s += pill(x + w - tag.length * 11 * 0.62 - 28, y + 13, tag);
-  lines.forEach((l, i) => {
-    s += text(x + 16, y + 52 + i * 19, l, { size: 12.5, fill: C.muted });
-  });
+// A node card: icon, title, short lines.
+function node(x, y, w, h, ic, title, lines, color, { fill = C.card } = {}) {
+  let s = box(x, y, w, h, { fill });
+  s += `<rect x="${x + 14}" y="${y + 14}" width="38" height="38" rx="10" fill="${color}" fill-opacity=".12"/>`;
+  s += icon(ic, x + 22, y + 22, color);
+  s += text(x + 64, y + 32, title, { size: 15.5, weight: 600 });
+  lines.forEach((l, i) => (s += text(x + 64, y + 52 + i * 18, l, { size: 12.5, fill: C.muted })));
   return s;
 }
 
-function arrow(x1, y1, x2, y2, { color = C.subtle, label, lx, ly, dash = "", both = false, curve = 0 } = {}) {
-  const id = `a${Math.round(x1)}${Math.round(y1)}${Math.round(x2)}${Math.round(y2)}`;
-  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + curve;
-  let s = `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker></defs>`;
-  s += `<path d="M${x1},${y1} Q${mx},${my} ${x2},${y2}" fill="none" stroke="${color}" stroke-width="1.6"${dash ? ` stroke-dasharray="${dash}"` : ""} marker-end="url(#${id})"${both ? ` marker-start="url(#${id})"` : ""}/>`;
-  if (label) {
-    const tx = lx ?? mx, ty = ly ?? my - 6;
-    const w = label.length * 6.4 + 12;
-    s += box(tx - w / 2, ty - 13, w, 18, { fill: C.bg, stroke: "none", r: 6 });
-    s += text(tx, ty, label, { size: 11, fill: color === C.subtle ? C.muted : color, anchor: "middle", font: MONO });
-  }
-  return s;
+function wire(id, d, color = C.lineStrong, { dash = "" } = {}) {
+  return `<path id="${id}" d="${d}" fill="none" stroke="${color}" stroke-width="1.6"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 }
 
-function stack(x, y, w, h, n) {
-  let s = "";
-  for (let i = n - 1; i >= 1; i--) s += box(x + i * 7, y - i * 7, w, h, { fill: C.card2, stroke: C.line });
-  return s;
+const T = 14; // seconds in one loop of the story
+const kt = (t) => (Math.min(Math.max(t, 0.001), T - 0.001) / T).toFixed(4);
+
+// A packet that travels path id between t0 and t1 of each loop.
+function packet(id, t0, t1, color, { reverse = false, r = 5 } = {}) {
+  const keyPoints = reverse ? "1;1;0;0" : "0;0;1;1";
+  const times = `0;${kt(t0)};${kt(t1)};1`;
+  const vis = `0;${kt(t0 - 0.01)};${kt(t0)};${kt(t1)};${kt(t1 + 0.01)};1`;
+  const motion = `<animateMotion dur="${T}s" repeatCount="indefinite" calcMode="linear" keyPoints="${keyPoints}" keyTimes="${times}"><mpath href="#${id}"/></animateMotion>`;
+  const fade = `<animate attributeName="opacity" dur="${T}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="${vis}"/>`;
+  return `<g opacity="0"><circle r="${r * 2.4}" fill="${color}" opacity=".22"/><circle r="${r}" fill="${color}"/>${motion}${fade}</g>`;
 }
 
-export function architectureSVG() {
-  const W = 1680, H = 1080;
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
-  s += `<rect width="${W}" height="${H}" fill="${C.bg}"/>`;
-  s += text(48, 62, "CyberDitto: deployed architecture", { size: 28, weight: 700 });
-  s += text(48, 90, "Scan a real Windows PC, rebuild it as an isolated twin, attack the twin, and prove the fixes before they touch the real machine.", { size: 14.5, fill: C.muted });
+// Visible only between t0 and t1 of each loop.
+const during = (t0, t1) =>
+  `<animate attributeName="opacity" dur="${T}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;${kt(t0 - 0.15)};${kt(t0)};${kt(t1)};${kt(t1 + 0.15)};1"/>`;
 
-  // Zone panels.
-  const zones = [
-    [40, 122, 260, "PEOPLE AND MACHINES"],
-    [330, 122, 270, "EDGE (TLS, ONE ORIGIN)"],
-    [630, 122, 380, "CONTROL PLANE (STATELESS)"],
-    [1040, 122, 280, "DATA"],
-    [1350, 122, 290, "ISOLATED LAB HOST (KVM)"],
+// The story: [start, end, path, colour, reverse, caption].
+const STORY = [
+  [0.3, 1.3, "pPC", C.blue, false, "1   A read-only collector uploads the PC's security settings over HTTPS"],
+  [1.3, 2.0, "pLB2", C.lime, false, null],
+  [2.0, 2.8, "pAPI", C.amber, false, "2   Any API replica stores the scan under row-level security and enqueues a job"],
+  [2.8, 3.6, "pClaim", C.amber, false, "3   A worker claims the job with a renewable lease (SKIP LOCKED)"],
+  [3.6, 5.6, "pLab", C.red, false, "4   It sends labd an Ed25519-signed job over mutual TLS"],
+  [5.6, 6.2, "pTwin", C.red, false, null],
+  [7.8, 8.4, "pTwin", C.red, true, "6   Evidence comes back and the twin is reverted to its sealed disk"],
+  [8.4, 10.4, "pLab", C.red, true, null],
+  [10.4, 11.2, "pClaim", C.amber, true, null],
+  [11.2, 11.9, "pAPI", C.amber, true, "7   Results are stored and the console streams them live"],
+  [11.9, 12.5, "pLB2", C.lime, true, null],
+  [12.5, 13.3, "pBR", C.lime, true, null],
+];
+
+export function architectureSVG({ animate = true } = {}) {
+  const W = 1600, H = 920;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto deployed architecture">`;
+  s += `<style>
+    .march { animation: march 1.2s linear infinite; }
+    @keyframes march { to { stroke-dashoffset: -24; } }
+    .beat { transform-box: fill-box; transform-origin: center; animation: beat 1.6s ease-out infinite; }
+    @keyframes beat { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
+    .attack { opacity: 0; animation: attack ${T}s linear infinite; }
+    @keyframes attack { 0%, 44% { opacity: 0; } 45%, 54% { opacity: 1; } 47%, 51% { opacity: .35; } 55%, 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>`;
+  s += box(0.5, 0.5, W - 1, H - 1, { fill: C.bg, stroke: C.line, r: 20 });
+
+  // Header.
+  s += `<svg x="40" y="28" width="58" height="58" viewBox="0 0 64 64" overflow="visible">${logoMark({ ...LOGO.dark, gap: C.bg }, { uid: "arch" })}</svg>`;
+  s += text(114, 60, "How CyberDitto is deployed", { size: 28, weight: 700 });
+  s += text(114, 86, "Scan a real PC, rebuild it as an isolated twin, attack the twin, prove the fix. Attack tooling never touches the real machine.", { size: 14.5, fill: C.muted });
+
+  // Lanes.
+  const lanes = [
+    [40, 260, "PEOPLE AND MACHINES"],
+    [320, 250, "EDGE"],
+    [590, 330, "CONTROL PLANE · STATELESS"],
+    [940, 280, "DATA"],
+    [1240, 320, "ISOLATED LAB HOST · KVM"],
   ];
-  for (const [x, y, w, label] of zones) {
-    s += box(x, y, w, 640, { fill: C.panel, stroke: C.line, r: 16 });
-    s += text(x + 18, y + 30, label, { size: 11.5, fill: C.subtle, weight: 600, font: MONO });
+  for (const [x, w, label] of lanes) {
+    s += box(x, 120, w, 640, { fill: C.panel, stroke: C.line, r: 16 });
+    s += text(x + 18, 150, label, { size: 11.5, fill: C.subtle, weight: 600, font: MONO, extra: ` letter-spacing="1"` });
   }
-  s += box(1350, 122, 290, 640, { fill: "none", stroke: C.red, r: 16, dash: "6 6", sw: 1.4 });
+
+  // Wires first, so cards sit on top of them.
+  s += wire("pBR", "M270 222 C 300 222 310 300 340 300");
+  s += wire("pPC", "M270 392 C 305 392 305 320 340 320");
+  s += wire("pAP", "M270 562 C 305 562 305 340 340 340");
+  s += wire("pWeb", "M270 238 C 300 238 310 520 340 520", C.line);
+  s += wire("pLB1", "M560 300 C 590 300 590 222 610 222");
+  s += wire("pLB2", "M560 310 C 590 310 590 284 610 284");
+  s += wire("pLB3", "M560 320 C 590 320 590 346 610 346");
+  s += wire("pAPI", "M900 284 C 930 284 930 240 960 240");
+  s += wire("pClaim", "M960 470 C 930 470 930 492 900 492");
+  s += wire("pLab", "M900 554 H 925 Q 935 554 935 564 V 772 Q 935 782 945 782 H 1555 Q 1565 782 1565 772 V 250 Q 1565 240 1555 240 H 1540", C.red);
+  s += wire("pTwin", "M1400 296 V 414", C.red);
+  s += wire("pModel", "M900 300 C 925 300 930 690 960 690", C.line, { dash: "4 5" });
 
   // People and machines.
-  s += card(58, 170, 224, "Browser", ["Console + public site", "Session cookie: HttpOnly,", "__Host-, SameSite"], { accent: C.blue });
-  s += card(58, 300, 224, "Windows PC", ["collector.exe, read-only", "~950 security settings", "upload-only token, https"], { accent: C.blue });
-  s += card(58, 430, 224, "AI client (MCP)", ["Read-only scoped token", "No attack tools exposed"], { accent: C.blue });
-  s += card(58, 545, 224, "Operator", ["One-time setup code", "Approver role to attack", "Kill switch any time"], { accent: C.blue });
+  s += node(60, 176, 210, 92, "browser", "Browser", ["Console and site", "HttpOnly __Host- cookie"], C.blue);
+  s += node(60, 346, 210, 92, "pc", "Windows PC", ["collector.exe, read-only", "~950 settings, no content"], C.blue);
+  s += node(60, 516, 210, 92, "person", "Approver", ["Only role that can attack", "Kill switch any time"], C.blue);
+  s += text(60, 650, "Owner setup needs a one-time code;", { size: 12, fill: C.subtle });
+  s += text(60, 668, "AI clients (MCP) get read-only tokens.", { size: 12, fill: C.subtle });
 
   // Edge.
-  s += card(348, 170, 234, "Vercel CDN", ["Next.js console + site", "Static assets at the edge", "CSP, frame-deny, no-sniff"], { tag: "web" });
-  s += card(348, 318, 234, "Load balancer", ["Render / Ingress / Caddy", "TLS 1.3 + HSTS", "Routes /api to healthy", "replicas only (/readyz)", "Edge rate limit, 8 MB body"], { tag: "LB" });
-  s += box(348, 500, 234, 110, { fill: C.limeSoft, stroke: "none" });
-  s += text(364, 526, "Load balancing", { size: 14, weight: 600, fill: C.lime });
-  ["Round-robin over API replicas", "Autoscale 2-6 on CPU (HPA)", "Workers compete for jobs", "(SKIP LOCKED, no coordinator)"].forEach((l, i) => {
-    s += text(364, 550 + i * 18, l, { size: 12, fill: C.fg });
-  });
+  s += node(340, 256, 220, 112, "lb", "Load balancer", ["TLS 1.3 + HSTS", "Only /readyz-healthy", "replicas get traffic"], C.lime);
+  s += node(340, 470, 220, 100, "web", "Console", ["Next.js, strict CSP", "Same origin as /api"], C.lime);
 
-  // Control plane.
-  s += stack(648, 178, 330, 230, 3);
-  s += card(648, 178, 330, "API  x N", [
-    "Stateless HTTP (CD_ROLE=api)",
-    "Argon2id sign-in, capped concurrency",
-    "Failure-only lockouts, shared in DB",
-    "RBAC + approver gate, CSRF Origin check",
-    "Preflight policy engine (fails closed)",
-    "Enqueues builds and runs, never runs them",
-    "Graceful drain on SIGTERM",
-    "Live progress: SSE, resumable",
-  ], { tag: "2-6", h: 230 });
-  s += stack(648, 456, 330, 208, 2);
-  s += card(648, 456, 330, "Worker  x M", [
-    "Claims jobs with a 90 s renewable lease",
-    "Builds twins, runs attacks, proves fixes",
-    "Kill switch reaches it from any API",
-    "On stop: finish, else revert the twin",
-    "Dead worker: lease expires, job recovered",
-    "Recovery never re-runs an attack",
-  ], { tag: "1-N", h: 208 });
+  // Control plane: API replicas and workers.
+  s += text(610, 186, "API  ×  N", { size: 13, weight: 600, fill: C.lime, font: MONO });
+  s += text(900, 186, "autoscaled 2–6", { size: 12, fill: C.subtle, anchor: "end" });
+  for (let i = 0; i < 3; i++) {
+    const y = 198 + i * 62;
+    const down = i === 2 && animate;
+    const dim = down ? `<animate attributeName="opacity" dur="${T}s" repeatCount="indefinite" values="1;1;.35;.35;1;1" keyTimes="0;${kt(3)};${kt(3.3)};${kt(8.5)};${kt(8.8)};1"/>` : "";
+    s += `<g>${dim}`;
+    s += box(610, y, 290, 50, { fill: C.card });
+    s += text(630, y + 30, `api-${i + 1}`, { size: 13.5, font: MONO, weight: 600 });
+    s += text(700, y + 30, "RBAC · preflight · enqueue", { size: 12, fill: C.muted });
+    s += `<circle cx="884" cy="${y + 25}" r="5" fill="${C.lime}">${down ? `<animate attributeName="fill" dur="${T}s" repeatCount="indefinite" values="${C.lime};${C.lime};${C.red};${C.red};${C.lime};${C.lime}" keyTimes="0;${kt(3)};${kt(3.05)};${kt(8.5)};${kt(8.55)};1"/>` : ""}</circle>`;
+    s += `</g>`;
+  }
+  if (animate) {
+    s += `<g opacity="0">${during(3.3, 8.5)}`;
+    s += box(712, 386, 188, 24, { fill: C.redSoft, stroke: "none", r: 12 });
+    s += text(806, 402, "api-3 down: routed around", { size: 11.5, fill: C.red, anchor: "middle", font: MONO });
+    s += `</g>`;
+  }
+  s += text(610, 448, "Worker  ×  M", { size: 13, weight: 600, fill: C.lime, font: MONO });
+  s += text(900, 448, "90 s renewable lease", { size: 12, fill: C.subtle, anchor: "end" });
+  for (let i = 0; i < 2; i++) {
+    const y = 462 + i * 62;
+    s += box(610, y, 290, 50, { fill: C.card });
+    s += text(630, y + 30, `worker-${i + 1}`, { size: 13.5, font: MONO, weight: 600 });
+    s += text(730, y + 30, "builds twins · runs attacks", { size: 12, fill: C.muted });
+    s += `<circle cx="884" cy="${y + 25}" r="5" fill="${C.lime}"/>`;
+    if (animate) s += `<circle class="beat" style="animation-delay:${i * 0.8}s" cx="884" cy="${y + 25}" r="5" fill="none" stroke="${C.lime}" stroke-width="1.5"/>`;
+  }
+  s += box(610, 600, 290, 140, { fill: C.limeSoft, stroke: "none" });
+  s += text(628, 626, "How it fails safely", { size: 14, weight: 600, fill: C.lime });
+  [
+    "Replica dies: balancer routes around it",
+    "Worker dies: lease lapses, twin reverted,",
+    "   and the attack is never re-run by itself",
+    "Deploy: jobs drain, then stop and revert",
+    "Lab not isolated: preflight fails closed",
+  ].forEach((l, i) => (s += text(628, 650 + i * 19, l, { size: 12.2, fill: C.fg })));
 
   // Data.
-  s += card(1058, 178, 244, "PostgreSQL", [
-    "Managed, TLS, backups",
-    "Row-level security per",
-    "workspace; app role can't",
-    "bypass it (checked at start)",
-  ], { accent: C.amber, h: 128 });
-  const tables = [["jobs", "queue + leases"], ["twin_events", "build progress"], ["emulation_runs", "evidence"], ["audit_events", "hash chain"], ["auth_failures", "hashed keys"], ["snapshots", "scans"]];
-  tables.forEach(([t, d], i) => {
-    const y = 330 + i * 44;
-    s += box(1058, y, 244, 36, { fill: C.card2 });
-    s += text(1072, y + 23, t, { size: 12.5, font: MONO, fill: C.amber });
-    s += text(1290, y + 23, d, { size: 11.5, fill: C.subtle, anchor: "end" });
+  s += node(960, 176, 240, 110, "db", "PostgreSQL", ["Single source of truth", "Row-level security per", "workspace"], C.amber);
+  s += box(960, 306, 240, 222, { fill: C.card });
+  s += text(978, 334, "jobs  (the queue)", { size: 13, font: MONO, weight: 600, fill: C.amber });
+  ["twin.build", "emulation.run", "twin.build", "verify.fix"].forEach((name, i) => {
+    const y = 350 + i * 42;
+    const anim = animate && i === 0
+      ? `<animate attributeName="fill" dur="${T}s" repeatCount="indefinite" values="${C.card2};${C.card2};${C.amberSoft};${C.amberSoft};${C.card2};${C.card2}" keyTimes="0;${kt(2.6)};${kt(2.8)};${kt(3.5)};${kt(3.7)};1"/>`
+      : "";
+    s += `<rect x="976" y="${y}" width="208" height="32" rx="8" fill="${C.card2}" stroke="${C.line}">${anim}</rect>`;
+    s += text(990, y + 21, name, { size: 12, font: MONO, fill: C.fg });
+    s += text(1172, y + 21, ["claimed", "queued", "done", "queued"][i], { size: 11, fill: C.subtle, anchor: "end" });
   });
+  s += node(960, 646, 240, 92, "spark", "Ollama, local", ["Ditto's model; data", "never leaves the host"], C.subtle, { fill: C.panel });
 
   // Lab.
-  s += card(1368, 178, 254, "labd", ["Bearer token + mutual TLS", "Pinned job-signing key", "Only API + worker can reach", "No egress at all"], { accent: C.red });
-  s += stack(1368, 352, 254, 196, 3);
-  s += card(1368, 352, 254, "Twin VMs (QEMU/KVM)", [
-    "Rebuilt from the scan (92.8%)",
-    "Secure Boot + vTPM",
-    "Network: restrict=on, none",
-    "seccomp sandbox, no caps",
-    "Agent runs only Ed25519-",
-    "signed, unexpired jobs",
-    "Reverted after every run",
-  ], { accent: C.red, h: 196 });
-  s += box(1368, 600, 254, 64, { fill: C.redSoft, stroke: "none" });
-  s += text(1384, 624, "Attack tooling runs only here", { size: 13, weight: 600, fill: C.red });
-  s += text(1384, 645, "never on the PC, never on prod", { size: 12, fill: C.fg });
-
-  // Optional model.
-  s += box(1058, 612, 244, 52, { fill: C.card, stroke: C.line, dash: "4 4" });
-  s += text(1072, 643, "Ollama (optional, local)", { size: 12.5, fill: C.muted });
-
-  // Arrows.
-  s += arrow(282, 210, 348, 210, { label: "https", lx: 315, ly: 200 });
-  s += arrow(282, 236, 348, 352, { label: "/api", lx: 300, ly: 300, color: C.subtle });
-  s += arrow(282, 345, 348, 380, {});
-  s += arrow(282, 470, 348, 410, {});
-  s += arrow(582, 400, 648, 300, { label: "/readyz", lx: 615, ly: 340, color: C.lime });
-  s += arrow(978, 260, 1058, 230, { label: "RLS tx", lx: 1018, ly: 236, both: true });
-  s += arrow(978, 520, 1058, 360, { label: "claim/renew", lx: 1022, ly: 430, both: true, color: C.amber });
-  s += arrow(978, 330, 1058, 350, { label: "enqueue", lx: 1016, ly: 326, color: C.amber });
-  // API and worker -> labd: routed under the data zone.
-  s += `<defs><marker id="labhead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${C.red}"/></marker></defs>`;
-  s += `<path d="M813,664 L813,722 L1620,722 Q1638,722 1638,704 L1638,300 Q1638,282 1622,282" fill="none" stroke="${C.red}" stroke-width="1.6" marker-end="url(#labhead)"/>`;
-  {
-    const label = "API + worker -> labd: Ed25519-signed jobs over mTLS or a private tunnel";
-    const w = label.length * 6.4 + 16;
-    s += box(1180 - w / 2, 709, w, 22, { fill: C.bg, stroke: "none", r: 6 });
-    s += text(1180, 724, label, { size: 11, fill: C.red, anchor: "middle", font: MONO });
+  s += node(1260, 186, 280, 110, "lab", "labd", ["Mutual TLS + bearer token", "Pinned job-signing key", "Reachable only by workers"], C.red);
+  s += `<rect x="1256" y="380" width="288" height="246" rx="16" fill="${C.redSoft}" stroke="${C.red}" stroke-width="1.5" stroke-dasharray="7 5"${animate ? ` class="march"` : ""}/>`;
+  s += node(1274, 414, 252, 120, "vm", "Twin VM", ["Windows 11, Secure Boot,", "vTPM, rebuilt from the scan", "Signed jobs only"], C.red);
+  s += text(1274, 404, "NO NETWORK · NO EGRESS", { size: 11, fill: C.red, weight: 600, font: MONO, extra: ` letter-spacing="1"` });
+  if (animate) {
+    s += `<g class="attack"><rect x="1274" y="414" width="252" height="120" rx="12" fill="none" stroke="${C.red}" stroke-width="3"/>`;
+    s += box(1300, 550, 200, 26, { fill: C.red, stroke: "none", r: 13 });
+    s += text(1400, 568, "5  attacking the twin", { size: 12, weight: 700, fill: C.bg, anchor: "middle", font: MONO });
+    s += `</g>`;
   }
-  s += arrow(1495, 300, 1495, 344, { label: "per-twin mTLS socket", lx: 1495, ly: 326, color: C.red });
-  s += arrow(978, 640, 1058, 640, { dash: "4 4" });
+  s += text(1274, 608, "Reverted to a sealed disk after every run", { size: 12, fill: C.muted });
+  s += box(1260, 650, 280, 88, { fill: C.panel, stroke: C.line });
+  s += icon("lock", 1276, 668, C.red);
+  s += text(1310, 682, "Attack tooling runs only here", { size: 13.5, weight: 600, fill: C.red });
+  s += text(1310, 702, "never on the PC, never on", { size: 12, fill: C.muted });
+  s += text(1310, 720, "production, never on the host", { size: 12, fill: C.muted });
 
-  // Failure handling.
-  s += box(40, 790, 1600, 250, { fill: C.panel, stroke: C.line, r: 16 });
-  s += text(58, 822, "WHAT HAPPENS WHEN SOMETHING FAILS", { size: 11.5, fill: C.subtle, weight: 600, font: MONO });
-  const fails = [
-    ["API replica dies", "The load balancer stops routing to it (/readyz). Open live streams reconnect to another replica and resume from the last event."],
-    ["Worker dies mid-run", "Its 90 s lease runs out. Another worker reverts the twin and marks the run aborted. The attack is never re-run on its own."],
-    ["Database unreachable", "Every replica answers /readyz 503, so no traffic arrives. Workers keep running jobs and retry lease renewal."],
-    ["Lab unreachable or not isolated", "Preflight fails closed: the run is recorded with the failed check and nothing executes."],
-    ["Someone presses the kill switch", "Any API replica flags the job. The worker holding it stops at its next renewal, reverts the twin, and the API waits."],
-    ["Deploy or scale-down (SIGTERM)", "The API drains requests. Workers stop claiming, let jobs finish within the grace period, then stop and revert."],
-  ];
-  fails.forEach(([t, d], i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    const x = 58 + col * 528, y = 846 + row * 92;
-    s += `<circle cx="${x + 10}" cy="${y + 8}" r="10" fill="${C.limeSoft}"/>`;
-    s += text(x + 10, y + 12.5, String(i + 1), { size: 11, weight: 700, fill: C.lime, anchor: "middle", font: MONO });
-    s += text(x + 30, y + 13, t, { size: 14, weight: 600 });
-    const words = d.split(" ");
-    let line = "", ly = y + 36;
-    for (const w of words) {
-      if ((line + " " + w).length > 72) {
-        s += text(x + 30, ly, line.trim(), { size: 12.2, fill: C.muted });
-        line = "";
-        ly += 18;
-      }
-      line += " " + w;
-    }
-    s += text(x + 30, ly, line.trim(), { size: 12.2, fill: C.muted });
-  });
+  // Packets and captions.
+  if (animate) {
+    for (const [t0, t1, id, color, reverse] of STORY) s += packet(id, t0, t1, color, { reverse });
+    // Other users' traffic keeps flowing through the healthy replicas.
+    s += packet("pLB1", 4.2, 4.9, C.lime);
+    s += packet("pLB1", 6.6, 7.3, C.lime);
+    s += packet("pLB3", 0.6, 1.3, C.lime);
+    s += packet("pLB3", 10.6, 11.3, C.lime);
+    const caps = STORY.filter((st) => st[5]).map((st) => [st[0], st[5]]);
+    caps.splice(4, 0, [6.2, "5   The attack runs inside the twin only; its outcome comes from the twin's own logs"]);
+    caps.forEach(([t0, cap], i) => {
+      const t1 = i + 1 < caps.length ? caps[i + 1][0] : T - 0.3;
+      s += `<g opacity="0">${during(t0, t1 - 0.2)}${text(W / 2, 836, cap, { size: 17, weight: 600, anchor: "middle" })}</g>`;
+    });
+  } else {
+    s += text(W / 2, 836, "Scan → store and enqueue → worker claims → signed job to labd → attack the twin → evidence back, twin reverted", { size: 16, weight: 600, anchor: "middle" });
+  }
 
+  // Legend.
+  const legend = [[C.blue, "people and machines"], [C.lime, "web and control plane"], [C.amber, "data and jobs"], [C.red, "isolated lab"]];
+  let lx = W / 2 - 360;
+  for (const [color, label] of legend) {
+    s += `<circle cx="${lx}" cy="880" r="5" fill="${color}"/>`;
+    s += text(lx + 12, 885, label, { size: 12.5, fill: C.muted });
+    lx += 190;
+  }
   s += `</svg>`;
   return s;
 }
@@ -247,8 +290,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sharp = loadSharp();
   const out = path.join(root, "docs/images");
   mkdirSync(out, { recursive: true });
-  const svg = architectureSVG();
-  writeFileSync(path.join(out, "architecture.svg"), svg);
-  await sharp(Buffer.from(svg), { density: 144 }).png({ compressionLevel: 9 }).toFile(path.join(out, "architecture.png"));
-  console.log("wrote docs/images/architecture.svg and architecture.png");
+  writeFileSync(path.join(out, "architecture.svg"), architectureSVG());
+  await sharp(Buffer.from(architectureSVG({ animate: false })), { density: 144 }).png({ compressionLevel: 9 }).toFile(path.join(out, "architecture.png"));
+  console.log("wrote docs/images/architecture.svg (animated) and architecture.png (static)");
 }
