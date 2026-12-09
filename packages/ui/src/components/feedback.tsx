@@ -33,7 +33,7 @@ export function Toaster({ theme }: { theme: "dark" | "light" }) {
 }
 
 export function Skeleton({ className, ...props }: ComponentProps<"div">) {
-  return <div aria-hidden className={cn("animate-shimmer rounded-md bg-active", className)} {...props} />;
+  return <div aria-hidden className={cn("cd-skeleton rounded-md bg-active", className)} {...props} />;
 }
 
 /** Skeleton rows for a table-shaped loading state. */

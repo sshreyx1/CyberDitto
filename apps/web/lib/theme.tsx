@@ -22,14 +22,34 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function applyTheme(theme: ResolvedTheme) {
+  const root = document.documentElement;
+  if (root.dataset.theme === theme) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (reduced) {
+    root.dataset.theme = theme;
+  } else if (typeof doc.startViewTransition === "function") {
+    doc.startViewTransition(() => {
+      root.dataset.theme = theme;
+    });
+  } else {
+    root.classList.add("cd-theme-fading");
+    root.dataset.theme = theme;
+    window.setTimeout(() => root.classList.remove("cd-theme-fading"), 420);
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreference] = useLocalSetting<ThemePreference>(STORAGE_KEY, "dark", PREFERENCES);
   const systemLight = useMediaQuery("(prefers-color-scheme: light)");
   const resolved: ResolvedTheme = preference === "system" ? (systemLight ? "light" : "dark") : preference;
 
-  // Keep <html data-theme> in step with the React state (an external DOM sync).
+  // Keep <html data-theme> in step with the React state (an external DOM
+  // sync). A change after the first paint cross-fades instead of flipping
+  // every colour at once.
   useEffect(() => {
-    document.documentElement.dataset.theme = resolved;
+    applyTheme(resolved);
   }, [resolved]);
 
   const toggle = useCallback(() => setPreference(resolved === "dark" ? "light" : "dark"), [resolved, setPreference]);

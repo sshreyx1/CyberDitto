@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FlaskConical, LoaderCircle } from "lucide-react";
+import { FlaskConical } from "lucide-react";
 import { ErrorNotice } from "@cyberditto/ui";
-import { Wordmark } from "@/components/shell/logo";
+import { BrandLoader, Wordmark } from "@/components/shell/logo";
 import { DEMO_TOUR_KEY, demoReady, setDemoMode } from "@/lib/demo/mode";
 import { TOUR } from "@/components/demo/tour";
 
@@ -49,10 +49,7 @@ export default function DemoPage() {
         </div>
       ) : (
         <div className="max-w-sm space-y-3">
-          <p role="status" className="flex items-center justify-center gap-2 text-sm text-muted">
-            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-            Starting the offline demo...
-          </p>
+          <BrandLoader label="Starting the offline demo" className="py-4" />
           <p className="flex items-start gap-2 text-left text-xs text-subtle">
             <FlaskConical className="mt-0.5 size-3.5 shrink-0 text-logged" aria-hidden />
             The console runs in your browser on synthetic data. No request leaves this tab for a CyberDitto API, and nothing

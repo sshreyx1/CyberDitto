@@ -65,7 +65,7 @@ export function Sidebar({
             aria-label={collapsed ? "Workspace and account" : undefined}
           >
             <span className="inline-flex size-5 shrink-0 items-center justify-center">
-              <LogoMark className="size-[18px]" />
+              <LogoMark className="size-5" motion="intro" />
             </span>
             {!collapsed && (
               <>

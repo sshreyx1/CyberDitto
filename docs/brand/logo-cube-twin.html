@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberDitto: Cube Twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Tokens from packages/ui/src/styles.css, plus cube shading derived from the brand lime / forest */
+  [data-theme="dark"] {
+    --bg: oklch(0.16 0.008 165);
+    --surface: oklch(0.19 0.009 165);
+    --line: oklch(1 0 0 / 0.085);
+    --fg: oklch(0.96 0.006 120);
+    --muted: oklch(0.7 0.012 155);
+    --accent: oklch(0.88 0.19 128);
+    --f-top: oklch(0.95 0.14 124);
+    --f-left: oklch(0.88 0.19 128);
+    --f-right: oklch(0.68 0.17 134);
+    --ink-l: oklch(0.6 0.15 136);
+    --ink-r: oklch(0.47 0.12 140);
+    --sheen: oklch(1 0 0 / 0.38);
+    --btn: oklch(0.22 0.01 165);
+  }
+  [data-theme="light"] {
+    --bg: oklch(0.985 0.004 100);
+    --surface: oklch(1 0 0);
+    --line: oklch(0.25 0.02 150 / 0.11);
+    --fg: oklch(0.21 0.015 155);
+    --muted: oklch(0.47 0.014 155);
+    --accent: oklch(0.6 0.17 132);
+    --f-top: oklch(0.52 0.12 142);
+    --f-left: oklch(0.3 0.06 150);
+    --f-right: oklch(0.22 0.045 152);
+    --ink-l: oklch(0.56 0.14 138);
+    --ink-r: oklch(0.44 0.11 142);
+    --sheen: oklch(1 0 0 / 0.22);
+    --btn: oklch(0.965 0.006 100);
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 48px clamp(16px, 4vw, 56px) 80px; font-family: "Instrument Sans", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  header { max-width: 1180px; margin: 0 auto 36px; display: flex; gap: 24px; align-items: end; flex-wrap: wrap; }
+  header div { flex: 1 1 520px; }
+  h1 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; letter-spacing: -0.02em; font-size: 30px; margin: 0 0 8px; }
+  header p { color: var(--muted); margin: 0; max-width: 74ch; line-height: 1.55; font-size: 15px; }
+  button { font: 500 12.5px "Instrument Sans", system-ui, sans-serif; color: var(--fg); background: var(--btn); border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+
+  .grid { max-width: 1180px; margin: 0 auto; display: grid; gap: 30px; }
+  .opt { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .opt-head { display: flex; gap: 14px; align-items: center; padding: 16px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .num { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); }
+  .opt-head h2 { font-family: "Bricolage Grotesque", sans-serif; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+  .opt-head p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; flex-basis: 100%; order: 5; }
+  .ctrls { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .ctrls input[type=range] { width: 160px; accent-color: var(--accent); }
+  .ctrls label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .ctrls output { font-family: "JetBrains Mono", monospace; width: 44px; text-align: right; }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface); color: var(--fg); padding: 36px 30px 26px; display: grid; justify-items: center; gap: 26px; }
+  .panel + .panel { border-left: 1px solid var(--line); }
+  .hero svg { width: 230px; height: 230px; display: block; overflow: visible; }
+  .row { display: flex; align-items: center; gap: 22px; width: 100%; justify-content: center; flex-wrap: wrap; }
+  .lockup { display: inline-flex; align-items: center; gap: 12px; font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; letter-spacing: -0.03em; font-size: 31px; white-space: nowrap; }
+  .lockup svg { width: 44px; height: 44px; overflow: visible; }
+  .smalls { display: flex; align-items: center; gap: 14px; color: var(--muted); font-family: "JetBrains Mono", monospace; font-size: 11px; }
+  .app-icon { width: 52px; height: 52px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); display: grid; place-items: center; }
+  .app-icon svg { width: 38px; height: 38px; }
+  .fav { display: inline-flex; align-items: center; gap: 6px; }
+  .tag { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; justify-self: end; }
+
+  .k { stroke: var(--surface); }
+  .app-icon .k { stroke: var(--bg); }
+
+  /* ---------- choreography ----------
+     Nothing moves until the card is on screen (.live). --d is each element's start time. */
+  .opt:not(.live) * { animation-play-state: paused !important; }
+  :root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.2, .9, .3, 1.2); }
+
+  /* 1. faces assemble */
+  .play .face { animation: face .7s var(--spring) var(--d) both; }
+  @keyframes face { from { transform: translate(var(--tx), var(--ty)); opacity: 0; } 40% { opacity: 1; } }
+  /* 2. letters engrave / trace */
+  .play .draw { stroke-dasharray: 1; animation: draw var(--dur, .8s) var(--ease) var(--d) both; }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  /* 3. projection rays shoot out from the source, then vanish */
+  .proj { opacity: 0; }
+  .play .proj { stroke-dasharray: 1; animation: proj 1.15s var(--ease) var(--d) both; }
+  @keyframes proj { 0% { stroke-dashoffset: 1; opacity: 1; } 50% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
+  /* 4. construction points spark, hold while edges trace between them, then dissolve */
+  .dot { opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .play .dot { animation: dot 1.7s var(--ease) var(--d) both; }
+  @keyframes dot { 0% { opacity: 0; transform: scale(0); } 12% { opacity: 1; transform: scale(1.7); } 25%, 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0); } }
+  .play .fade { animation: fade .5s ease var(--d) both; }
+  @keyframes fade { from { opacity: 0; } }
+  /* 5. light sweep across the solid cube: once in the intro, then every ~9s */
+  .sheen { transform: translateX(-40px); }
+  .play .sheen { animation: sheen 9s cubic-bezier(.5, 0, .3, 1) var(--d) infinite; }
+  @keyframes sheen { 0% { transform: translateX(-40px); } 11%, 100% { transform: translateX(72px); } }
+
+  /* wordmark: "Cyber" lands solid; "Ditto" arrives as an outline (the twin) and fills */
+  .wm span { display: inline-block; }
+  .wm .d { font-weight: 700; }
+  .play .wm .c { animation: rise .6s var(--ease) 1.5s both; }
+  .play .wm .d { animation: twinfill 1s var(--ease) 1.7s both; }
+  @keyframes rise { from { opacity: 0; transform: translateX(-8px); } }
+  @keyframes twinfill {
+    0% { opacity: 0; transform: translateX(6px); color: transparent; -webkit-text-stroke: 1px var(--fg); }
+    45% { opacity: 1; transform: none; color: transparent; -webkit-text-stroke: 1px var(--fg); }
+    100% { color: var(--fg); -webkit-text-stroke: 0 transparent; }
+  }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } .dot, .proj { opacity: 0; } }
+</style>
+</head>
+<body data-theme="dark">
+<header>
+  <div>
+    <h1>CyberDitto: Cube Twin, round 3</h1>
+    <p>The intro now builds the twin in steps. The solid cube assembles from its three faces and the letters engrave in. Projection rays fire out to where the twin will stand. Construction points spark at each vertex, edges trace between them, hidden edges dash in, and the points dissolve. The blinking dot is gone: one light sweep crosses the cube, then repeats every ~9 s. Use <b>Slow-mo</b> or drag the scrubber to step through the build frame by frame.</p>
+  </div>
+  <button id="all">Replay all</button>
+</header>
+<main class="grid" id="grid"></main>
+
+<script>
+const f = (n) => +n.toFixed(2);
+const P = (p) => `${f(p[0])} ${f(p[1])}`;
+const geo = (cx, cy, r) => {
+  const dx = r * 0.8660254, dy = r / 2;
+  return { cx, cy, r, dx, dy, T: [cx, cy - r], UR: [cx + dx, cy - dy], LR: [cx + dx, cy + dy], B: [cx, cy + r], LL: [cx - dx, cy + dy], UL: [cx - dx, cy - dy], C: [cx, cy] };
+};
+const hexD = (g) => `M${P(g.T)}L${P(g.UR)}L${P(g.LR)}L${P(g.B)}L${P(g.LL)}L${P(g.UL)}Z`;
+// Map a 100x100 letter box onto a cube face (true isometric skew).
+const faceM = (g, face) => face === "left"
+  ? `matrix(${f(g.dx / 100)} ${f(g.dy / 100)} 0 ${f(g.r / 100)} ${P(g.UL)})`
+  : `matrix(${f(g.dx / 100)} ${f(-g.dy / 100)} 0 ${f(g.r / 100)} ${P(g.C)})`;
+const LETTER = {
+  C: "M69 31A26 26 0 1 0 69 69",
+  D: "M33 24V76H47A26 26 0 0 0 47 24Z",
+};
+
+/**
+ * solid: geometry of the real cube; wire: geometry of the twin.
+ * sLetters / wLetters: [[letter, face], ...]
+ */
+function cube({ solid: s, wire: w, sLetters = [], wLetters = [], rays = ["T", "UR", "UL"] }, u) {
+  const engrave = sLetters.map(([L, face], i) =>
+    `<g transform="${faceM(s, face)}"><path class="draw" style="--d:${0.55 + i * 0.12}s;--dur:.55s" pathLength="1" fill="none" stroke="var(--ink-${face === "left" ? "l" : "r"})" stroke-width="14" stroke-linejoin="round" d="${LETTER[L]}"/></g>`).join("");
+  const traced = wLetters.map(([L, face], i) =>
+    `<g transform="${faceM(w, face)}"><path class="draw" style="--d:${1.45 + i * 0.12}s;--dur:.7s" pathLength="1" fill="none" stroke="var(--fg)" stroke-width="6" stroke-linejoin="round" d="${LETTER[L]}"/></g>`).join("");
+  const order = ["T", "UR", "LR", "B", "LL", "UL"];
+  const dots = [...order, "C"].map((k, i) =>
+    `<circle class="dot" style="--d:${(0.72 + i * 0.06).toFixed(2)}s" cx="${f(w[k][0])}" cy="${f(w[k][1])}" r="1.15" fill="var(--accent)"/>`).join("");
+  const rayEls = rays.map((k, i) =>
+    `<path class="proj" style="--d:${(0.55 + i * 0.06).toFixed(2)}s" pathLength="1" fill="none" stroke="var(--accent)" stroke-width=".7" d="M${P(s[k])}L${P(w[k])}"/>`).join("");
+  const yEdges = ["UL", "UR", "B"].map((k, i) =>
+    `<path class="draw" style="--d:${(1.08 + i * 0.07).toFixed(2)}s;--dur:.45s" pathLength="1" fill="none" stroke="var(--fg)" stroke-width="1.5" stroke-linecap="round" d="M${P(w.C)}L${P(w[k])}"/>`).join("");
+  const hidden = ["T", "LL", "LR"].map((k) => `M${P(w.C)}L${P(w[k])}`).join("");
+  const T = s.T, UR = s.UR, LR = s.LR, B = s.B, LL = s.LL, UL = s.UL, C = s.C;
+  return `
+    <defs><clipPath id="cl${u}"><path d="${hexD(s)}"/></clipPath></defs>
+    <g>
+      <path class="draw" style="--d:.85s;--dur:.85s" pathLength="1" fill="none" stroke="var(--fg)" stroke-width="1.5" stroke-linejoin="round" d="${hexD(w)}"/>
+      ${yEdges}
+      <path class="fade" style="--d:1.35s" fill="none" stroke="var(--fg)" stroke-width=".9" stroke-dasharray="1.6 1.8" opacity=".55" d="${hidden}"/>
+      ${traced}
+    </g>
+    <path class="k fade" style="--d:.2s" fill="none" stroke-width="4" stroke-linejoin="round" d="${hexD(s)}"/>
+    <g class="face" style="--d:0s;--tx:0px;--ty:-7px"><path fill="var(--f-top)" d="M${P(T)}L${P(UR)}L${P(C)}L${P(UL)}Z"/></g>
+    <g class="face" style="--d:.08s;--tx:-7px;--ty:4px"><path fill="var(--f-left)" d="M${P(UL)}L${P(C)}L${P(B)}L${P(LL)}Z"/></g>
+    <g class="face" style="--d:.16s;--tx:7px;--ty:4px"><path fill="var(--f-right)" d="M${P(C)}L${P(UR)}L${P(LR)}L${P(B)}Z"/></g>
+    ${engrave}
+    <g clip-path="url(#cl${u})"><path class="sheen" style="--d:1.9s" fill="var(--sheen)" d="M0 0H9L-1 64H-10Z"/></g>
+    ${rayEls}
+    ${dots}`;
+}
+
+const variants = [
+  {
+    name: "Cyber → Ditto",
+    note: "The C is engraved on the solid cube (Cyber, the real asset). The D is traced onto the wireframe twin (Ditto, the copy). The letters carry the story, and the D sits on the twin's one fully visible face, so nothing hides it. My recommendation.",
+    cfg: { solid: geo(25, 39, 19), wire: geo(39, 25, 19), sLetters: [["C", "left"]], wLetters: [["D", "right"]] },
+  },
+  {
+    name: "CD Block",
+    note: "Both letters on the solid cube, C on the left face and D on the right, so the monogram reads in one shape. The twin stays a clean wireframe. The strongest monogram, and best as an app icon.",
+    cfg: { solid: geo(25, 39, 19), wire: geo(39, 25, 19), sLetters: [["C", "left"], ["D", "right"]] },
+  },
+  {
+    name: "Caged CD",
+    note: "The CD cube sits inside a larger wireframe cage, so the twin is a scan box built around the asset. Rays fire from each corner out to the cage. Bigger letters, and more \"scanning\" than \"copying\".",
+    cfg: { solid: geo(32, 34, 15.5), wire: geo(32, 34, 24), sLetters: [["C", "left"], ["D", "right"]], rays: ["T", "UR", "LR", "B", "LL", "UL"] },
+  },
+];
+
+let uid = 0;
+const mk = (v, size) => `<svg class="mk" viewBox="0 0 64 64" ${size ? `width="${size}" height="${size}"` : ""} aria-hidden="true">${cube(v.cfg, uid++)}</svg>`;
+const panel = (v, theme) => `
+  <div class="panel" data-theme="${theme}">
+    <div class="hero">${mk(v)}</div>
+    <div class="row">
+      <div class="lockup">${mk(v)}<span class="wm"><span class="c">Cyber</span><span class="d">Ditto</span></span></div>
+      <div class="smalls">
+        <div class="app-icon">${mk(v)}</div>
+        <span class="fav">${mk(v, 32)} 32</span>
+        <span class="fav">${mk(v, 16)} 16</span>
+      </div>
+    </div>
+    <span class="tag">${theme}</span>
+  </div>`;
+
+const grid = document.getElementById("grid");
+grid.innerHTML = variants.map((v, i) => `
+  <section class="opt play">
+    <div class="opt-head">
+      <span class="num">0${i + 1}</span><h2>${v.name}</h2>
+      <div class="ctrls">
+        <label><input type="checkbox" class="slow"> Slow-mo</label>
+        <input type="range" class="scrub" min="0" max="3000" step="10" value="3000" aria-label="Scrub animation">
+        <output>3.00s</output>
+        <button class="replay">Replay</button>
+      </div>
+      <p>${v.note}</p>
+    </div>
+    <div class="panels">${panel(v, "dark")}${panel(v, "light")}</div>
+  </section>`).join("");
+
+const anims = (opt) => opt.querySelector(".panels").getAnimations({ subtree: true });
+function replay(opt) {
+  opt.classList.add("live");
+  opt.classList.remove("play"); void opt.offsetWidth; opt.classList.add("play");
+  const rate = opt.querySelector(".slow").checked ? 0.25 : 1;
+  anims(opt).forEach((a) => (a.playbackRate = rate));
+}
+grid.addEventListener("click", (e) => {
+  const b = e.target.closest(".replay"); if (b) replay(b.closest(".opt"));
+});
+grid.addEventListener("change", (e) => {
+  if (e.target.classList.contains("slow")) replay(e.target.closest(".opt"));
+});
+grid.addEventListener("input", (e) => {
+  if (!e.target.classList.contains("scrub")) return;
+  const opt = e.target.closest(".opt"), t = +e.target.value;
+  opt.classList.add("live");
+  anims(opt).forEach((a) => { a.pause(); a.currentTime = t; });
+  opt.querySelector("output").textContent = (t / 1000).toFixed(2) + "s";
+});
+document.getElementById("all").addEventListener("click", () => document.querySelectorAll(".opt").forEach(replay));
+
+const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+  if (en.isIntersecting) { en.target.classList.add("live"); io.unobserve(en.target); }
+}), { threshold: 0.3 });
+document.querySelectorAll(".opt").forEach((o) => io.observe(o));
+</script>
+</body>
+</html>

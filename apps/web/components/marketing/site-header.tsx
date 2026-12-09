@@ -44,7 +44,7 @@ export function SiteHeader() {
       </a>
       <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-6 px-6 sm:px-10">
         <Link href="/" aria-label="CyberDitto home" className="rounded-md">
-          <Wordmark className="text-[15px]" />
+          <Wordmark className="text-[15px]" motion="intro" />
         </Link>
         <nav aria-label="Main" className="hidden md:block">
           <ul className="flex items-center gap-1">
