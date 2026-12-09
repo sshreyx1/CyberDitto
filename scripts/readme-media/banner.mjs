@@ -58,9 +58,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = path.join(root, "docs/images");
   mkdirSync(out, { recursive: true });
   for (const theme of ["dark", "light"]) writeFileSync(path.join(out, `banner-${theme}.svg`), bannerSVG(theme));
-  // The console's favicon: the mark on a rounded ink square.
-  const ink = "#0a0e0c";
-  const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${ink}"/><svg x="5" y="5" width="54" height="54" viewBox="0 0 64 64">${logoMark({ ...LOGO.dark, gap: ink }, { uid: "i" })}</svg></svg>`;
+  // The console's favicon: the mark alone on a transparent background, so
+  // it sits seamlessly on any tab bar. Where the front cube overlaps the
+  // back one, the back lines are masked out (not painted over), and the
+  // wireframe follows the browser's light or dark theme.
+  const GAP = "#ff00ff";
+  const mark = logoMark({ ...LOGO.dark, fg: "currentColor", gap: GAP }, { uid: "i" });
+  const gapRe = new RegExp(`<path[^>]*stroke="${GAP}"[^>]*d="([^"]+)"[^>]*/>`);
+  const m = mark.match(gapRe);
+  if (!m) throw new Error("favicon: the gap outline was not found in the mark");
+  const defsEnd = mark.indexOf("</defs>") + "</defs>".length;
+  const back = mark.slice(defsEnd, m.index);
+  const front = mark.slice(m.index + m[0].length);
+  const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>svg{color:${LOGO.light.fg}}@media (prefers-color-scheme:dark){svg{color:${LOGO.dark.fg}}}</style>${mark.slice(0, defsEnd).replace("</defs>", `<mask id="igap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="${m[1]}" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round"/></mask></defs>`)}<g mask="url(#igap)">${back}</g>${front}</svg>`;
   writeFileSync(path.join(root, "apps/web/app/icon.svg"), icon);
   console.log("wrote docs/images/banner-dark.svg, banner-light.svg and apps/web/app/icon.svg");
 }
