@@ -19,7 +19,7 @@ import (
 // Produced by `go run ./cmd/catalog-import` from curation.json.
 const (
 	PinnedCommit  = "a0e3f9bc69fed2fd711bd1f1aa87a40c33482fe6"
-	CatalogSHA256 = "5987b61861afb9da9cda206e391eb656b1ec4620eee0b3581bb4066f01672a93"
+	CatalogSHA256 = "a2824d036c0c48de64548d74b430deaaa6dafeb87c662e3e0a44e8d12099858e"
 )
 
 //go:embed catalog.json

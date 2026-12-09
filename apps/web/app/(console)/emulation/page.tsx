@@ -58,7 +58,8 @@ export default function EmulationPage() {
   const [twins, setTwins] = useState<Twin[]>([]);
   const [runs, setRuns] = useState<EmulationRun[]>([]);
   const [twinId, setTwinId] = useState("");
-  const [scenarioId, setScenarioId] = useState("");
+  // Several scenarios can run as one run, up to the per-run test limit.
+  const [scenarioIds, setScenarioIds] = useState<string[]>([]);
   const [acknowledged, setAcknowledged] = useState(false);
   const [verifyFixes, setVerifyFixes] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,23 +77,26 @@ export default function EmulationPage() {
         const wanted = new URLSearchParams(window.location.search).get("twin");
         const pick = built.find((x) => x.id === wanted) ?? (built.length === 1 ? built[0] : undefined);
         if (pick) setTwinId(pick.id);
-        setScenarioId(c.scenarios[0]?.id ?? "");
+        setScenarioIds(c.scenarios[0] ? [c.scenarios[0].id] : []);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load emulation data."));
   }, []);
 
-  const scenario = catalog?.scenarios.find((s) => s.id === scenarioId);
-  const scenarioTests = useMemo(
-    () => (scenario && catalog ? scenario.test_guids.map((g) => catalog.tests.find((t) => t.guid === g)).filter((t) => !!t) : []),
-    [scenario, catalog],
-  );
+  const scenario = scenarioIds.length > 0;
+  const scenarioTests = useMemo(() => {
+    if (!catalog) return [];
+    const guids = [...new Set(scenarioIds.flatMap((id) => catalog.scenarios.find((s) => s.id === id)?.test_guids ?? []))];
+    return guids.map((g) => catalog.tests.find((t) => t.guid === g)).filter((t) => !!t);
+  }, [scenarioIds, catalog]);
+  const toggleScenario = (id: string) => setScenarioIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   async function onStart(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const run = await api.startRun({ twin_id: twinId, scenario_id: scenarioId, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
+      const pick = scenarioIds.length === 1 ? { scenario_id: scenarioIds[0] } : { scenario_ids: scenarioIds };
+      const run = await api.startRun({ twin_id: twinId, ...pick, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
       router.push(`/emulation/runs/${run.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Could not start the run.");
@@ -191,17 +195,21 @@ export default function EmulationPage() {
           </Panel>
 
           <Panel aria-labelledby="scenario-h">
-            <PanelHeader id="scenario-h" title="2 · Scenario" description="A named set of catalog tests." />
-            <div role="radiogroup" aria-label="Scenario" className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            <PanelHeader
+              id="scenario-h"
+              title="2 · Scenarios"
+              description={`Pick one or more. Together they run as one run on the twin, up to ${catalog.limits.max_tests_per_run} tests; for more, start the next run when this one finishes.`}
+            />
+            <div role="group" aria-label="Scenarios" className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
               {catalog.scenarios.map((s) => {
-                const selected = s.id === scenarioId;
+                const selected = scenarioIds.includes(s.id);
                 return (
                   <button
                     key={s.id}
                     type="button"
-                    role="radio"
+                    role="checkbox"
                     aria-checked={selected}
-                    onClick={() => setScenarioId(s.id)}
+                    onClick={() => toggleScenario(s.id)}
                     className={cn(
                       "rounded-md border p-3 text-left transition-colors duration-100",
                       selected ? "border-fg/40 bg-active" : "border-line hover:border-line-strong hover:bg-hover",
@@ -298,6 +306,9 @@ export default function EmulationPage() {
               <ReadyItem ok={withinLimits}>
                 {scenarioTests.length} of max {catalog.limits.max_tests_per_run} tests,{" "}
                 {Math.round(catalog.limits.max_run_seconds / 60)} min limit
+                {scenarioTests.length > catalog.limits.max_tests_per_run && (
+                  <span className="block text-xs text-subtle">Too many for one run: drop a scenario and run it next.</span>
+                )}
               </ReadyItem>
               <ReadyItem ok={scenarioTests.length > 0 && scenarioTests.every((t) => t.risk_tier === "benign" || t.risk_tier === "intrusive")}>
                 No destructive tests{intrusive > 0 && <span className="text-subtle"> · {intrusive} intrusive</span>}

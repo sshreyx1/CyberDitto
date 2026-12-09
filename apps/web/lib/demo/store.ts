@@ -114,14 +114,17 @@ export function buildEvents(t: DemoTwin): { sequence: number; state: string; mes
 export function startDemoRun(body: {
   twin_id: string;
   scenario_id?: string;
+  scenario_ids?: string[];
   test_guids?: string[];
   authorisation_acknowledged: boolean;
 }): EmulationRun {
   const s = demoState();
   const twin = s.twins.find((t) => t.id === body.twin_id);
   const current = twin ? currentTwin(twin) : null;
-  const scenario = seed.catalog.scenarios.find((x) => x.id === body.scenario_id);
-  const guids = body.test_guids?.length ? body.test_guids : (scenario?.test_guids ?? []);
+  // Several scenarios run as one run, their tests joined (as the API does).
+  const scenarioIds = [...new Set([...(body.scenario_ids ?? []), ...(body.scenario_id ? [body.scenario_id] : [])])];
+  const fromScenarios = scenarioIds.flatMap((id) => seed.catalog.scenarios.find((x) => x.id === id)?.test_guids ?? []);
+  const guids = [...new Set([...fromScenarios, ...(body.test_guids ?? [])])];
   const tests = guids.map((g) => seed.catalog.tests.find((t) => t.guid === g)).filter((t) => t !== undefined);
   const built = !!current && ["ready", "running", "stopped"].includes(current.state);
 
@@ -148,7 +151,7 @@ export function startDemoRun(body: {
   const run: EmulationRun = {
     id: crypto.randomUUID(),
     twin_id: body.twin_id,
-    scenario_id: body.scenario_id ?? "",
+    scenario_id: scenarioIds.join("+"),
     test_guids: guids,
     status: ok ? "completed" : "preflight_failed",
     detail: ok ? "All tests recorded." : `Preflight refused the run: ${preflight.find((c) => !c.passed)?.detail ?? ""}`,

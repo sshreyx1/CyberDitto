@@ -33,7 +33,7 @@ export const LOOP_STEPS: LoopStep[] = [
     title: "Attack",
     summary: "Run ATT&CK techniques against the twin only.",
     detail:
-      "Curated Atomic Red Team tests run after a preflight that checks the twin, its isolation, the pinned catalog, run limits and an approver's acknowledgement. Each outcome is classified blocked, detected, logged or missed from what the twin itself recorded.",
+      "549 pinned Atomic Red Team tests across 127 techniques run after a preflight that checks the twin, its isolation, the pinned catalog, run limits and an approver's acknowledgement. Each outcome is classified blocked, detected, logged or missed from what the twin itself recorded.",
     preview: <AttackPreview />,
   },
   {

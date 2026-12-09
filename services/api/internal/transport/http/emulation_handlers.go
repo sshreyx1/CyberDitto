@@ -82,6 +82,7 @@ func phaseOf(p emulation.Phase) emulation.Phase {
 type startRunRequest struct {
 	TwinID                    string   `json:"twin_id"`
 	ScenarioID                string   `json:"scenario_id,omitempty"`
+	ScenarioIDs               []string `json:"scenario_ids,omitempty"`
 	TestGUIDs                 []string `json:"test_guids,omitempty"`
 	AuthorisationAcknowledged bool     `json:"authorisation_acknowledged"`
 	VerifyFixes               bool     `json:"verify_fixes,omitempty"`
@@ -104,7 +105,7 @@ func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
 
 	run, err := h.svc.Start(r.Context(), ac.User.ID, ac.Membership.WorkspaceID,
 		iam.Can(ac.Membership, iam.CapRunEmulation),
-		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged, VerifyFixes: req.VerifyFixes})
+		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, ScenarioIDs: req.ScenarioIDs, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged, VerifyFixes: req.VerifyFixes})
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, runResponse(run))
@@ -112,6 +113,8 @@ func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
 		// The refused run is recorded (audit trail) and returned so the
 		// console can show exactly which checks failed.
 		writeJSON(w, http.StatusUnprocessableEntity, runResponse(run))
+	case errors.Is(err, ports.ErrTwinBusy):
+		writeProblem(w, http.StatusConflict, "twin busy", "another run is already using this twin; start this one when it finishes")
 	case errors.Is(err, appemulation.ErrUnknownScenario):
 		writeProblem(w, http.StatusBadRequest, "unknown scenario", "")
 	case errors.Is(err, ports.ErrNotFound):

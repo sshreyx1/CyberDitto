@@ -3,10 +3,12 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres/gen"
@@ -45,6 +47,10 @@ func (r *RunRepo) Create(ctx context.Context, run emulation.Run) (emulation.Run,
 		})
 		return err
 	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "emulation_runs_one_running_per_twin" {
+		return emulation.Run{}, ports.ErrTwinBusy
+	}
 	if err != nil {
 		return emulation.Run{}, err
 	}

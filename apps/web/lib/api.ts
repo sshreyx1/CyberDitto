@@ -621,6 +621,8 @@ export const api = {
   startRun: async (body: {
     twin_id: string;
     scenario_id?: string;
+    /** Several scenarios as one run; their tests are joined, up to the per-run limit. */
+    scenario_ids?: string[];
     test_guids?: string[];
     authorisation_acknowledged: boolean;
     /** Apply the reviewed fixes inside the twin and rerun the same tests. */

@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,8 +29,11 @@ var (
 )
 
 type Request struct {
-	TwinID       uuid.UUID
-	ScenarioID   string
+	TwinID     uuid.UUID
+	ScenarioID string
+	// ScenarioIDs runs several scenarios as one run: their tests are
+	// joined (duplicates dropped) and the per-run test limit still holds.
+	ScenarioIDs  []string
 	TestGUIDs    []string
 	Acknowledged bool
 	// VerifyFixes: after the tests, apply the reviewed fixes for the
@@ -96,17 +101,22 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		return emulation.Run{}, err
 	}
 
-	guids := append([]string(nil), req.TestGUIDs...)
-	if req.ScenarioID != "" {
-		sc, ok := s.catalog.Scenario(req.ScenarioID)
+	scenarioIDs := dedupe(append(append([]string(nil), req.ScenarioIDs...), req.ScenarioID))
+	var guids []string
+	for _, id := range scenarioIDs {
+		if id == "" {
+			continue
+		}
+		sc, ok := s.catalog.Scenario(id)
 		if !ok {
 			return emulation.Run{}, ErrUnknownScenario
 		}
-		// Copy first: appending to sc.TestGUIDs directly could write into
-		// the shared catalog's backing array.
-		guids = append(append([]string(nil), sc.TestGUIDs...), guids...)
+		// Copy: appending to sc.TestGUIDs directly could write into the
+		// shared catalog's backing array.
+		guids = append(guids, sc.TestGUIDs...)
 	}
-	guids = dedupe(guids)
+	guids = dedupe(append(guids, req.TestGUIDs...))
+	scenarioID := strings.Join(slices.DeleteFunc(slices.Clone(scenarioIDs), func(id string) bool { return id == "" }), "+")
 
 	var tests []emulation.Test
 	var unknown []string
@@ -132,7 +142,7 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 	})
 
 	run := emulation.Run{
-		WorkspaceID: workspaceID, TwinID: tw.ID, ScenarioID: req.ScenarioID, TestGUIDs: guids,
+		WorkspaceID: workspaceID, TwinID: tw.ID, ScenarioID: scenarioID, TestGUIDs: guids,
 		Status: emulation.RunRunning, Preflight: checks,
 		CatalogSource: s.catalog.Source(), CatalogCommit: s.catalog.Commit(),
 		Provider: s.providerName, AuthorisedBy: actorID, VerifyFixes: req.VerifyFixes,
@@ -146,6 +156,9 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 	}
 
 	stored, err := s.runs.Create(ctx, run)
+	if errors.Is(err, ports.ErrTwinBusy) {
+		return emulation.Run{}, err
+	}
 	if err != nil {
 		return emulation.Run{}, fmt.Errorf("emulation: record run: %w", err)
 	}
@@ -156,7 +169,7 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 	}
 
 	if _, err := s.audit.Record(ctx, workspaceID, &actorID, "emulation.run.create", "emulation_run", stored.ID.String(), map[string]any{
-		"twin_id": tw.ID.String(), "scenario_id": req.ScenarioID, "tests": len(guids),
+		"twin_id": tw.ID.String(), "scenario_id": scenarioID, "tests": len(guids),
 		"status": string(stored.Status), "acknowledged": req.Acknowledged, "catalog_commit": s.catalog.Commit(),
 	}); err != nil {
 		return emulation.Run{}, err

@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,8 +24,15 @@ type AttackCatalog interface {
 	Scenario(id string) (emulation.Scenario, bool)
 }
 
+// ErrTwinBusy: Create refused a running run because another run on the
+// same twin is still running. One twin runs one run at a time: a second
+// run's tests (and its closing revert) would corrupt the first's outcomes.
+var ErrTwinBusy = errors.New("another run is already using this twin")
+
 // RunRepository persists emulation runs and their per-test executions.
 type RunRepository interface {
+	// Create records a run. A running run for a twin that already has one
+	// running fails with ErrTwinBusy, atomically.
 	Create(ctx context.Context, r emulation.Run) (emulation.Run, error)
 	AddExecution(ctx context.Context, workspaceID, runID uuid.UUID, e emulation.Execution) error
 	Finish(ctx context.Context, workspaceID, runID uuid.UUID, status emulation.RunStatus, detail string, at time.Time) error

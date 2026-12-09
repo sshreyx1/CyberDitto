@@ -261,7 +261,12 @@ async function route(request: Request): Promise<Response> {
       return json(seed.catalog);
     case "runs": {
       if (seg.length === 1 && method === "POST") {
-        const run = startDemoRun(await readJson(request));
+        const body = await readJson<Parameters<typeof startDemoRun>[0]>(request);
+        // One twin runs one run at a time, as the API enforces.
+        if (s.runs.some((r) => r.twin_id === body.twin_id && r.status === "running")) {
+          return problem(409, "twin busy", "another run is already using this twin; start this one when it finishes");
+        }
+        const run = startDemoRun(body);
         return json(run, run.status === "preflight_failed" ? 422 : 201);
       }
       if (seg.length === 1) return json({ runs: s.runs });

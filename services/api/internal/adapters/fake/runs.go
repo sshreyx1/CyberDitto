@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 // RunRepo is an in-memory ports.RunRepository.
@@ -21,6 +22,13 @@ func NewRunRepo() *RunRepo { return &RunRepo{runs: map[uuid.UUID]emulation.Run{}
 func (r *RunRepo) Create(ctx context.Context, run emulation.Run) (emulation.Run, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if run.Status == emulation.RunRunning {
+		for _, other := range r.runs {
+			if other.TwinID == run.TwinID && other.Status == emulation.RunRunning {
+				return emulation.Run{}, ports.ErrTwinBusy
+			}
+		}
+	}
 	run.ID = uuid.New()
 	run.CreatedAt = time.Now()
 	run.Executions = nil
