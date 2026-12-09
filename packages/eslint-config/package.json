@@ -7,14 +7,14 @@
     ".": "./index.js"
   },
   "dependencies": {
-    "eslint-config-next": "16.4.6",
-    "typescript": "6.0.3",
+    "eslint-config-next": "16.5.0",
+    "typescript": "7.0.2",
     "typescript-eslint": "8.74.0"
   },
   "peerDependencies": {
     "eslint": "^9.39.0"
   },
   "devDependencies": {
-    "eslint": "9.39.5"
+    "eslint": "10.16.0"
   }
 }
