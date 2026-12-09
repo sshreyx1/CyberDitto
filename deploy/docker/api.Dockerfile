@@ -7,7 +7,7 @@
 #
 # The build context is the repository root (go.work spans the services).
 
-FROM golang:1.26.11-trixie AS build
+FROM golang:1.27.0-trixie AS build
 WORKDIR /src
 COPY go.work ./
 COPY services/api/go.mod services/api/go.sum ./services/api/
