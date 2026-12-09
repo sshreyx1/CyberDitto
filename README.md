@@ -89,40 +89,25 @@ Not done yet: passkeys/MFA, Caldera, Wazuh SCA, PDF reports, and the `v2.0.0` ta
 
 ## Architecture
 
-Modular monolith: one Go control-plane binary (API + background workers), hexagonal/ports-and-adapters internally, API-first via [`api/openapi.yaml`](api/openapi.yaml), event-sourced runs streamed to the browser over SSE. Full detail: [`docs/architecture.md`](docs/architecture.md) and [`docs/MASTER_PLAN.md §5`](docs/MASTER_PLAN.md#5-architecture).
+![CyberDitto architecture: edge, stateless API replicas, job workers, Postgres, isolated KVM lab, and how each failure is handled](docs/images/architecture.svg)
 
-### System context
+One Go binary runs as the **API** (stateless, any number of replicas behind a load balancer), the **worker** (claims twin builds and attack runs from a Postgres job queue under renewable leases), or both. Postgres is the single source of truth. The **lab** (labd + QEMU/KVM) is the only place attack tooling runs, and it is reachable only by the control plane, over mutual TLS or a private tunnel, with Ed25519-signed jobs. Full detail: [`docs/architecture.md`](docs/architecture.md), [ADR 0019](docs/adr/0019-durable-jobs-and-scale-out.md), [`docs/MASTER_PLAN.md §5`](docs/MASTER_PLAN.md#5-architecture).
 
-```mermaid
-flowchart LR
-  user([Analyst / Admin])
-  subgraph Host["CyberDitto host"]
-    web["Web app (Next.js)"]
-    api["Control-plane API + workers (Go)"]
-    db[("PostgreSQL")]
-    obj[("Object storage: S3/MinIO or local")]
-    siem["Telemetry / SCA backend (Wazuh)"]
-    labd["Lab daemon: QEMU/KVM (container)"]
-    llm["Local model (Ollama, optional)"]
-  end
-  subgraph Lab["Isolated lab network — no LAN, no internet by default"]
-    twin["Windows twin VM"]
-    agent["Twin agent (Go)"]
-    wagent["Wazuh agent + Sysmon"]
-  end
-  prod["Real asset (read-only collector)"]
+### One PC, start to finish
 
-  user --> web --> api
-  api --> db
-  api --> obj
-  api -- "signed jobs" --> labd --> twin
-  agent -- "mTLS, outbound only" --> labd
-  twin --- agent
-  twin --- wagent --> siem
-  api --> siem
-  prod -- "signed snapshot upload" --> api
-  api -- "loopback only" --> llm
-```
+![Scan, store, enqueue, claim, build the twin, attack it, prove the fix, revert, and safe recovery if a worker dies](docs/images/flow.gif)
+
+### Failures and load
+
+- **Load balancing:** round-robin over API replicas that pass `/readyz`; autoscale on CPU. Workers compete for jobs with `SKIP LOCKED`, so there is no coordinator to fail.
+- **A replica dies:** the balancer routes around it, and live streams resume elsewhere from the last event.
+- **A worker dies:** its lease runs out. Another worker reverts the twin and aborts the run. An attack is **never re-run** on its own.
+- **Kill switch:** works from any replica, through the queue.
+- **Deploys:** graceful drain, then jobs finish or are stopped and reverted.
+
+### Deploying
+
+Docker Compose on one machine ([`docs/self-host.md`](docs/self-host.md)), Kubernetes and minikube (`deploy/k8s`), or Render + Vercel (`render.yaml`, `apps/web/vercel.json`). The lab always needs a host with KVM. See [`docs/deploy.md`](docs/deploy.md).
 
 ### Control-plane modules
 
@@ -183,7 +168,7 @@ Every number the product shows is explainable and links back to evidence rows �
 CyberDitto holds a map of its users' weaknesses and runs attack tooling — it is both a **high-value target** and a **dangerous capability**, and v1's defect list above is a permanent reminder of what happens if that's treated casually. Full STRIDE-per-container breakdown: [`docs/threat-model.md`](docs/threat-model.md); full control detail: [`docs/MASTER_PLAN.md §6`](docs/MASTER_PLAN.md#6-security-the-platform-must-be-as-hardened-as-what-it-assesses).
 
 **Identity & access**
-No default credentials — the setup wizard only exists until the first owner is created. Argon2id password hashing, server-side sessions (12 h absolute, 30 min idle) with no tokens ever in `localStorage`, per-IP and per-account sign-in limits, RBAC (`owner`/`admin`/`analyst`/`viewer` + an `approver` capability) checked through one policy function with authZ-matrix tests across every route × every role, and Postgres RLS on `workspace_id` as defence in depth.
+No default credentials: the setup wizard exists only until the first owner is created, and in production it needs a one-time setup code. Argon2id password hashing, server-side sessions (12 h absolute, 30 min idle) with no tokens ever in `localStorage`, sign-in limits per account and address that others cannot use to lock you out, a cap on concurrent password hashing, RBAC (`owner`/`admin`/`analyst`/`viewer` + an `approver` capability) checked through one policy function with authZ-matrix tests across every route × every role, and Postgres RLS on `workspace_id` as defence in depth.
 
 **Application hardening**
 Deny-by-default authorisation on every route, strict JSON decoding, a CSP on the console and `default-src 'none'` on the API, HSTS/COOP/frame-ancestors, explicit CORS allow-lists, rate limiting on auth and AI endpoints, no shell-string building (executables allow-listed, arguments strictly typed), and dependency scanning (`govulncheck`, OSV/Trivy, CodeQL, Semgrep, `gitleaks`) wired into CI.
