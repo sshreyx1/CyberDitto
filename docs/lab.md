@@ -77,7 +77,7 @@ A run started with **Prove the fixes** (the default in the console) does more th
 
 So the fix script has been tried on a copy of the machine, against real techniques, before anyone runs it on the real one. Controls with no automated fix are listed as manual, never hidden. The fake provider can't do this and says so.
 
-**Known limit (December 2026):** on the real lab, a twin carrying a full host configuration can take more than 20 minutes to collect its configuration after it boots. When that happens the verification reports "collecting the twin's configuration failed" and has no before/after result, while the attacks still run and are classified. See `docs/BLOCKERS.md`.
+**Virtualization-based security is not copied.** VBS (memory integrity, Credential Guard) would make the twin start Windows' own hypervisor inside the lab VM at its next boot, which stalls it for longer than any job may run. Those settings are left out of the twin and reported as a gap, and the agent refuses them if a plan or fix carries them. A fix that turns VBS on therefore stays "manual" in a verification.
 
 ## Scanning machines
 
