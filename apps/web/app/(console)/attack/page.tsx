@@ -9,6 +9,7 @@ import {
   Button,
   Checkbox,
   CodeBlock,
+  NativeSelect,
   cn,
   EmptyState,
   ErrorNotice,
@@ -21,7 +22,7 @@ import {
   toast,
   type BadgeTone,
 } from "@cyberditto/ui";
-import { api, ApiError, type AttackCatalog, type CatalogTest, type EmulationRun, type GapsResult, type Outcome, type Severity } from "@/lib/api";
+import { api, ApiError, type Assessment, type Asset, type AttackCatalog, type CatalogTest, type EmulationRun, type GapsResult, type Outcome, type Severity } from "@/lib/api";
 import { attackUrl, tacticsFor, TACTICS, techniqueName, UNMAPPED_TACTIC, type Tactic } from "@/lib/attack";
 import { formatDateTime, formatRelative, newestFirst, plural } from "@/lib/format";
 import { OUTCOME, OUTCOME_RANK, OutcomePill, SeverityLabel } from "@/lib/status";
@@ -320,10 +321,16 @@ function AttackMatrix() {
   const [showUntested, setShowUntested] = useState(false);
   const [openCols, setOpenCols] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [machines, setMachines] = useState<Asset[]>([]);
+  // Which machine each snapshot and twin belongs to, to filter by machine.
+  const [snapAsset, setSnapAsset] = useState<Map<string, string>>(() => new Map());
+  const [twinSnap, setTwinSnap] = useState<Map<string, string>>(() => new Map());
+  const machine = params.get("machine") ?? "all";
 
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([api.getAttackCatalog(), api.listRuns(), api.listAssessments()]).then(([c, r, a]) => {
+    Promise.allSettled([api.getAttackCatalog(), api.listRuns(), api.listAssessments(), api.listTwins(), api.listAssets()]).then(async ([c, r, a, t, m]) => {
       if (cancelled) return;
       const errs: string[] = [];
       if (c.status === "fulfilled") setCatalog(c.value);
@@ -333,25 +340,54 @@ function AttackMatrix() {
         setRuns([]);
         errs.push("Runs could not be loaded");
       }
-      if (a.status === "fulfilled") {
-        const latest = newestFirst(a.value.assessments)[0];
-        setLatestId(latest?.id);
-        setLatestAt(latest?.created_at);
-        if (latest) {
-          api
-            .getGaps(latest.id)
-            .then((g) => !cancelled && setGaps(g))
-            .catch(() => !cancelled && setErrors((e) => [...e, "Gaps could not be loaded"]));
-        }
-      } else errs.push("Assessments could not be loaded");
+      if (a.status === "fulfilled") setAssessments(a.value.assessments);
+      else errs.push("Assessments could not be loaded");
+      if (t.status === "fulfilled") setTwinSnap(new Map(t.value.twins.map((tw) => [tw.id, tw.snapshot_id])));
       setErrors(errs);
+      if (m.status === "fulfilled") {
+        setMachines(m.value.assets);
+        const lists = await Promise.allSettled(m.value.assets.map((as) => api.listSnapshots(as.id).then((x) => ({ id: as.id, snaps: x.snapshots }))));
+        if (cancelled) return;
+        const map = new Map<string, string>();
+        for (const l of lists) if (l.status === "fulfilled") for (const sn of l.value.snaps) map.set(sn.id, l.value.id);
+        setSnapAsset(map);
+      }
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const cells = useMemo(() => buildCells(catalog, runs ?? [], gaps), [catalog, runs, gaps]);
+  // Exposure comes from the chosen machine's latest check (with all
+  // machines: the newest check of any machine).
+  const latest = useMemo(
+    () => newestFirst(assessments).find((x) => machine === "all" || snapAsset.get(x.snapshot_id) === machine),
+    [assessments, machine, snapAsset],
+  );
+  const latestMachine = latest ? machines.find((x) => x.id === snapAsset.get(latest.snapshot_id)) : undefined;
+  useEffect(() => {
+    let cancelled = false;
+    /* eslint-disable react-hooks/set-state-in-effect -- follows the chosen machine's latest assessment */
+    setLatestId(latest?.id);
+    setLatestAt(latest?.created_at);
+    setGaps(null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    if (latest) {
+      api
+        .getGaps(latest.id)
+        .then((g) => !cancelled && setGaps(g))
+        .catch(() => !cancelled && setErrors((e) => [...e, "Gaps could not be loaded"]));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [latest]);
+
+  const machineRuns = useMemo(
+    () => (runs ?? []).filter((r) => machine === "all" || snapAsset.get(twinSnap.get(r.twin_id) ?? "") === machine),
+    [runs, machine, snapAsset, twinSnap],
+  );
+  const cells = useMemo(() => buildCells(catalog, machineRuns, gaps), [catalog, machineRuns, gaps]);
   const loading = runs === null;
 
   const columns = useMemo(() => {
@@ -367,9 +403,16 @@ function AttackMatrix() {
   const selected = selectedId ? (cells.find((c) => c.id === selectedId) ?? null) : null;
   const tested = cells.filter((c) => c.best !== null).length;
 
-  function open(id: string | null) {
-    router.replace(id ? `/attack?technique=${encodeURIComponent(id)}` : "/attack", { scroll: false });
+  function go(next: { technique?: string | null; machine?: string }) {
+    const q = new URLSearchParams();
+    const m = next.machine ?? machine;
+    if (m !== "all") q.set("machine", m);
+    const t = next.technique === undefined ? selectedId : next.technique;
+    if (t) q.set("technique", t);
+    const qs = q.toString();
+    router.replace(qs ? `/attack?${qs}` : "/attack", { scroll: false });
   }
+  const open = (id: string | null) => go({ technique: id });
 
   async function onExport() {
     if (!latestId) return;
@@ -390,7 +433,9 @@ function AttackMatrix() {
         description={
           loading
             ? "Loading…"
-            : `${plural(cells.length, "technique")} from the catalog, runs and gaps · ${tested} with results. Each cell shows the strongest defensive outcome any run recorded.`
+            : machine === "all"
+              ? `${plural(cells.length, "technique")} the catalog can test · ${tested} tested on the twins of all your machines. Each cell shows the strongest outcome any run recorded.`
+              : `${plural(cells.length, "technique")} the catalog can test · ${tested} tested on ${machines.find((x) => x.id === machine)?.name ?? "this machine"}'s twins.`
         }
         actions={
           <Button onClick={onExport} disabled={!latestId} loading={exporting} leadingIcon={<Download />} title={latestId ? "Navigator layer for the latest assessment" : "Needs an assessment"}>
@@ -402,6 +447,17 @@ function AttackMatrix() {
       {errors.length > 0 && <ErrorNotice className="mb-4">{errors.join(" · ")}</ErrorNotice>}
 
       <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <label className="flex items-center gap-2 text-xs text-muted">
+          Machine
+          <NativeSelect value={machine} onChange={(e) => go({ machine: e.target.value, technique: null })} className="h-8 w-48 text-sm">
+            <option value="all">All machines</option>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
         <Segmented<Layer>
           label="Layer"
           value={layer}
@@ -491,7 +547,8 @@ function AttackMatrix() {
       )}
       {gaps && latestAt && (
         <p className="mt-3 text-xs text-subtle">
-          Exposure counts failed controls from the{" "}
+          Exposure counts failed controls from{" "}
+          {latestMachine ? <span className="text-fg">{latestMachine.name}</span> : "the machine"}&apos;s{" "}
           <Link href={`/assessments/${gaps.assessment_id}`} className="underline underline-offset-2 hover:text-fg">
             latest assessment
           </Link>{" "}
