@@ -46,7 +46,7 @@ export default function SetupPage() {
         {codeRequired && (
           <Field
             label="Setup code"
-            hint="Printed once in the server's log when it started (or the CD_SETUP_TOKEN you set). It stops anyone else claiming this instance first."
+            hint="The CD_SETUP_TOKEN set for this install (on minikube, task k8s:status shows it), or the code the API printed to its log at start. It works once, and stops anyone else claiming this instance first."
             value={setupCode}
             onChange={setSetupCode}
             required

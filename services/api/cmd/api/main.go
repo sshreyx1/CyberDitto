@@ -106,7 +106,7 @@ func main() {
 	hasher := appiam.NewBoundedHasher(argon2.New(), envInt("CD_HASH_SLOTS", 4), 3*time.Second)
 	iamSvc := appiam.NewService(postgres.NewIAMRepo(pool), auditRepo, hasher, token.New()).
 		WithAPITokens(postgres.NewAPITokenRepo(pool)).
-		WithSetupCode(setupCode(ctx, secure, pool))
+		WithSetupCode(setupCode(ctx, secure, role, pool))
 
 	assetRepo := postgres.NewAssetRepo(pool)
 	assetsSvc := appassets.NewService(assetRepo, auditRepo)
@@ -260,7 +260,11 @@ func main() {
 // sets it; otherwise, outside dev, a random one is generated at start and
 // written to this process's log while the instance has no owner. In dev
 // (localhost) no code is needed.
-func setupCode(ctx context.Context, secure bool, pool interface {
+//
+// A generated code belongs to one process. A worker serves no setup page,
+// so it neither makes nor prints one. Several API replicas would each make
+// their own, so set CD_SETUP_TOKEN when running more than one.
+func setupCode(ctx context.Context, secure bool, role string, pool interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }) string {
 	if v := os.Getenv("CD_SETUP_TOKEN"); v != "" {
@@ -270,7 +274,7 @@ func setupCode(ctx context.Context, secure bool, pool interface {
 		}
 		return v
 	}
-	if !secure {
+	if !secure || role == "worker" {
 		return ""
 	}
 	b := make([]byte, 16)
@@ -282,6 +286,9 @@ func setupCode(ctx context.Context, secure bool, pool interface {
 	var users int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users); err == nil && users == 0 {
 		slog.Warn("this instance has no owner yet: open the console and enter this one-time setup code", "setup_code", code)
+		if role == "api" {
+			slog.Warn("this code works only on this replica; with more than one API replica, set CD_SETUP_TOKEN instead")
+		}
 	}
 	return code
 }
