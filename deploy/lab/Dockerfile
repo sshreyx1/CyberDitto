@@ -8,7 +8,7 @@
 # Docker Desktop's WSL2 VM with nested virtualisation, which is how the lab
 # runs on Windows 11 Home where Hyper-V is unavailable.
 
-FROM golang:1.26.11-trixie AS build
+FROM golang:1.27.0-trixie AS build
 WORKDIR /src
 COPY services/lab/go.mod services/lab/go.sum* ./services/lab/
 COPY services/collector/ ./services/collector/
