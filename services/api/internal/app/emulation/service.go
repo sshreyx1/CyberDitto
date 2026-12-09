@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sshreyx1/cyberditto/services/api/internal/app/jobs"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/remediation"
@@ -38,7 +39,10 @@ type Request struct {
 type activeRun struct {
 	cancel  context.CancelFunc
 	aborted bool
-	done    chan struct{} // closed once the run has finished and been recorded
+	// reason replaces the kill-switch wording when a run is stopped for
+	// another reason (its worker shutting down).
+	reason string
+	done   chan struct{} // closed once the run has finished and been recorded
 }
 
 // abortSettleTimeout is how long Abort waits for a cancelled run to finish
@@ -55,9 +59,19 @@ type Service struct {
 	audit        ports.AuditRepository
 	now          func() time.Time
 
+	// jobs, when set, makes runs durable queue jobs that any worker can
+	// pick up (docs/adr/0019); without it a run executes in this process.
+	jobs ports.JobQueue
+
 	mu     sync.Mutex
 	active map[uuid.UUID]*activeRun
 	wg     sync.WaitGroup
+}
+
+// WithJobs sends runs through q instead of executing them in-process.
+func (s *Service) WithJobs(q ports.JobQueue) *Service {
+	s.jobs = q
+	return s
 }
 
 func NewService(catalog ports.AttackCatalog, runs ports.RunRepository, twins ports.TwinRepository, provider ports.LabProvider, providerName string, audit ports.AuditRepository) *Service {
@@ -152,19 +166,116 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		return stored, ErrPreflightFailed
 	}
 
-	limit := emulation.MaxRunDuration
-	if req.VerifyFixes {
-		limit = emulation.MaxVerifyRunDuration
+	if s.jobs != nil {
+		if err := s.jobs.Enqueue(ctx, workspaceID, ports.JobEmulationRun, stored.ID, &actorID); err != nil {
+			now := s.now()
+			_ = s.runs.Finish(ctx, workspaceID, stored.ID, emulation.RunFailed, "the run could not be queued; nothing was executed", now)
+			return emulation.Run{}, fmt.Errorf("emulation: queue run: %w", err)
+		}
+		return stored, nil
 	}
-	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
-	ar := &activeRun{cancel: cancel, done: make(chan struct{})}
-	s.mu.Lock()
-	s.active[stored.ID] = ar
-	s.mu.Unlock()
 
+	ar, runCtx := s.begin(context.WithoutCancel(ctx), stored)
 	s.wg.Add(1)
 	go s.execute(runCtx, ar, actorID, stored, tests)
 	return stored, nil
+}
+
+// begin registers run as active in this process under its time limit.
+func (s *Service) begin(parent context.Context, run emulation.Run) (*activeRun, context.Context) {
+	limit := emulation.MaxRunDuration
+	if run.VerifyFixes {
+		limit = emulation.MaxVerifyRunDuration
+	}
+	runCtx, cancel := context.WithTimeout(parent, limit)
+	ar := &activeRun{cancel: cancel, done: make(chan struct{})}
+	s.mu.Lock()
+	s.active[run.ID] = ar
+	s.mu.Unlock()
+	return ar, runCtx
+}
+
+// RunJob is the jobs.Handler for ports.JobEmulationRun.
+type RunJob struct{ S *Service }
+
+// Run executes a queued run. A run no longer "running" (aborted while it
+// waited in the queue) is left alone.
+func (r RunJob) Run(ctx context.Context, j ports.Job) error {
+	s := r.S
+	run, err := s.runs.Get(ctx, j.WorkspaceID, j.SubjectID)
+	if err != nil {
+		return fmt.Errorf("emulation: load run: %w", err)
+	}
+	if run.Status != emulation.RunRunning {
+		return nil
+	}
+	tests := make([]emulation.Test, 0, len(run.TestGUIDs))
+	for _, g := range run.TestGUIDs {
+		if t, ok := s.catalog.Test(g); ok {
+			tests = append(tests, t)
+		}
+	}
+	actorID := run.AuthorisedBy
+	if j.ActorID != nil {
+		actorID = *j.ActorID
+	}
+
+	// The run keeps its own limit; the job context only carries stop
+	// requests (kill switch from any replica, or shutdown).
+	ar, runCtx := s.begin(context.WithoutCancel(ctx), run)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-stop:
+			return
+		}
+		s.mu.Lock()
+		ar.aborted = true
+		switch context.Cause(ctx) {
+		case jobs.ErrCancelRequested:
+		case jobs.ErrShuttingDown:
+			ar.reason = "aborted: the worker running it shut down; twin reverted"
+		default:
+			ar.reason = "aborted: the worker lost its claim on the run; twin reverted"
+		}
+		ar.cancel()
+		s.mu.Unlock()
+	}()
+	s.wg.Add(1)
+	s.execute(runCtx, ar, actorID, run, tests)
+	return nil
+}
+
+// Recover finishes a run whose worker stopped mid-way: the twin is
+// reverted and the run marked aborted. Tests are never re-run on their
+// own (docs/MASTER_PLAN.md §6.4).
+func (r RunJob) Recover(ctx context.Context, j ports.Job) error {
+	s := r.S
+	run, err := s.runs.Get(ctx, j.WorkspaceID, j.SubjectID)
+	if err != nil {
+		return fmt.Errorf("emulation: load run: %w", err)
+	}
+	if run.Status != emulation.RunRunning {
+		return nil
+	}
+	return s.finishOrphan(ctx, run, "aborted: the worker running it stopped; no test was re-run; twin reverted")
+}
+
+// finishOrphan reverts the twin of a run no process is executing and
+// records it as aborted (or failed, if the revert failed).
+func (s *Service) finishOrphan(ctx context.Context, run emulation.Run, detail string) error {
+	revertErr := s.provider.Revert(ctx, run.TwinID)
+	status := emulation.RunAborted
+	if revertErr != nil {
+		status, detail = emulation.RunFailed, "aborted, but the revert failed: "+revertErr.Error()
+	}
+	if err := s.runs.Finish(ctx, run.WorkspaceID, run.ID, status, detail, s.now()); err != nil {
+		return err
+	}
+	_, _ = s.audit.Record(ctx, run.WorkspaceID, nil, "emulation.run.finish", "emulation_run", run.ID.String(), map[string]any{"status": string(status), "detail": detail})
+	return nil
 }
 
 func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID, run emulation.Run, tests []emulation.Test) {
@@ -199,12 +310,14 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 	rcancel()
 
 	s.mu.Lock()
-	aborted := ar.aborted
+	aborted, reason := ar.aborted, ar.reason
 	delete(s.active, run.ID)
 	s.mu.Unlock()
 
 	status, detail := emulation.RunCompleted, "all tests attempted; twin reverted"
 	switch {
+	case aborted && reason != "":
+		status, detail = emulation.RunAborted, reason
 	case aborted:
 		status, detail = emulation.RunAborted, "aborted by the kill switch; twin reverted"
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
@@ -383,24 +496,54 @@ func (s *Service) Abort(ctx context.Context, actorID, workspaceID, runID uuid.UU
 	}
 	s.mu.Unlock()
 
-	if live {
+	switch {
+	case live:
 		select {
 		case <-ar.done:
 		case <-time.After(abortSettleTimeout):
 		case <-ctx.Done():
 		}
-	} else {
-		revertErr := s.provider.Revert(ctx, run.TwinID)
-		detail := "aborted (run was orphaned by a restart); twin reverted"
-		status := emulation.RunAborted
-		if revertErr != nil {
-			status, detail = emulation.RunFailed, "aborted, but the revert failed: "+revertErr.Error()
+	case s.jobs != nil:
+		// Another worker may be running it: ask it to stop through the
+		// queue and wait for it to finish its revert.
+		elsewhere, err := s.jobs.RequestCancel(ctx, workspaceID, ports.JobEmulationRun, runID)
+		if err != nil {
+			return emulation.Run{}, err
 		}
-		if err := s.runs.Finish(ctx, workspaceID, runID, status, detail, s.now()); err != nil {
+		if elsewhere {
+			s.waitStopped(ctx, workspaceID, runID)
+			break
+		}
+		if err := s.finishOrphan(ctx, run, "aborted (no worker was running it); twin reverted"); err != nil {
+			return emulation.Run{}, err
+		}
+	default:
+		if err := s.finishOrphan(ctx, run, "aborted (run was orphaned by a restart); twin reverted"); err != nil {
 			return emulation.Run{}, err
 		}
 	}
 	return s.runs.Get(ctx, workspaceID, runID)
+}
+
+// waitStopped polls until a run another worker is stopping has finished,
+// for up to abortSettleTimeout (plus a renewal interval for the worker to
+// see the request).
+func (s *Service) waitStopped(ctx context.Context, workspaceID, runID uuid.UUID) {
+	deadline := time.After(abortSettleTimeout + 30*time.Second)
+	t := time.NewTicker(500 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-deadline:
+			return
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if r, err := s.runs.Get(ctx, workspaceID, runID); err == nil && r.Status != emulation.RunRunning {
+				return
+			}
+		}
+	}
 }
 
 // Wait blocks until every background run has finished (tests, shutdown).

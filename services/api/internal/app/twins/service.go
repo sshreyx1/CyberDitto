@@ -34,8 +34,18 @@ type Service struct {
 	// which adapter built it.
 	providerName string
 
+	// jobs, when set, makes builds durable queue jobs that any worker can
+	// pick up (docs/adr/0019); without it a build runs in this process.
+	jobs ports.JobQueue
+
 	mu   sync.Mutex
 	subs map[uuid.UUID]map[chan twin.Event]struct{} // twinID -> live SSE subscribers
+}
+
+// WithJobs sends builds through q instead of running them in-process.
+func (s *Service) WithJobs(q ports.JobQueue) *Service {
+	s.jobs = q
+	return s
 }
 
 func NewService(repo ports.TwinRepository, snapshots ports.AssetRepository, provider ports.LabProvider, providerName string, audit ports.AuditRepository) *Service {
@@ -69,9 +79,19 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, snapshotID u
 		return twin.Twin{}, fmt.Errorf("twins: audit create: %w", err)
 	}
 
-	// The build must outlive this request: detach from the request's
-	// context (cancelled the moment the handler returns) but keep its
-	// values.
+	if s.jobs != nil {
+		if err := s.jobs.Enqueue(ctx, workspaceID, ports.JobTwinBuild, t.ID, &actorID); err != nil {
+			if _, uerr := s.repo.UpdateState(ctx, workspaceID, t.ID, twin.StateFailed); uerr == nil {
+				s.recordEvent(ctx, workspaceID, t.ID, twin.StateFailed, "the build could not be queued")
+			}
+			return twin.Twin{}, fmt.Errorf("twins: queue build: %w", err)
+		}
+		return t, nil
+	}
+
+	// No queue: the build must still outlive this request, so detach from
+	// the request's context (cancelled the moment the handler returns)
+	// but keep its values.
 	go s.runBuild(context.WithoutCancel(ctx), t)
 
 	return t, nil
@@ -149,6 +169,44 @@ func (s *Service) runBuild(ctx context.Context, t twin.Twin) {
 			s.recordEvent(ctx, t.WorkspaceID, t.ID, twin.StateFailed, "build did not complete")
 		}
 	}
+}
+
+// BuildJob is the jobs.Handler for ports.JobTwinBuild.
+type BuildJob struct{ S *Service }
+
+// Run builds the twin unless it has already moved past Requested.
+func (b BuildJob) Run(ctx context.Context, j ports.Job) error {
+	t, err := b.S.repo.Get(ctx, j.WorkspaceID, j.SubjectID)
+	if err != nil {
+		return fmt.Errorf("twins: load twin for build: %w", err)
+	}
+	if t.State != twin.StateRequested {
+		return nil
+	}
+	b.S.runBuild(ctx, t)
+	return nil
+}
+
+// Recover handles a build whose worker stopped. A twin still at Requested
+// never started, so it is built now; one stopped half-way is marked
+// Failed, because a half-applied configuration must not be resumed (see
+// internal/domain/twin).
+func (b BuildJob) Recover(ctx context.Context, j ports.Job) error {
+	t, err := b.S.repo.Get(ctx, j.WorkspaceID, j.SubjectID)
+	if err != nil {
+		return fmt.Errorf("twins: load twin to recover: %w", err)
+	}
+	switch t.State {
+	case twin.StateRequested:
+		b.S.runBuild(ctx, t)
+	case twin.StateImaging, twin.StateProvisioning, twin.StateApplying, twin.StateVerifying:
+		if _, err := b.S.repo.UpdateState(ctx, t.WorkspaceID, t.ID, twin.StateFailed); err != nil {
+			return err
+		}
+		b.S.recordEvent(ctx, t.WorkspaceID, t.ID, twin.StateFailed,
+			"the build was interrupted (the worker building it stopped); delete this twin and build a new one")
+	}
+	return nil
 }
 
 func (s *Service) recordEvent(ctx context.Context, workspaceID, twinID uuid.UUID, state twin.State, message string) {

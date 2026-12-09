@@ -1,6 +1,6 @@
 # 0004: Jobs/workflow queue and primary datastore
 
-- **Status:** accepted
+- **Status:** accepted; queue choice revised by [0019](0019-durable-jobs-and-scale-out.md) (River not adopted: a small `jobs` table with leases instead)
 - **Date:** 2026-11-10
 
 ## Context

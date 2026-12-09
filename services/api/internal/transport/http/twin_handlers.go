@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
@@ -44,7 +45,7 @@ func writeTwinError(w http.ResponseWriter, err error) {
 	case errors.Is(err, twin.ErrInvalidName):
 		writeProblem(w, http.StatusBadRequest, "invalid twin name", err.Error())
 	default:
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 	}
 }
 
@@ -201,11 +202,29 @@ func (h *twinHandlers) events(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 
-	ctx := r.Context()
+	// Live events come from this process; the poll picks up events a build
+	// running on another worker or replica recorded (docs/adr/0019).
+	// A stream ends after twinStreamMax: the browser reconnects (resuming
+	// from Last-Event-ID) and so is authenticated again, so a stream never
+	// outlives a logout, a revoked token or an expired session for long.
+	ctx, cancelStream := context.WithTimeout(r.Context(), twinStreamMax)
+	defer cancelStream()
+	poll := time.NewTicker(twinEventPoll)
+	defer poll.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-poll.C:
+			evs, err := h.svc.Events(ctx, workspaceID, id, lastSeq)
+			if err != nil || len(evs) == 0 {
+				continue
+			}
+			for _, ev := range evs {
+				writeSSEEvent(w, ev)
+				lastSeq = ev.Sequence
+			}
+			flusher.Flush()
 		case ev, ok := <-live:
 			if !ok {
 				return
@@ -219,6 +238,13 @@ func (h *twinHandlers) events(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// twinEventPoll is how often a twin's event stream checks the database for
+// events recorded by other processes.
+var twinEventPoll = 2 * time.Second
+
+// twinStreamMax bounds one twin event stream.
+const twinStreamMax = 15 * time.Minute
 
 func writeSSEEvent(w http.ResponseWriter, ev twin.Event) {
 	data, err := json.Marshal(map[string]any{
