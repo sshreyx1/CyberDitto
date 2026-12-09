@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -157,5 +158,23 @@ func TestEgressIsolated(t *testing.T) {
 	r.Attempts[1].Reached = false
 	if !r.Isolated() {
 		t.Fatal("all failed attempts should be isolated")
+	}
+}
+
+func TestVBSSettingsAreRefused(t *testing.T) {
+	refused := []Setting{
+		{Op: OpRegistrySet, Path: `HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard`, Name: "EnableVirtualizationBasedSecurity", Type: "REG_DWORD", Value: "0x1"},
+		{Op: OpRegistrySet, Path: `HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity`, Name: "Enabled", Type: "REG_DWORD", Value: "0x1"},
+		{Op: OpRegistrySet, Path: `HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard`, Name: "EnableVirtualizationBasedSecurity", Type: "REG_DWORD", Value: "0x1"},
+		{Op: OpRegistrySet, Path: `hklm\system\currentcontrolset\control\lsa`, Name: "lsacfgflags", Type: "REG_DWORD", Value: "0x1"},
+	}
+	for _, s := range refused {
+		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "virtualization-based security") {
+			t.Errorf("%s %s: Validate() = %v, want a VBS lab protection", s.Path, s.Name, err)
+		}
+	}
+	ok := Setting{Op: OpRegistrySet, Path: `HKLM\SYSTEM\CurrentControlSet\Control\Lsa`, Name: "RunAsPPL", Type: "REG_DWORD", Value: "0x1"}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("RunAsPPL refused: %v", err)
 	}
 }

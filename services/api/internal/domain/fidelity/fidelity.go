@@ -40,7 +40,7 @@ var NotReplicated = map[string]string{
 	"tasks.scheduled":         "scheduled tasks are reported, not recreated (their programs aren't in the twin)",
 	"security.bitlocker":      "disk encryption is not replicated (it does not change in-OS attack paths)",
 	"security.tpm":            "the twin has a virtual TPM 2.0 regardless of the source hardware",
-	"security.device_guard":   "VBS/HVCI needs nested virtualisation the lab may not expose",
+	"security.device_guard":   "virtualization-based security (memory integrity, Credential Guard) cannot run inside the lab's virtual machine, so the twin runs without it",
 }
 
 type registryValues struct {

@@ -374,9 +374,25 @@ var LabProtections = []LabProtection{
 	{"the lab needs this service to run its agent and reach labd", func(s Setting) bool {
 		return s.Op == OpServiceStart && ProtectedServices[strings.ToLower(s.Name)]
 	}},
+	{"virtualization-based security cannot run inside the lab's virtual machine: the twin would stall at its next boot", func(s Setting) bool {
+		return isRegistryOp(s.Op) && StartsVBS(s.Path, s.Name)
+	}},
 	{"denying a right to SYSTEM would stop the twin's agent", func(s Setting) bool {
 		return s.Op == OpSecurityPolicy && strings.HasPrefix(s.Name, "SeDeny") && strings.Contains(s.Value, "*S-1-5-18")
 	}},
+}
+
+// StartsVBS reports whether a registry value is one of the settings that
+// turn on virtualization-based security (VBS, memory integrity, Credential
+// Guard, System Guard) at boot. Windows then starts its own hypervisor;
+// inside the lab VM, already nested under KVM, that leaves the twin at
+// full CPU for longer than any job may run, or crashes the VM.
+func StartsVBS(key, name string) bool {
+	if hasPrefixFold(key, `HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard`) ||
+		hasPrefixFold(key, `HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard`) {
+		return true
+	}
+	return strings.EqualFold(key, `HKLM\SYSTEM\CurrentControlSet\Control\Lsa`) && strings.EqualFold(name, "LsaCfgFlags")
 }
 
 // LabProtected reports whether s is refused to protect the lab, and why.

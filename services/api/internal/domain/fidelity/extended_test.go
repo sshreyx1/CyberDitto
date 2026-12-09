@@ -223,6 +223,11 @@ func TestPowerShellExecutionPolicyIsLabReserved(t *testing.T) {
 		{`HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell`, "EnableScripts", true},
 		{`HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging`, "EnableScriptBlockLogging", false},
 		{`HKLM\SYSTEM\CurrentControlSet\Control\Lsa`, "ExecutionPolicy", false},
+		{`HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard`, "EnableVirtualizationBasedSecurity", true},
+		{`HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity`, "Enabled", true},
+		{`HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard`, "LsaCfgFlags", true},
+		{`HKLM\SYSTEM\CurrentControlSet\Control\Lsa`, "LsaCfgFlags", true},
+		{`HKLM\SYSTEM\CurrentControlSet\Control\Lsa`, "RunAsPPL", false},
 	} {
 		if got := labReserved(c.key, c.name); got != c.want {
 			t.Errorf("labReserved(%q, %q) = %v, want %v", c.key, c.name, got, c.want)

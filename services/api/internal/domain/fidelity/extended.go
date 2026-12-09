@@ -146,15 +146,21 @@ var volatileRegistry = map[string]bool{
 }
 
 // labReserved are settings the twin keeps at its own value because the lab
-// agent depends on them: the golden image starts the agent with a
-// PowerShell launcher, which a copied execution policy could block.
+// depends on them: the golden image starts the agent with a PowerShell
+// launcher, which a copied execution policy could block; and
+// virtualization-based security (VBS, memory integrity, Credential Guard)
+// would make the twin start Windows' own hypervisor inside the lab VM at
+// its next boot, which stalls it for longer than any job may run.
 func labReserved(key, name string) bool {
-	return strings.Contains(strings.ToLower(key), `\powershell`) &&
-		(strings.EqualFold(name, "ExecutionPolicy") || strings.EqualFold(name, "EnableScripts"))
+	if strings.Contains(strings.ToLower(key), `\powershell`) &&
+		(strings.EqualFold(name, "ExecutionPolicy") || strings.EqualFold(name, "EnableScripts")) {
+		return true
+	}
+	return protocol.StartsVBS(key, name)
 }
 
 // LabReservedGap explains the settings labReserved leaves out.
-const LabReservedGap = "PowerShell execution policy is not copied: the lab agent's launcher needs PowerShell to start"
+const LabReservedGap = "PowerShell execution policy and virtualization-based security (memory integrity, Credential Guard) are not copied: the lab agent's launcher needs PowerShell, and VBS cannot run inside the lab's virtual machine"
 
 func volatileName(name string) bool {
 	n := strings.ToLower(name)
@@ -170,6 +176,9 @@ func readRegistryTree(doc asset.Document) (map[string]entry, bool) {
 	}
 	out := map[string]entry{}
 	for key, vals := range t.Keys {
+		if protocol.StartsVBS(key, "") {
+			continue
+		}
 		if len(vals) == 0 {
 			out[key+`\`+keyMarker] = with(entry{value: "present"}, protocol.Setting{Op: protocol.OpRegistryKey, Path: key})
 			continue
