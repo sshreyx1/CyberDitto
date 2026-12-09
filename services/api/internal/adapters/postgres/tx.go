@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres/gen"
 )
@@ -70,6 +71,30 @@ func withUserContext(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, 
 		return err
 	}
 	if err := fn(pgdb.New(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// withWorkspaceTx is withWorkspaceContext for hand-written SQL: fn gets the
+// transaction itself, with the same RLS session variables set.
+func withWorkspaceTx(ctx context.Context, pool *pgxpool.Pool, workspaceID uuid.UUID, userID *uuid.UUID, fn func(tx pgx.Tx) error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op once committed
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_workspace_id', $1, true)`, workspaceID.String()); err != nil {
+		return err
+	}
+	u := uuid.Nil
+	if userID != nil {
+		u = *userID
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_user_id', $1, true)`, u.String()); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

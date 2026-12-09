@@ -43,6 +43,7 @@ import (
 	appjobs "github.com/sshreyx1/cyberditto/services/api/internal/app/jobs"
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
+	appscans "github.com/sshreyx1/cyberditto/services/api/internal/app/scans"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/copilot/intent"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
@@ -167,7 +168,22 @@ func main() {
 		Disabled:      os.Getenv("CD_LOCAL_SCAN") == "false",
 	}
 	if ok, reason := scanner.Available(); !ok {
-		slog.Info("scan this PC unavailable", "reason", reason)
+		slog.Info("scanning this machine from the API is unavailable", "reason", reason)
+	}
+	// When the API runs in a container, the CyberDitto helper on the PC
+	// performs the scans instead, authenticated by this key.
+	helperKey := os.Getenv("CD_SCAN_HELPER_KEY")
+	if helperKey != "" && len(helperKey) < 32 {
+		slog.Error("CD_SCAN_HELPER_KEY must be at least 32 characters")
+		os.Exit(1)
+	}
+	scansSvc := &appscans.Service{
+		Queue:         postgres.NewScanQueue(pool),
+		Assets:        assetsSvc,
+		Assessments:   assessmentsSvc,
+		Local:         scanner,
+		HelperEnabled: helperKey != "",
+		Logger:        logger,
 	}
 
 	router := transporthttp.NewRouter(transporthttp.Deps{
@@ -183,7 +199,8 @@ func main() {
 		Secure:         secure,
 		AllowedOrigins: allowedOrigins,
 		TrustedProxies: trustedProxies,
-		LocalScan:      scanner,
+		Scans:          scansSvc,
+		ScanHelperKey:  helperKey,
 		CollectorPath:  collectorPath,
 		ThisPCURL:      strings.TrimRight(os.Getenv("CD_THIS_PC_URL"), "/"),
 		Ready:          pool.Ping,
@@ -210,6 +227,11 @@ func main() {
 
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stopSignals()
+
+	if runHTTP {
+		// On Windows the API scans its own PC; elsewhere this returns.
+		go scansSvc.RunLocal(stop)
+	}
 
 	workerDone := make(chan struct{})
 	if runWorker {

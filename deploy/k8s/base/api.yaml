@@ -54,6 +54,9 @@ spec:
             # Twin start/stop and run preflight reach the lab from here too.
             - name: CD_LAB_TOKEN
               valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_LAB_TOKEN, optional: true } }
+            # The scan helper on the PC claims "Scan this PC" work with it.
+            - name: CD_SCAN_HELPER_KEY
+              valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_SCAN_HELPER_KEY, optional: true } }
             - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
           readinessProbe:
             httpGet: { path: /readyz, port: http }

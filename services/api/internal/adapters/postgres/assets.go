@@ -152,3 +152,24 @@ func snapshotFromRow(row pgdb.Snapshot) asset.Snapshot {
 		CreatedAt: row.CreatedAt.Time,
 	}
 }
+
+func (r *AssetRepo) DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error {
+	return withWorkspaceTx(ctx, r.pool, workspaceID, nil, func(tx pgx.Tx) error {
+		// Lock the asset so no twin can be built from it meanwhile.
+		var locked uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM assets WHERE id = $1 FOR UPDATE`, id).Scan(&locked); err != nil {
+			return notFound(err)
+		}
+		var live int
+		if err := tx.QueryRow(ctx,
+			`SELECT count(*) FROM twins t JOIN snapshots s ON s.id = t.snapshot_id
+			  WHERE s.asset_id = $1 AND t.state <> 'destroyed'`, id).Scan(&live); err != nil {
+			return err
+		}
+		if live > 0 {
+			return ports.ErrAssetHasTwins
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM assets WHERE id = $1`, id)
+		return err
+	})
+}

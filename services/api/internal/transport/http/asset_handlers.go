@@ -68,8 +68,24 @@ func snapshotResponse(s asset.Snapshot) map[string]any {
 }
 
 // writeAssetError maps app/domain errors to HTTP status codes in one place.
+// delete removes a machine with its snapshots and assessments.
+func (h *assetHandlers) delete(w http.ResponseWriter, r *http.Request) {
+	ac := authFromContext(r.Context())
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(r.Context(), ac.User.ID, ac.Membership.WorkspaceID, id); err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func writeAssetError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ports.ErrAssetHasTwins):
+		writeProblem(w, http.StatusConflict, "machine has twins", "Destroy this machine's twins first, so no VM is left running in the lab.")
 	case errors.Is(err, ports.ErrNotFound):
 		writeProblem(w, http.StatusNotFound, "not found", "")
 	case errors.Is(err, asset.ErrInvalidName):

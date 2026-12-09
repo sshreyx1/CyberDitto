@@ -181,6 +181,7 @@ Then `task k8s:up` (`scripts/k8s-local.sh up`). It:
 2. restarts labd pinned to that key, and attaches labd (192.168.49.50) and Ollama (192.168.49.51) to minikube's network;
 3. builds and loads the images, applies the overlay, waits for the migrate Job and the rollouts;
 4. port-forwards the ingress to `https://cyberditto.localhost` (self-signed: accept it once) and prints the one-time setup code.
+5. starts the scan helper on this PC (`bin/scan-helper.exe`), so **Scan this PC** works in one click: the API runs in a Linux container and can't raise a Windows prompt, so it queues the scan and the helper, which only makes outbound calls to the loopback API with `CD_SCAN_HELPER_KEY`, runs the collector through the elevation prompt and posts the snapshot back. `task k8s:helper` (`scripts/k8s-local.sh helper`) restarts it.
 
 `task k8s:status`, `task k8s:open` (after a reboot), `task k8s:reset` (fresh database) and `task k8s:down` do what they say.
 

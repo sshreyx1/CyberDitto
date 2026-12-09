@@ -81,9 +81,10 @@ So the fix script has been tried on a copy of the machine, against real techniqu
 
 ## Scanning machines
 
-- **Scan this PC** runs `bin/collector.exe` on the machine the API runs on, through Windows' elevation prompt; the person at the machine has to approve it. It is only offered to someone signed in to the console, never to an API token. Turn it off with `CD_LOCAL_SCAN=false`.
+- **Scan this PC** is one click. The scan is queued (`scan_requests`) and runs in the background: leaving the page doesn't stop it, the machine's page shows its progress, and the console notifies you when it finishes or fails. It runs `bin/collector.exe` through Windows' elevation prompt, so the person at the PC has to approve it. When the API runs on Windows the API runs it; when the API runs in a container (minikube), the scan helper on the host does (`scripts/k8s-local.sh helper`), authenticated by `CD_SCAN_HELPER_KEY` and reaching only the loopback API. It is only offered to someone signed in to the console, never to an API token. Turn it off with `CD_LOCAL_SCAN=false`. If it can't run, the console offers the one-command route below for the same PC.
 - **Another machine** gets a one-line command with a 24-hour token whose only permission is uploading snapshots. It downloads the collector from `GET /api/v1/collector/download`, scans with `--consent` and uploads with `--upload`.
 - Every snapshot is assessed as soon as it arrives.
+- **Deleting a machine** deletes its snapshots, checks and results. It is refused while any of its twins still exists, so no VM is left running in the lab.
 
 ## How attacks are contained
 

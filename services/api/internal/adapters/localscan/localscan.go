@@ -64,7 +64,7 @@ func (s Scanner) Available() (bool, string) {
 	case s.Disabled:
 		return false, "scanning this machine is turned off (CD_LOCAL_SCAN=false)"
 	case runtime.GOOS != "windows":
-		return false, "the API is not running on Windows; scan the machine with the collector instead"
+		return false, "this server is not running on Windows"
 	case s.CollectorPath == "":
 		return false, "the collector isn't built yet; run scripts/doctor.ps1 (or task build:collector)"
 	}

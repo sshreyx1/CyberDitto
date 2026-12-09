@@ -4,6 +4,8 @@
 #
 #   scripts/k8s-local.sh up      build images, write secrets, deploy, open the console
 #   scripts/k8s-local.sh open    (re)start the port-forward to https://cyberditto.localhost
+#                                and the scan helper ("Scan this PC")
+#   scripts/k8s-local.sh helper  (re)start only the scan helper
 #   scripts/k8s-local.sh status  pods, jobs and the setup code
 #   scripts/k8s-local.sh reset   wipe the cluster's data (fresh first-run setup)
 #   scripts/k8s-local.sh down    remove CyberDitto from the cluster (keeps minikube)
@@ -77,6 +79,28 @@ CD_LAB_TOKEN=$lab
 EOF
     chmod 600 "$SECRETS"
   fi
+  # Added later: the key the scan helper on this PC uses.
+  grep -q '^CD_SCAN_HELPER_KEY=' "$SECRETS" || echo "CD_SCAN_HELPER_KEY=$(rand)" >> "$SECRETS"
+}
+
+on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+HELPER_PID="${TMPDIR:-/tmp}/cyberditto-scan-helper.pid"
+HELPER_LOG="${TMPDIR:-/tmp}/cyberditto-scan-helper.log"
+
+stop_helper() { [ -f "$HELPER_PID" ] && kill "$(cat "$HELPER_PID")" 2>/dev/null; rm -f "$HELPER_PID"; return 0; }
+
+# "Scan this PC" with the API in the cluster: the helper runs here as you,
+# asks the API (over the loopback port-forward) for queued scans, and
+# starts the read-only collector through Windows' approval prompt.
+start_helper() {
+  on_windows || { echo "  (not on Windows: no scan helper; add machines with the collector command)"; return 0; }
+  say "Scan helper"
+  stop_helper
+  (cd services/api && GOOS=windows go build -trimpath -o ../../bin/scan-helper.exe ./cmd/scan-helper)
+  (cd services/collector && GOOS=windows go build -trimpath -o ../../bin/collector.exe ./cmd/collector)
+  CD_SCAN_HELPER_KEY="$(grep '^CD_SCAN_HELPER_KEY=' "$SECRETS" | cut -d= -f2)"     nohup bin/scan-helper.exe --server http://127.0.0.1:18080 >"$HELPER_LOG" 2>&1 &
+  echo $! > "$HELPER_PID"
+  echo "  running: the console's \"Scan this PC\" now works in one click (log: $HELPER_LOG)"
 }
 
 attach() { # container ip
@@ -150,8 +174,9 @@ status() {
 
 case "${1:-up}" in
   up)
-    ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; status ;;
-  open) snat_external; open_console ;;
+    ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; start_helper; status ;;
+  open) ensure_secrets; snat_external; open_console; start_helper ;;
+  helper) ensure_secrets; start_helper ;;
   status) status ;;
   reset)
     say "Reset: delete the database and start fresh"
@@ -159,9 +184,9 @@ case "${1:-up}" in
     k -n "$NS" delete pvc data-postgres-0 --wait=true
     deploy; status ;;
   down)
-    stop_forward
+    stop_helper; stop_forward
     k delete -k "$OVERLAY" --ignore-not-found
     docker network disconnect minikube "$LAB_CONTAINER" 2>/dev/null || true
     docker network disconnect minikube "$OLLAMA_CONTAINER" 2>/dev/null || true ;;
-  *) echo "usage: $0 up|open|status|reset|down"; exit 2 ;;
+  *) echo "usage: $0 up|open|helper|status|reset|down"; exit 2 ;;
 esac

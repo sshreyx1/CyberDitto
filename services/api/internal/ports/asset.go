@@ -23,6 +23,9 @@ type AssetRepository interface {
 	// ListSnapshots returns summaries (Data is nil).
 	ListSnapshots(ctx context.Context, workspaceID, assetID uuid.UUID) ([]asset.Snapshot, error)
 	GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) (asset.Snapshot, error)
+	// DeleteAsset removes the asset with its snapshots and assessments.
+	// ErrAssetHasTwins while any of its twins is not destroyed.
+	DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error
 }
 
 // LocalScanner runs the collector on the API's own machine.

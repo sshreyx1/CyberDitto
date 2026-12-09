@@ -150,6 +150,11 @@ tasks:
     cmds:
       - bash scripts/k8s-local.sh open
 
+  k8s:helper:
+    desc: (Re)start the scan helper on this PC, for one-click "Scan this PC" on minikube.
+    cmds:
+      - bash scripts/k8s-local.sh helper
+
   k8s:reset:
     desc: Wipe the minikube install's database for a fresh first-run setup.
     cmds:

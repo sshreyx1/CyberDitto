@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 // AssetRepo is an in-memory ports.AssetRepository.
@@ -95,4 +96,20 @@ func (r *AssetRepo) GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) 
 		return asset.Snapshot{}, errNotFound
 	}
 	return s, nil
+}
+
+func (r *AssetRepo) DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.assets[id]
+	if !ok || a.WorkspaceID != workspaceID {
+		return ports.ErrNotFound
+	}
+	delete(r.assets, id)
+	for sid, s := range r.snapshots {
+		if s.AssetID == id {
+			delete(r.snapshots, sid)
+		}
+	}
+	return nil
 }

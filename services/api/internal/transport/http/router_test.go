@@ -20,6 +20,7 @@ import (
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
+	appscans "github.com/sshreyx1/cyberditto/services/api/internal/app/scans"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/copilot/intent"
 )
@@ -63,6 +64,7 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 		Remediation:    remediationSvc,
 		Reports:        appreports.NewService(gaps, assetRepo, audit),
 		Copilot:        copilotSvc,
+		Scans:          &appscans.Service{Queue: fake.NewScanQueue(), Assets: assetsSvc, Assessments: assessmentsSvc},
 		Secure:         false,
 		AllowedOrigins: []string{"http://localhost:3000"},
 	}, iamRepo

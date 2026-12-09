@@ -18,6 +18,7 @@ import (
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
+	appscans "github.com/sshreyx1/cyberditto/services/api/internal/app/scans"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
@@ -55,9 +56,11 @@ type Deps struct {
 	Copilot        *appcopilot.Service // nil or disabled: Copilot routes 404, status says disabled
 	Secure         bool                // true in prod (HTTPS); controls cookie Secure/__Host- and HSTS
 	AllowedOrigins []string
-	// LocalScan runs the collector on this machine ("Scan this PC"); nil
-	// hides the button. CollectorPath is served to other machines.
-	LocalScan     ports.LocalScanner
+	// Scans runs "Scan this PC" in the background (nil: not offered).
+	// ScanHelperKey lets the helper on the PC claim scans (CD_SCAN_HELPER_KEY;
+	// empty: no helper routes). CollectorPath is served to other machines.
+	Scans         *appscans.Service
+	ScanHelperKey string
 	CollectorPath string
 	// ThisPCURL: where a collector on this PC uploads (CD_THIS_PC_URL).
 	ThisPCURL string
@@ -98,13 +101,20 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/assets", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.create)))
 	mux.Handle("GET /api/v1/assets", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.list)))
 	mux.Handle("GET /api/v1/assets/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.get)))
+	mux.Handle("DELETE /api/v1/assets/{id}", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.delete)))
 	mux.Handle("POST /api/v1/assets/{id}/snapshots", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(as.uploadSnapshot)))
 	mux.Handle("GET /api/v1/assets/{id}/snapshots", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.listSnapshots)))
 	mux.Handle("GET /api/v1/snapshots/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.getSnapshot)))
 
-	sc := &scanHandlers{assets: deps.Assets, assessments: deps.Assessments, scanner: deps.LocalScan, collectorPath: deps.CollectorPath, thisPCURL: deps.ThisPCURL}
+	sc := &scanHandlers{svc: deps.Scans, helperKey: deps.ScanHelperKey, collectorPath: deps.CollectorPath, thisPCURL: deps.ThisPCURL}
 	mux.Handle("GET /api/v1/scan/status", requireCapability(iam.CapViewAssets)(http.HandlerFunc(sc.status)))
 	mux.Handle("POST /api/v1/assets/{id}/scan-local", requireCapability(iam.CapManageAssets)(http.HandlerFunc(sc.scanLocal)))
+	mux.Handle("GET /api/v1/scans", requireCapability(iam.CapViewAssets)(http.HandlerFunc(sc.list)))
+	mux.Handle("GET /api/v1/scans/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(sc.get)))
+	// The helper authenticates with its own key, not a session or token.
+	mux.HandleFunc("POST /api/v1/scan-helper/claim", sc.helperClaim)
+	mux.HandleFunc("POST /api/v1/scan-helper/scans/{id}/result", sc.helperResult)
+	mux.HandleFunc("POST /api/v1/scan-helper/scans/{id}/fail", sc.helperFail)
 	mux.Handle("GET /api/v1/collector/download", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(sc.collector)))
 
 	ah := &assessmentHandlers{svc: deps.Assessments}
@@ -185,7 +195,8 @@ func limitRequestBody(next http.Handler) http.Handler {
 // bodyLimit is the one place a route gets a larger body cap than the
 // default: snapshot uploads (POST /api/v1/assets/{id}/snapshots).
 func bodyLimit(r *http.Request) int64 {
-	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/assets/") && strings.HasSuffix(r.URL.Path, "/snapshots") {
+	if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/api/v1/assets/") && strings.HasSuffix(r.URL.Path, "/snapshots") ||
+		strings.HasPrefix(r.URL.Path, "/api/v1/scan-helper/scans/") && strings.HasSuffix(r.URL.Path, "/result")) {
 		return asset.MaxDocumentBytes
 	}
 	return maxRequestBodyBytes

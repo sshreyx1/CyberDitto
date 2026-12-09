@@ -92,3 +92,17 @@ func (s *Service) ListSnapshots(ctx context.Context, workspaceID, assetID uuid.U
 func (s *Service) GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) (asset.Snapshot, error) {
 	return s.repo.GetSnapshot(ctx, workspaceID, id)
 }
+
+// Delete removes a machine with its snapshots and assessments. It refuses
+// while any of its twins still exists (ports.ErrAssetHasTwins).
+func (s *Service) Delete(ctx context.Context, actorID, workspaceID, id uuid.UUID) error {
+	a, err := s.repo.GetAsset(ctx, workspaceID, id)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.DeleteAsset(ctx, workspaceID, id); err != nil {
+		return err
+	}
+	_, err = s.audit.Record(ctx, workspaceID, &actorID, "asset.delete", "asset", id.String(), map[string]any{"name": a.Name})
+	return err
+}
