@@ -185,6 +185,7 @@ func main() {
 		TrustedProxies: trustedProxies,
 		LocalScan:      scanner,
 		CollectorPath:  collectorPath,
+		ThisPCURL:      strings.TrimRight(os.Getenv("CD_THIS_PC_URL"), "/"),
 		Ready:          pool.Ping,
 		LoginThrottle:  postgres.NewLoginThrottle(pool),
 	})

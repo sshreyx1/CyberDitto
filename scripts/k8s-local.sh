@@ -27,7 +27,10 @@ if command -v minikube >/dev/null 2>&1; then MK=minikube; else MK="/c/Program Fi
 k() { "$MK" kubectl -- "$@"; }
 PF_PID="${TMPDIR:-/tmp}/cyberditto-port-forward.pid"
 PF_LOG="${TMPDIR:-/tmp}/cyberditto-port-forward.log"
-stop_forward() { [ -f "$PF_PID" ] && kill "$(cat "$PF_PID")" 2>/dev/null; rm -f "$PF_PID"; return 0; }
+stop_forward() {
+  for f in "$PF_PID" "$PF_PID.scan"; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done
+  return 0
+}
 say() { printf '\n== %s\n' "$*"; }
 rand() { openssl rand -hex 24; }
 
@@ -131,8 +134,12 @@ open_console() {
   stop_forward
   nohup "$MK" kubectl -- -n ingress-nginx port-forward svc/ingress-nginx-controller 443:443 >"$PF_LOG" 2>&1 &
   echo $! > "$PF_PID"
+  # "Scan this PC" uploads here: the API on loopback only (CD_THIS_PC_URL).
+  nohup "$MK" kubectl -- -n "$NS" port-forward --address 127.0.0.1 svc/api 18080:8080 >"$PF_LOG.scan" 2>&1 &
+  echo $! > "$PF_PID.scan"
   sleep 3
   echo "  https://cyberditto.localhost  (self-signed certificate: accept it once)"
+  echo "  http://127.0.0.1:18080        (this PC only: where \"Scan this PC\" uploads)"
 }
 
 status() {

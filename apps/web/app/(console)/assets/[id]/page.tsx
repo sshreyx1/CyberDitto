@@ -109,14 +109,14 @@ export default function AssetDetailPage() {
   const uploadButton = (
     <>
       <input ref={fileInput} type="file" accept="application/json,.json" onChange={onUpload} disabled={busy} aria-label="Snapshot file" className="sr-only" tabIndex={-1} />
-      {scan?.local_scan && <ScanThisPC assetId={id} status={scan} variant="primary" onScanned={() => refresh()} />}
+      {(scan?.local_scan || scan?.collector_available) && <ScanThisPC assetId={id} status={scan} variant="primary" onScanned={() => refresh()} />}
       <Button variant="secondary" onClick={() => setEnrolOpen(true)}>
         Scan from that machine
       </Button>
-      <Button variant={scan?.local_scan ? "ghost" : "primary"} leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
+      <Button variant={scan?.local_scan || scan?.collector_available ? "ghost" : "primary"} leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
         Upload snapshot
       </Button>
-      <EnrolMachine open={enrolOpen} onOpenChange={setEnrolOpen} assetId={id} assetName={asset?.name} />
+      <EnrolMachine open={enrolOpen} onOpenChange={setEnrolOpen} assetId={id} assetName={asset?.name} onArrived={() => refresh()} />
     </>
   );
 

@@ -314,6 +314,8 @@ export interface ScanStatus {
   local_scan: boolean;
   local_scan_reason: string;
   collector_available: boolean;
+  /** Where a collector on the console user's own PC uploads; "" means this page's origin. */
+  this_pc_url?: string;
 }
 
 /** A stored snapshot, assessed straight away when possible. */

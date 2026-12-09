@@ -19,6 +19,10 @@ type scanHandlers struct {
 	assessments   *appassessments.Service
 	scanner       ports.LocalScanner // nil: not offered
 	collectorPath string
+	// thisPCURL is the address a collector on the console user's own PC
+	// uploads to when the API can't scan its host itself (it runs in a
+	// container or VM). Empty: the console uses its own origin.
+	thisPCURL string
 }
 
 func (h *scanHandlers) status(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +34,7 @@ func (h *scanHandlers) status(w http.ResponseWriter, r *http.Request) {
 		"local_scan":          available,
 		"local_scan_reason":   reason,
 		"collector_available": h.collectorPath != "",
+		"this_pc_url":         h.thisPCURL,
 	})
 }
 

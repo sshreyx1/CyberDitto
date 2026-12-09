@@ -1,5 +1,5 @@
 # CyberDitto control plane: the API and its migration tool in one small
-# image. Both binaries are static (CGO off); the attack catalog, the intent
+# image, plus the Windows collector it hands to machines being scanned. Both binaries are static (CGO off); the attack catalog, the intent
 # model and the SQL migrations are embedded, so the image needs no files
 # beyond the binaries and CA roots. Runs as a non-root user.
 #
@@ -19,6 +19,9 @@ RUN cd services/api \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cyberditto-api ./cmd/api \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cyberditto-migrate ./cmd/migrate \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cyberditto-mcp ./cmd/mcp
+# The Windows collector, served to the machines being scanned
+# (GET /api/v1/collector/download). The API finds it next to its binary.
+RUN cd services/collector  && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /out/collector.exe ./cmd/collector
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 RUN apt-get update \

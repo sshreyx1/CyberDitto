@@ -33,6 +33,12 @@ patches:
       # model only when asked, and release it 5 minutes after the last answer.
       - { op: add, path: /data/CD_AI_WARM, value: "false" }
       - { op: add, path: /data/CD_AI_KEEP_ALIVE_MINUTES, value: "5" }
+      # "Scan this PC": the console is on https with a self-signed
+      # certificate, which neither PowerShell nor the collector will trust.
+      # k8s-local.sh forwards the API to this loopback-only address, which
+      # the collector accepts over plain http (it allows http to this
+      # machine only).
+      - { op: add, path: /data/CD_THIS_PC_URL, value: "http://127.0.0.1:18080" }
   - target: { kind: Ingress, name: cyberditto }
     patch: |-
       - { op: replace, path: /spec/rules/0/host, value: cyberditto.localhost }

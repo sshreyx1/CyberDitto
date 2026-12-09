@@ -59,6 +59,8 @@ type Deps struct {
 	// hides the button. CollectorPath is served to other machines.
 	LocalScan     ports.LocalScanner
 	CollectorPath string
+	// ThisPCURL: where a collector on this PC uploads (CD_THIS_PC_URL).
+	ThisPCURL string
 	// TrustedProxies are reverse proxies whose X-Forwarded-For is believed
 	// (CD_TRUSTED_PROXIES); empty means use the TCP peer address only.
 	TrustedProxies []netip.Prefix
@@ -100,7 +102,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("GET /api/v1/assets/{id}/snapshots", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.listSnapshots)))
 	mux.Handle("GET /api/v1/snapshots/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.getSnapshot)))
 
-	sc := &scanHandlers{assets: deps.Assets, assessments: deps.Assessments, scanner: deps.LocalScan, collectorPath: deps.CollectorPath}
+	sc := &scanHandlers{assets: deps.Assets, assessments: deps.Assessments, scanner: deps.LocalScan, collectorPath: deps.CollectorPath, thisPCURL: deps.ThisPCURL}
 	mux.Handle("GET /api/v1/scan/status", requireCapability(iam.CapViewAssets)(http.HandlerFunc(sc.status)))
 	mux.Handle("POST /api/v1/assets/{id}/scan-local", requireCapability(iam.CapManageAssets)(http.HandlerFunc(sc.scanLocal)))
 	mux.Handle("GET /api/v1/collector/download", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(sc.collector)))
