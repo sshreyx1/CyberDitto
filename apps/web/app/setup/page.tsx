@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorNotice } from "@cyberditto/ui";
 import { api, ApiError } from "@/lib/api";
@@ -11,6 +11,15 @@ export default function SetupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const [codeRequired, setCodeRequired] = useState(false);
+
+  useEffect(() => {
+    api
+      .setupStatus()
+      .then((s) => setCodeRequired(Boolean(s.setup_code_required)))
+      .catch(() => {});
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -19,7 +28,7 @@ export default function SetupPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await api.setup(email, password);
+      await api.setup(email, password, codeRequired ? setupCode.trim() : undefined);
       router.push("/login");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Setup failed.");
@@ -34,6 +43,16 @@ export default function SetupPage() {
       <h1 className="mt-2 text-xl font-semibold tracking-tight text-fg">Create the owner account</h1>
       <p className="mt-1 text-sm text-subtle">This only happens once, for the first person to set up this CyberDitto instance.</p>
       <form onSubmit={onSubmit} className="mt-8 space-y-4">
+        {codeRequired && (
+          <Field
+            label="Setup code"
+            hint="Printed once in the server's log when it started (or the CD_SETUP_TOKEN you set). It stops anyone else claiming this instance first."
+            value={setupCode}
+            onChange={setSetupCode}
+            required
+            autoComplete="off"
+          />
+        )}
         <Field label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" autoFocus />
         <Field
           label="Password"

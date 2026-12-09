@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
@@ -22,6 +23,14 @@ func writeProblem(w http.ResponseWriter, status int, title, detail string) {
 		"status": status,
 		"detail": detail,
 	})
+}
+
+// serverError writes a 500 whose body says nothing about the cause, and
+// logs the cause, so an operator can see why without the client seeing
+// internals.
+func serverError(w http.ResponseWriter, err error, title string) {
+	slog.Error("request failed", "title", title, "error", err)
+	writeProblem(w, http.StatusInternalServerError, title, "")
 }
 
 var stateChangingMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}

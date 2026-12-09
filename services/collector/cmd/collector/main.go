@@ -128,6 +128,14 @@ func checkUpload(server, asset, token string) error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return fmt.Errorf("--upload must be an http(s) URL, got %q", server)
 	}
+	// The token and the snapshot travel in the request: plain http only to
+	// this machine.
+	if u.Scheme == "http" {
+		h := strings.ToLower(u.Hostname())
+		if h != "localhost" && h != "127.0.0.1" && h != "::1" {
+			return fmt.Errorf("--upload over plain http is allowed only to this machine; use https://")
+		}
+	}
 	if !uuidPattern.MatchString(asset) {
 		return fmt.Errorf("--upload needs --asset with the asset's ID")
 	}

@@ -94,6 +94,10 @@ jobs:
       - name: Lint
         run: pnpm --filter @cyberditto/web lint && pnpm --filter @cyberditto/ui lint
       - name: Build
+        # The smoke tests mock the API at this origin (e2e/mock-api.ts);
+        # production builds without it call their own origin.
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8080
         run: pnpm --filter @cyberditto/web build
       - name: Install Playwright Chromium
         run: pnpm --filter @cyberditto/web exec playwright install --with-deps chromium

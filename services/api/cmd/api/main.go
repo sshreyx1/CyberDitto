@@ -1,15 +1,31 @@
-// Command api runs the CyberDitto control-plane HTTP server.
+// Command api runs the CyberDitto control plane.
+//
+// CD_ROLE picks what this process does (docs/adr/0019):
+//
+//	all     HTTP API and job worker in one process (default; one machine)
+//	api     HTTP API only: stateless, run as many replicas as you like
+//	worker  job worker only: twin builds and attack runs
+//
+// Every role shuts down gracefully on SIGTERM/SIGINT: the API stops taking
+// requests and drains, the worker stops claiming and lets running jobs end.
 package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/argon2"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/atomic"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/fake"
@@ -24,6 +40,7 @@ import (
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
 	appiam "github.com/sshreyx1/cyberditto/services/api/internal/app/iam"
+	appjobs "github.com/sshreyx1/cyberditto/services/api/internal/app/jobs"
 	appremediation "github.com/sshreyx1/cyberditto/services/api/internal/app/remediation"
 	appreports "github.com/sshreyx1/cyberditto/services/api/internal/app/reports"
 	apptwins "github.com/sshreyx1/cyberditto/services/api/internal/app/twins"
@@ -36,14 +53,32 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
+	role := getenv("CD_ROLE", "all")
+	if role != "all" && role != "api" && role != "worker" {
+		slog.Error("unsupported CD_ROLE (all, api or worker)", "role", role)
+		os.Exit(1)
+	}
+	runHTTP, runWorker := role != "worker", role != "api"
+
 	addr := getenv("CD_API_ADDR", ":8080")
 	databaseURL := os.Getenv("CD_APP_DATABASE_URL")
+	if databaseURL == "" {
+		databaseURL = appDatabaseURLFromParts()
+	}
 	if databaseURL == "" {
 		slog.Error("CD_APP_DATABASE_URL is required (the cyberditto_app role; see .env.example)")
 		os.Exit(1)
 	}
-	secure := getenv("CD_ENV", "dev") != "dev"
-	allowedOrigins := strings.Split(getenv("CD_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
+	// Secure by default: only an explicit CD_ENV=dev turns off Secure/
+	// __Host- cookies and HSTS, so a deploy that forgets CD_ENV fails safe.
+	env := getenv("CD_ENV", "prod")
+	secure := env != "dev"
+	var allowedOrigins []string
+	for _, o := range strings.Split(getenv("CD_ALLOWED_ORIGINS", "http://localhost:3000"), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			allowedOrigins = append(allowedOrigins, o)
+		}
+	}
 	trustedProxies, err := transporthttp.ParseTrustedProxies(os.Getenv("CD_TRUSTED_PROXIES"))
 	if err != nil {
 		slog.Error("invalid CD_TRUSTED_PROXIES (comma-separated IPs or CIDRs)", "error", err)
@@ -61,8 +96,17 @@ func main() {
 	defer pool.Close()
 
 	auditRepo := postgres.NewAuditRepo(pool)
-	iamSvc := appiam.NewService(postgres.NewIAMRepo(pool), auditRepo, argon2.New(), token.New()).
-		WithAPITokens(postgres.NewAPITokenRepo(pool))
+	if err := postgres.CheckAppRole(ctx, pool); err != nil {
+		slog.Error("unsafe database role", "error", err)
+		os.Exit(1)
+	}
+
+	// At most CD_HASH_SLOTS Argon2id hashes (~19 MiB each) run at once, so
+	// a flood of sign-in attempts sheds load instead of exhausting memory.
+	hasher := appiam.NewBoundedHasher(argon2.New(), envInt("CD_HASH_SLOTS", 4), 3*time.Second)
+	iamSvc := appiam.NewService(postgres.NewIAMRepo(pool), auditRepo, hasher, token.New()).
+		WithAPITokens(postgres.NewAPITokenRepo(pool)).
+		WithSetupCode(setupCode(ctx, secure, pool))
 
 	assetRepo := postgres.NewAssetRepo(pool)
 	assetsSvc := appassets.NewService(assetRepo, auditRepo)
@@ -78,8 +122,10 @@ func main() {
 		// run's progress and the kill switch can be exercised from the console.
 		provider = &fake.LabProvider{ExecDelay: 750 * time.Millisecond}
 	case "qemu":
-		q, err := qemulab.New(getenv("CD_LAB_URL", "http://127.0.0.1:7070"), os.Getenv("CD_LAB_TOKEN"),
-			getenv("CD_LAB_SIGNING_KEY_FILE", "./.secrets/lab-signing.key"), logger)
+		q, err := qemulab.NewWithTLS(getenv("CD_LAB_URL", "http://127.0.0.1:7070"), os.Getenv("CD_LAB_TOKEN"),
+			getenv("CD_LAB_SIGNING_KEY_FILE", "./.secrets/lab-signing.key"),
+			qemulab.TLSFiles{CA: os.Getenv("CD_LAB_CA_FILE"), Cert: os.Getenv("CD_LAB_CLIENT_CERT_FILE"), Key: os.Getenv("CD_LAB_CLIENT_KEY_FILE")},
+			logger)
 		if err != nil {
 			slog.Error("lab provider", "error", err)
 			os.Exit(1)
@@ -89,7 +135,8 @@ func main() {
 		slog.Error("unsupported CD_LAB_PROVIDER (fake or qemu)", "provider", labProvider)
 		os.Exit(1)
 	}
-	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, labProvider, auditRepo)
+	jobQueue := postgres.NewJobQueue(pool)
+	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, labProvider, auditRepo).WithJobs(jobQueue)
 
 	catalog := atomic.Load()
 	if ok, detail := catalog.Verified(); !ok {
@@ -98,7 +145,7 @@ func main() {
 		slog.Error("attack catalog failed verification; emulation runs will be refused", "detail", detail)
 	}
 	runRepo := postgres.NewRunRepo(pool)
-	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, labProvider, auditRepo)
+	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, labProvider, auditRepo).WithJobs(jobQueue)
 	assessmentRepo := postgres.NewAssessmentRepo(pool)
 	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, auditRepo)
 	gapsSvc := appgaps.NewService(assessmentRepo, twinRepo, runRepo)
@@ -138,8 +185,18 @@ func main() {
 		TrustedProxies: trustedProxies,
 		LocalScan:      scanner,
 		CollectorPath:  collectorPath,
+		Ready:          pool.Ping,
+		LoginThrottle:  postgres.NewLoginThrottle(pool),
 	})
 
+	if !runHTTP {
+		// A worker still answers health probes, on its own address.
+		addr = getenv("CD_HEALTH_ADDR", ":8081")
+		mux := http.NewServeMux()
+		mux.Handle("GET /healthz", router)
+		mux.Handle("GET /readyz", router)
+		router = mux
+	}
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           router,
@@ -150,11 +207,114 @@ func main() {
 		IdleTimeout: 120 * time.Second,
 	}
 
-	slog.Info("starting cyberditto control plane", "addr", addr, "secure_cookies", secure)
-	if err := srv.ListenAndServe(); err != nil {
-		slog.Error("server exited", "error", err)
+	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stopSignals()
+
+	workerDone := make(chan struct{})
+	if runWorker {
+		w := &appjobs.Worker{
+			Queue: jobQueue,
+			Handlers: map[string]appjobs.Handler{
+				ports.JobTwinBuild:    apptwins.BuildJob{S: twinsSvc},
+				ports.JobEmulationRun: appemulation.RunJob{S: emulationSvc},
+			},
+			Concurrency: envInt("CD_WORKER_CONCURRENCY", 4),
+			Grace:       time.Duration(envInt("CD_WORKER_GRACE_SECONDS", 30)) * time.Second,
+			Logger:      logger,
+		}
+		go func() { w.Run(stop); close(workerDone) }()
+	} else {
+		close(workerDone)
+	}
+
+	serveErr := make(chan error, 1)
+	go func() {
+		slog.Info("starting cyberditto control plane", "role", role, "addr", addr, "secure_cookies", secure)
+		serveErr <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server exited", "error", err)
+			os.Exit(1)
+		}
+	case <-stop.Done():
+		slog.Info("shutting down", "role", role)
+	}
+	// Stop taking requests and let the ones in flight finish. Open event
+	// streams end here; browsers reconnect to another replica and resume
+	// from their last event.
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelShutdown()
+	_ = srv.Shutdown(shutdownCtx)
+	<-workerDone
+	// Runs started without the queue (none in this binary today) finish
+	// their revert before the process exits.
+	emulationSvc.Wait()
+	slog.Info("stopped")
+}
+
+// setupCode is the one-time code first-run setup requires, so whoever
+// reaches a fresh public instance first cannot claim it. CD_SETUP_TOKEN
+// sets it; otherwise, outside dev, a random one is generated at start and
+// written to this process's log while the instance has no owner. In dev
+// (localhost) no code is needed.
+func setupCode(ctx context.Context, secure bool, pool interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) string {
+	if v := os.Getenv("CD_SETUP_TOKEN"); v != "" {
+		if len(v) < 16 || isPlaceholder(v) {
+			slog.Error("CD_SETUP_TOKEN must be at least 16 random characters")
+			os.Exit(1)
+		}
+		return v
+	}
+	if !secure {
+		return ""
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		slog.Error("generate setup code", "error", err)
 		os.Exit(1)
 	}
+	code := hex.EncodeToString(b)
+	var users int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users); err == nil && users == 0 {
+		slog.Warn("this instance has no owner yet: open the console and enter this one-time setup code", "setup_code", code)
+	}
+	return code
+}
+
+// appDatabaseURLFromParts builds the cyberditto_app connection from
+// CD_DB_HOST, CD_DB_PORT, CD_DB_NAME and CD_APP_DB_PASSWORD, for hosts
+// (Render) that hand out the database's parts but only the owner's full
+// URL. TLS is required (CD_DB_SSLMODE, default require).
+func appDatabaseURLFromParts() string {
+	host, name, pw := os.Getenv("CD_DB_HOST"), os.Getenv("CD_DB_NAME"), os.Getenv("CD_APP_DB_PASSWORD")
+	if host == "" || name == "" || pw == "" {
+		return ""
+	}
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword("cyberditto_app", pw),
+		Host:     host + ":" + getenv("CD_DB_PORT", "5432"),
+		Path:     "/" + name,
+		RawQuery: "sslmode=" + url.QueryEscape(getenv("CD_DB_SSLMODE", "require")),
+	}
+	return u.String()
+}
+
+// isPlaceholder reports an example value left in a secret.
+func isPlaceholder(v string) bool {
+	return strings.Contains(strings.ToUpper(v), "CHANGE_ME") || strings.Contains(strings.ToLower(v), "changeme")
+}
+
+func envInt(key string, fallback int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil && n > 0 {
+		return n
+	}
+	return fallback
 }
 
 func getenv(key, fallback string) string {

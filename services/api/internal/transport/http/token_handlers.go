@@ -30,7 +30,7 @@ func writeTokenError(w http.ResponseWriter, err error) {
 	case errors.Is(err, appiam.ErrTokenFromToken):
 		writeProblem(w, http.StatusForbidden, "forbidden", err.Error())
 	default:
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 	}
 }
 

@@ -209,6 +209,24 @@ func TestBuildRefusesWithoutSnapshot(t *testing.T) {
 	}
 }
 
+// A build that fails once its VM exists powers the VM off, so a failed
+// twin holds no lab slot.
+func TestBuildFailureStopsTheVM(t *testing.T) {
+	p, f := setup(t)
+	weak, _ := fixture(t, "weak.json")
+	f.g.collects = []json.RawMessage{json.RawMessage(`not a snapshot`)}
+	var last twin.State
+	p.Build(context.Background(), ports.BuildSpec{TwinID: f.twinID, Snapshot: weak},
+		func(_ context.Context, s twin.State, _ string) error { last = s; return nil })
+	if last != twin.StateFailed {
+		t.Fatalf("last = %s, want failed (calls %v)", last, f.calls)
+	}
+	stop := "POST /v1/twins/" + f.twinID.String() + "/stop"
+	if f.calls[len(f.calls)-1] != stop {
+		t.Fatalf("last labd call = %s, want %s (calls %v)", f.calls[len(f.calls)-1], stop, f.calls)
+	}
+}
+
 func testCase() emulation.Test {
 	return emulation.Test{GUID: "0f8b0d39-3a5a-4b8a-9ac5-1c1a2b3c4d5e", TechniqueID: "T1003.001", Name: "dump",
 		Executor: "powershell", Command: "Write-Output #{msg}", Inputs: map[string]emulation.Input{"msg": {Default: "hi"}},
@@ -278,5 +296,25 @@ func TestSigningKeyPersists(t *testing.T) {
 	}
 	if _, err := New("http://x", "short", path, nil); err == nil {
 		t.Fatal("short token accepted")
+	}
+}
+
+func TestCheckLabURL(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"http://127.0.0.1:7070":                true,
+		"http://lab:7070":                      true,
+		"http://labd.cyberditto.svc:7070":      true,
+		"http://100.101.102.103:7070":          true,
+		"http://10.0.0.5:7070":                 true,
+		"http://lab-host.tail1234.ts.net:7070": true,
+		"https://lab.example.com:7070":         true,
+		"http://lab.example.com:7070":          false,
+		"http://203.0.113.10:7070":             false,
+		"ftp://lab:7070":                       false,
+		"not a url":                            false,
+	} {
+		if err := CheckLabURL(raw); (err == nil) != ok {
+			t.Errorf("CheckLabURL(%q) = %v, want ok=%v", raw, err, ok)
+		}
 	}
 }

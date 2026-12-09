@@ -24,6 +24,13 @@ func QEMUArgs(name, ovmfCode, disk, vars, tpmSock, guestISO, qmpSock, netArg str
 		"-display", "none", "-vga", "std", "-usb", "-device", "usb-tablet",
 		"-qmp", "unix:" + qmpSock + ",server=on,wait=off",
 		"-no-user-config", "-nodefaults",
+		// seccomp: the guest runs hostile code by design, so QEMU may not
+		// use obsolete syscalls or change resource controls. Spawning and
+		// elevateprivileges stay allowed: the guestfwd above runs socat in a
+		// child that calls setsid(), which elevateprivileges=deny blocks
+		// (the agent then never connects). Privilege gain is ruled out by
+		// the container instead: no capabilities, no-new-privileges.
+		"-sandbox", "on,obsolete=deny,resourcecontrol=deny",
 	}
 }
 

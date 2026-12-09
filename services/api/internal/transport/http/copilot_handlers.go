@@ -57,7 +57,7 @@ func writeCopilotError(w http.ResponseWriter, err error) {
 	case errors.Is(err, appcopilot.ErrIntentUnverified):
 		writeProblem(w, http.StatusServiceUnavailable, "copilot unavailable", "The intent model failed verification.")
 	default:
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 	}
 }
 

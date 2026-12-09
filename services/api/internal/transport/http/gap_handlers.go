@@ -24,7 +24,7 @@ func (h *gapHandlers) forAssessment(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotFound, "assessment not found", "")
 			return
 		}
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 

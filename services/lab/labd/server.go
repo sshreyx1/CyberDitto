@@ -23,6 +23,10 @@ type API struct {
 	M     *Manager
 	Token string
 	Log   *slog.Logger
+	// JobPublicKey, when set, is the only control-plane key a twin may be
+	// created with (LABD_JOB_PUBLIC_KEY): a stolen lab token then cannot
+	// create a twin that accepts jobs signed by someone else.
+	JobPublicKey string
 }
 
 func (a *API) Handler() http.Handler {
@@ -66,6 +70,10 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.JobPublicKey == "" {
 		writeErr(w, http.StatusBadRequest, "twin_id and job_public_key are required")
+		return
+	}
+	if a.JobPublicKey != "" && subtle.ConstantTimeCompare([]byte(req.JobPublicKey), []byte(a.JobPublicKey)) != 1 {
+		writeErr(w, http.StatusForbidden, "job_public_key is not the control plane's pinned key")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)

@@ -118,6 +118,24 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 	return host
 }
 
+// rateKey is the identity a client address is limited under: the address
+// itself for IPv4, its /64 for IPv6 (one subscriber usually holds a whole
+// /64, so per-address limits would not bind).
+func rateKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	if p, err := a.Prefix(64); err == nil {
+		return p.String()
+	}
+	return a.String()
+}
+
 func inPrefixes(ip string, prefixes []netip.Prefix) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -162,7 +180,7 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 // all (docs/MASTER_PLAN.md §6.3).
 func rateLimit(rl *rateLimiter, trusted []netip.Prefix, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !rl.allow(clientIP(r, trusted)) {
+		if !rl.allow(rateKey(clientIP(r, trusted))) {
 			w.Header().Set("Retry-After", strconv.Itoa(int(rl.window.Seconds())))
 			writeProblem(w, http.StatusTooManyRequests, "too many requests", "Rate limit exceeded for this endpoint. Try again later.")
 			return

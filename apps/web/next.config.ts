@@ -5,7 +5,7 @@ import createMDX from "@next/mdx";
 // The API origin the console calls; empty means same origin (behind the
 // reverse proxy in deploy/caddy).
 const apiOrigin = (() => {
-  const raw = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+  const raw = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:8080");
   try {
     return raw ? new URL(raw).origin : "";
   } catch {

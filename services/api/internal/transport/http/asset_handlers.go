@@ -79,7 +79,7 @@ func writeAssetError(w http.ResponseWriter, err error) {
 	case errors.Is(err, appassets.ErrDigestMismatch):
 		writeProblem(w, http.StatusUnprocessableEntity, "snapshot digest mismatch", err.Error())
 	default:
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 	}
 }
 

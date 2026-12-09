@@ -76,6 +76,9 @@ func grantAppLogin(db *sql.DB) error {
 	if password == "" {
 		return fmt.Errorf("CD_APP_DB_PASSWORD is required for grant-app-login")
 	}
+	if strings.Contains(password, "CHANGE_ME") || len(password) < 12 {
+		return fmt.Errorf("CD_APP_DB_PASSWORD must be a random value of at least 12 characters, not the example")
+	}
 	// ALTER ROLE does not accept a bind parameter for PASSWORD; the value
 	// comes only from our own env var, never user input, so building this
 	// one statement with fmt.Sprintf (quoted via a literal, not

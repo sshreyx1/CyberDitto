@@ -13,16 +13,26 @@
 
 name: cyberditto
 
+# Hardening shared by the app containers: no Linux capabilities, no
+# privilege escalation, a read-only root filesystem with a private /tmp.
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+
 x-api-env: &api-env
   CD_ENV: prod
   CD_API_ADDR: ":8080"
   CD_APP_DATABASE_URL: postgres://cyberditto_app:${CD_APP_DB_PASSWORD:?set CD_APP_DB_PASSWORD}@postgres:5432/cyberditto?sslmode=disable
   CD_ALLOWED_ORIGINS: ${CD_PUBLIC_URL:?set CD_PUBLIC_URL}
-  # Believe Caddy's X-Forwarded-For so rate limits and logs see real client
-  # addresses. The API publishes no port, so only containers on this
-  # stack's internal network can reach it; trusting the private ranges
-  # means trusting those, whatever subnet Docker picks.
-  CD_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  # Believe X-Forwarded-For from Caddy only (its fixed address on the
+  # internal network below), so no other container can claim to be any
+  # client it likes.
+  CD_TRUSTED_PROXIES: 172.31.250.2/32
+  # The first-run setup code; generate one (openssl rand -hex 24). Without
+  # it a random code is printed in the API's log at start.
+  CD_SETUP_TOKEN: ${CD_SETUP_TOKEN:-}
   CD_LAB_PROVIDER: ${CD_LAB_PROVIDER:-fake}
   CD_LAB_URL: http://lab:7070
   CD_LAB_TOKEN: ${CD_LAB_TOKEN:-}
@@ -33,7 +43,8 @@ x-api-env: &api-env
 
 services:
   postgres:
-    image: postgres:18.6-alpine
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: cyberditto
@@ -53,7 +64,8 @@ services:
   # One-shot: apply migrations, then give the app role its login. Runs on
   # every `up`, so an upgrade migrates before the new API starts.
   migrate:
-    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:-latest}
+    <<: *hardened
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:?set CD_VERSION to a release tag}
     build: { context: ../.., dockerfile: deploy/docker/api.Dockerfile }
     entrypoint: ["/bin/sh", "-c", "cyberditto-migrate up && cyberditto-migrate grant-app-login"]
     environment:
@@ -65,26 +77,36 @@ services:
     restart: "no"
 
   api:
-    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:-latest}
+    <<: *hardened
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:?set CD_VERSION to a release tag}
     build: { context: ../.., dockerfile: deploy/docker/api.Dockerfile }
     restart: unless-stopped
     environment: *api-env
     volumes:
       - api_secrets:/var/lib/cyberditto/secrets
-    networks: [internal]
+    # Lets the API end attack runs cleanly (twin reverted) on `down`.
+    stop_grace_period: 3m
+    networks: [internal, labnet]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   web:
-    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-web:${CD_VERSION:-latest}
+    <<: *hardened
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-web:${CD_VERSION:?set CD_VERSION to a release tag}
     build: { context: ../.., dockerfile: deploy/docker/web.Dockerfile }
     restart: unless-stopped
+    # Next.js writes its image and fetch cache here.
+    tmpfs: ["/tmp:size=64m,mode=1777", "/app/apps/web/.next/cache:size=128m,uid=1000"]
     environment:
       NEXT_PUBLIC_SITE_URL: ${CD_PUBLIC_URL}
     networks: [internal]
 
   caddy:
-    image: caddy:2.11.9-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     ports:
       - "${CD_HTTP_PORT:-80}:80"
@@ -95,13 +117,16 @@ services:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [internal, edge]
+    networks:
+      internal:
+        ipv4_address: 172.31.250.2
+      edge: {}
     depends_on: [api, web]
 
   # Optional real lab: labd + QEMU/KVM. Twins have no network route except
   # their own agent socket inside this container (docs/adr/0017).
   lab:
-    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-lab:${CD_VERSION:-latest}
+    image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-lab:${CD_VERSION:?set CD_VERSION to a release tag}
     build: { context: ../.., dockerfile: deploy/lab/Dockerfile }
     profiles: ["lab"]
     restart: unless-stopped
@@ -112,13 +137,19 @@ services:
       LABD_MAX_RUNNING: ${CD_LAB_MAX_RUNNING:-1}
     volumes:
       - lab:/lab
-    networks: [internal]
+    # Twins run hostile code by design: the lab container keeps no Linux
+    # capabilities beyond what QEMU needs, cannot gain more, and sits on its
+    # own network that only the API can reach (not Postgres, not the web).
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [labnet]
 
   # Optional local model for the Copilot: --profile ai, then
   #   docker compose ... exec ollama ollama pull qwen3:4b-instruct-2507-q4_K_M
   ollama:
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: ["ai"]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     volumes:
       - ollama:/root/.ollama
@@ -127,6 +158,14 @@ services:
 
 networks:
   internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+          # Other containers get addresses from the upper half, so Caddy's
+          # fixed 172.31.250.2 (the only trusted proxy) is never taken.
+          ip_range: 172.31.250.128/25
+  labnet:
     internal: true
   edge: {}
 

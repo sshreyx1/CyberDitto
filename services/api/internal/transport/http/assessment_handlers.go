@@ -98,7 +98,7 @@ func (h *assessmentHandlers) run(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ports.ErrNotFound):
 			writeProblem(w, http.StatusUnprocessableEntity, "target not found", "the snapshot or twin does not exist in this workspace")
 		default:
-			writeProblem(w, http.StatusInternalServerError, "assessment failed", "")
+			serverError(w, err, "assessment failed")
 		}
 		return
 	}
@@ -109,7 +109,7 @@ func (h *assessmentHandlers) list(w http.ResponseWriter, r *http.Request) {
 	ac := authFromContext(r.Context())
 	as, err := h.svc.List(r.Context(), ac.Membership.WorkspaceID)
 	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "list assessments failed", "")
+		serverError(w, err, "list assessments failed")
 		return
 	}
 	out := make([]map[string]any, 0, len(as))
@@ -131,7 +131,7 @@ func (h *assessmentHandlers) get(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotFound, "assessment not found", "")
 			return
 		}
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, assessmentResponse(a, true))
@@ -149,7 +149,7 @@ func (h *assessmentHandlers) listForAsset(w http.ResponseWriter, r *http.Request
 			writeProblem(w, http.StatusNotFound, "asset not found", "")
 			return
 		}
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 	out := make([]map[string]any, 0, len(as))
@@ -180,7 +180,7 @@ func (h *assessmentHandlers) diff(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, appassessments.ErrEngineMismatch):
 			writeProblem(w, http.StatusConflict, "not comparable", err.Error())
 		default:
-			writeProblem(w, http.StatusInternalServerError, "request failed", "")
+			serverError(w, err, "request failed")
 		}
 		return
 	}

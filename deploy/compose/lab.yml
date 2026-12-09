@@ -17,6 +17,10 @@ services:
     restart: unless-stopped
     devices:
       - /dev/kvm:/dev/kvm
+    # Twins run hostile code by design: no Linux capabilities, no way to
+    # gain more.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       LABD_TOKEN: ${CD_LAB_TOKEN:?set CD_LAB_TOKEN in .env (task doctor -- --fix generates one)}
       LABD_MAX_RUNNING: ${CD_LAB_MAX_RUNNING:-1}

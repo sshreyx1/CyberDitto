@@ -117,7 +117,7 @@ func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ports.ErrNotFound):
 		writeProblem(w, http.StatusUnprocessableEntity, "twin not found", "runs can only target a twin in this workspace")
 	default:
-		writeProblem(w, http.StatusInternalServerError, "could not start the run", "")
+		serverError(w, err, "could not start the run")
 	}
 }
 
@@ -125,7 +125,7 @@ func (h *emulationHandlers) list(w http.ResponseWriter, r *http.Request) {
 	ac := authFromContext(r.Context())
 	runs, err := h.svc.List(r.Context(), ac.Membership.WorkspaceID)
 	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "list runs failed", "")
+		serverError(w, err, "list runs failed")
 		return
 	}
 	out := make([]map[string]any, 0, len(runs))
@@ -147,7 +147,7 @@ func (h *emulationHandlers) get(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotFound, "run not found", "")
 			return
 		}
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, runResponse(run))
@@ -169,6 +169,6 @@ func (h *emulationHandlers) abort(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ports.ErrNotFound):
 		writeProblem(w, http.StatusNotFound, "run not found", "")
 	default:
-		writeProblem(w, http.StatusInternalServerError, "abort failed", "")
+		serverError(w, err, "abort failed")
 	}
 }

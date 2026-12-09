@@ -59,5 +59,5 @@ func writeRemediationError(w http.ResponseWriter, err error) {
 		writeProblem(w, http.StatusNotFound, "assessment not found", "")
 		return
 	}
-	writeProblem(w, http.StatusInternalServerError, "request failed", "")
+	serverError(w, err, "request failed")
 }

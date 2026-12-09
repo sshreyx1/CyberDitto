@@ -6,6 +6,7 @@ package iam
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -23,6 +24,9 @@ var (
 	ErrWeakPassword       = errors.New("iam: password must be at least 12 characters")
 	ErrSessionNotFound    = errors.New("iam: session not found or expired")
 	ErrNoMembership       = errors.New("iam: user has no workspace membership")
+	// ErrSetupCode: first-run setup needs the one-time setup code and it
+	// was missing or wrong.
+	ErrSetupCode = errors.New("iam: setup code missing or wrong")
 )
 
 const (
@@ -42,12 +46,36 @@ type Service struct {
 	tokens    ports.TokenGenerator
 	now       func() time.Time
 
+	// setupCode, when set, must accompany first-run setup, so whoever
+	// reaches a fresh public instance first cannot claim it.
+	setupCode string
+
 	dummyOnce sync.Once
 	dummy     string // a real hash, verified against when the email is unknown
 }
 
 func NewService(repo ports.IAMRepository, auditRepo ports.AuditRepository, hasher ports.PasswordHasher, tokens ports.TokenGenerator) *Service {
 	return &Service{repo: repo, audit: auditRepo, hasher: hasher, tokens: tokens, now: time.Now}
+}
+
+// WithSetupCode requires code for first-run setup (empty: no code).
+func (s *Service) WithSetupCode(code string) *Service {
+	s.setupCode = code
+	return s
+}
+
+// SetupCodeRequired reports whether first-run setup needs a setup code.
+func (s *Service) SetupCodeRequired() bool { return s.setupCode != "" }
+
+// SetupWithCode is Setup behind the setup code, compared in constant time.
+func (s *Service) SetupWithCode(ctx context.Context, code, email, password string) (*SetupResult, error) {
+	if s.setupCode != "" && subtle.ConstantTimeCompare([]byte(code), []byte(s.setupCode)) != 1 {
+		if init, err := s.IsInitialized(ctx); err == nil && init {
+			return nil, ErrAlreadyInitialized
+		}
+		return nil, ErrSetupCode
+	}
+	return s.Setup(ctx, email, password)
 }
 
 // IsInitialized reports whether the first-run owner account has already
@@ -121,11 +149,16 @@ type LoginResult struct {
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*LoginResult, error) {
 	user, err := s.repo.GetUserByEmail(ctx, normaliseEmail(email))
 	if err != nil {
-		_, _ = s.hasher.Verify(password, s.dummyHash())
+		if _, err := s.hasher.Verify(password, s.dummyHash()); errors.Is(err, ErrBusy) {
+			return nil, ErrBusy
+		}
 		return nil, ErrInvalidCredentials
 	}
 
 	ok, err := s.hasher.Verify(password, user.PasswordHash)
+	if errors.Is(err, ErrBusy) {
+		return nil, ErrBusy
+	}
 	if err != nil || !ok {
 		if m, mErr := s.primaryMembership(ctx, user.ID); mErr == nil {
 			_, _ = s.audit.Record(ctx, m.WorkspaceID, nil, "session.login_failed", "user", user.ID.String(), nil)

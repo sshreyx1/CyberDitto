@@ -3,6 +3,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/netip"
@@ -61,18 +62,29 @@ type Deps struct {
 	// TrustedProxies are reverse proxies whose X-Forwarded-For is believed
 	// (CD_TRUSTED_PROXIES); empty means use the TCP peer address only.
 	TrustedProxies []netip.Prefix
+	// Ready reports whether this process can serve traffic (its database
+	// answers); /readyz returns 503 while it can't, so a load balancer
+	// sends requests elsewhere. Nil means always ready.
+	Ready func(context.Context) error
+	// LoginThrottle counts failed sign-ins across replicas; nil keeps the
+	// count in this process only.
+	LoginThrottle ports.LoginThrottle
 }
 
 // NewRouter builds the control-plane's HTTP routes.
 func NewRouter(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
+	mux.HandleFunc("GET /readyz", handleReadyz(deps.Ready))
 
 	// One per-IP budget shared by setup and login (alternating between them
 	// gains nothing), plus a per-account budget on login, so guessing one
 	// account's password from many addresses is bounded too.
-	auth := &authHandlers{svc: deps.IAM, secure: deps.Secure,
-		accountLimiter: newRateLimiter(authRateLimitAttempts, authRateLimitWindow)}
+	throttle := deps.LoginThrottle
+	if throttle == nil {
+		throttle = &memoryThrottle{}
+	}
+	auth := &authHandlers{svc: deps.IAM, secure: deps.Secure, throttle: throttle, trustedProxies: deps.TrustedProxies}
 	authLimiter := newRateLimiter(authRateLimitAttempts, authRateLimitWindow)
 	mux.HandleFunc("GET /api/v1/auth/setup-status", handleSetupStatus(deps.IAM))
 	mux.HandleFunc("POST /api/v1/auth/setup", rateLimit(authLimiter, deps.TrustedProxies, auth.setup))
@@ -183,17 +195,35 @@ func handleHealthz(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(domain.NewHealth())
 }
 
+// handleReadyz is the readiness probe: /healthz says the process is alive,
+// /readyz that it can do useful work. It reveals nothing beyond yes or no.
+func handleReadyz(ready func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if ready != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := ready(ctx); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"status":"unavailable"}`))
+				return
+			}
+		}
+		_, _ = w.Write([]byte(`{"status":"ready"}`))
+	}
+}
+
 // handleSetupStatus lets the web app decide whether to show the first-run
 // wizard or the login page, without needing a session.
 func handleSetupStatus(svc *appiam.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		initialized, err := svc.IsInitialized(r.Context())
 		if err != nil {
-			writeProblem(w, http.StatusInternalServerError, "setup status check failed", "")
+			serverError(w, err, "setup status check failed")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{"initialized": initialized})
+		_ = json.NewEncoder(w).Encode(map[string]any{"initialized": initialized, "setup_code_required": !initialized && svc.SetupCodeRequired()})
 	}
 }

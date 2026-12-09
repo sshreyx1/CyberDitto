@@ -96,7 +96,7 @@ func (h *scanHandlers) collector(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="cyberditto-collector.exe"`)

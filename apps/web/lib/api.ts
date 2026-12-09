@@ -3,7 +3,12 @@
 // wired up yet (docs/PROGRESS.md, Taskfile.yml's `gen` task).
 import { DEMO_API_BASE, demoReady, isDemoMode } from "./demo/mode";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+// Production builds default to the same origin (the API behind the same
+// reverse proxy); only development falls back to a local API, so a
+// production build that forgot NEXT_PUBLIC_API_URL can never send
+// credentials to whatever listens on the visitor's own machine.
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:8080");
 
 // Offline demo (docs/adr/0018-website-and-demo.md): in a tab that entered
 // /demo, every call goes to a same-origin path served by a Mock Service
@@ -526,12 +531,12 @@ async function readSSE(body: ReadableStream<Uint8Array>, onEvent: (e: CopilotEve
 }
 
 export const api = {
-  setupStatus: () => request<{ initialized: boolean }>("/api/v1/auth/setup-status"),
+  setupStatus: () => request<{ initialized: boolean; setup_code_required?: boolean }>("/api/v1/auth/setup-status"),
 
-  setup: (email: string, password: string) =>
+  setup: (email: string, password: string, setupCode?: string) =>
     request<void>("/api/v1/auth/setup", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(setupCode ? { setup_code: setupCode, email, password } : { email, password }),
     }),
 
   login: (email: string, password: string) =>

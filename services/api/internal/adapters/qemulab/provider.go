@@ -13,6 +13,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -21,6 +23,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -51,18 +55,90 @@ type Provider struct {
 	now     func() time.Time
 }
 
+// TLSFiles configures TLS to labd: CA verifies labd's certificate (empty:
+// the system roots), Cert and Key are this client's certificate for
+// mutual TLS (empty: none).
+type TLSFiles struct{ CA, Cert, Key string }
+
 // New connects to labd at baseURL. The signing key is loaded from keyFile,
 // or created there (0600) on first use.
 func New(baseURL, token, keyFile string, log *slog.Logger) (*Provider, error) {
-	if len(token) < 32 {
-		return nil, errors.New("qemulab: CD_LAB_TOKEN must be at least 32 characters")
+	return NewWithTLS(baseURL, token, keyFile, TLSFiles{}, log)
+}
+
+// NewWithTLS is New with TLS settings for a labd served over https.
+func NewWithTLS(baseURL, token, keyFile string, tf TLSFiles, log *slog.Logger) (*Provider, error) {
+	if len(token) < 32 || strings.Contains(token, "CHANGE_ME") {
+		return nil, errors.New("qemulab: CD_LAB_TOKEN must be a random value of at least 32 characters")
+	}
+	if err := CheckLabURL(baseURL); err != nil {
+		return nil, err
 	}
 	key, err := loadOrCreateKey(keyFile)
 	if err != nil {
 		return nil, err
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if strings.HasPrefix(baseURL, "https://") {
+		cfg := &tls.Config{MinVersion: tls.VersionTLS13}
+		if tf.CA != "" {
+			pem, err := os.ReadFile(tf.CA)
+			if err != nil {
+				return nil, fmt.Errorf("qemulab: read lab CA: %w", err)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(pem) {
+				return nil, errors.New("qemulab: the lab CA file has no certificates")
+			}
+			cfg.RootCAs = pool
+		}
+		if tf.Cert != "" {
+			c, err := tls.LoadX509KeyPair(tf.Cert, tf.Key)
+			if err != nil {
+				return nil, fmt.Errorf("qemulab: load lab client certificate: %w", err)
+			}
+			cfg.Certificates = []tls.Certificate{c}
+		}
+		transport.TLSClientConfig = cfg
+	}
 	return &Provider{baseURL: strings.TrimRight(baseURL, "/"), token: token, key: key,
-		http: &http.Client{Timeout: 25 * time.Minute}, log: log, now: time.Now}, nil
+		http: &http.Client{Timeout: 25 * time.Minute, Transport: transport}, log: log, now: time.Now}, nil
+}
+
+// CheckLabURL refuses plain HTTP to a lab that could be across a public
+// network: the lab token would travel in the clear. http:// is accepted
+// only for loopback, private and CGNAT (Tailscale) addresses, and names
+// that only resolve inside a private network (a bare container or service
+// name, *.svc, *.cluster.local, *.internal, *.local, *.ts.net).
+func CheckLabURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("qemulab: CD_LAB_URL %q is not a URL", raw)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+	default:
+		return fmt.Errorf("qemulab: CD_LAB_URL must be http or https, got %q", u.Scheme)
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if ip.IsLoopback() || ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
+			return nil
+		}
+		return fmt.Errorf("qemulab: CD_LAB_URL %s is a public address over plain http; serve labd over https (LABD_TLS_CERT) or reach it through a private tunnel", raw)
+	}
+	if host == "localhost" || !strings.Contains(host, ".") {
+		return nil
+	}
+	for _, suffix := range []string{".svc", ".cluster.local", ".internal", ".local", ".ts.net", ".localhost"} {
+		if strings.HasSuffix(host, suffix) {
+			return nil
+		}
+	}
+	return fmt.Errorf("qemulab: CD_LAB_URL %s is a public name over plain http; serve labd over https (LABD_TLS_CERT) or reach it through a private tunnel", raw)
 }
 
 func loadOrCreateKey(path string) (ed25519.PrivateKey, error) {
@@ -283,8 +359,18 @@ func describeSetting(s protocol.Setting) string {
 
 func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.StepFunc) {
 	id := spec.TwinID
+	vmCreated := false
 	fail := func(msg string, err error) {
 		p.log.Error("twin build failed", "twin", id, "stage", msg, "error", err)
+		// Power the VM off so a failed twin doesn't hold a lab slot and its
+		// memory; the disk stays until the twin is deleted.
+		if vmCreated {
+			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			if serr := p.call(sctx, http.MethodPost, "/v1/twins/"+id.String()+"/stop", nil, nil); serr != nil && !strings.Contains(serr.Error(), "unknown twin") {
+				p.log.Warn("stopping the failed twin's VM failed", "twin", id, "error", serr)
+			}
+			cancel()
+		}
 		_ = step(ctx, twin.StateFailed, fmt.Sprintf("%s: %v", msg, err))
 	}
 	if len(spec.Snapshot.Fields) == 0 {
@@ -297,6 +383,7 @@ func (p *Provider) Build(ctx context.Context, spec ports.BuildSpec, step ports.S
 		fail("create VM", err)
 		return
 	}
+	vmCreated = true
 	if step(ctx, twin.StateImaging, "copy-on-write disk created from the golden image; VM booting on an isolated network") != nil {
 		return
 	}

@@ -48,7 +48,12 @@ Edit `deploy/compose/selfhost.env`:
   values. The API connects as the non-owner `cyberditto_app` role so
   Postgres row-level security applies; the owner password is used only by
   the one-shot `migrate` service.
-- `CD_VERSION`: pin a release tag (for example `2.0.0`) rather than `latest`.
+- `CD_VERSION`: pin a release tag (for example `2.0.0`). It is required.
+- `CD_SETUP_TOKEN`: a random setup code. You enter it once, on the setup
+  page, to create the owner account, so nobody who reaches the site
+  before you can claim it. If you leave it empty, the API prints a
+  one-time code to its log (`docker compose logs api`) until the first
+  account exists.
 
 Generate each secret with `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`.
 The file holds secrets: keep it readable only by the account that runs
@@ -74,7 +79,7 @@ docker compose -f deploy/compose/selfhost.yml --env-file deploy/compose/selfhost
 
 ## 4. First sign-in
 
-Open `CD_PUBLIC_URL`. The first visit offers **Set up**: create the owner
+Open `CD_PUBLIC_URL`. The first visit offers **Set up**: enter the setup code (`CD_SETUP_TOKEN`) and create the owner
 account (a passphrase of 12+ characters). Setup works once only; after that
 the owner invites everyone else from **Settings → Members**.
 

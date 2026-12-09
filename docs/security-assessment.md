@@ -57,6 +57,31 @@ at the token limit, or reasoning a "thinking" model leaks before a lone
 `</think>` is no longer shown; the cited template answer is used instead
 (ADR 0015 amendment).
 
+## Deployment review (December 2026, second pass)
+
+The second pass reviewed the system as something deployed on the internet with several replicas, not only one machine. It found nothing critical.
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| F13 | First-run setup was open to whoever reached a fresh install first: a public deploy could be claimed before its owner signed in. | High | **Fixed.** In production, setup needs a code: `CD_SETUP_TOKEN`, or a one-time code printed to the API log while no users exist. The comparison is constant-time. Tested. |
+| F14 | Each sign-in held a 19 MiB Argon2id buffer with no limit on how many ran at once, so a burst of sign-ins could exhaust memory. | Medium | **Fixed.** At most `CD_HASH_SLOTS` (4) hashes run at once; others wait briefly, then get 503. |
+| F15 | The per-account sign-in limit counted attempts from anywhere, so anyone could lock the owner out by failing sign-ins with the owner's email. | Medium | **Fixed.** Failures are counted per account *and* address (10 in 15 min). Failures across all addresses only add a 2 s delay after 30. Successful sign-ins are never blocked by others' failures. Counts are kept in Postgres (`auth_failures`, hashed keys) so they hold across replicas. IPv6 clients are grouped by /64. Tested. |
+| F16 | With `CD_ENV` unset, the API ran in dev mode: no Secure cookies, no HSTS. | Medium | **Fixed.** Unset now means `prod`. Dev must be asked for (`.env.example` sets it). |
+| F17 | Row-level security would silently not apply if the API connected as a superuser, a `BYPASSRLS` role, or the table owner. | Medium | **Fixed.** The API checks its role at startup and refuses to run. |
+| F18 | API-to-labd could only be plain HTTP, and any holder of the lab token could create twins that trust their own job key. | Medium | **Fixed.** labd serves TLS 1.3 with optional client-certificate auth (`LABD_TLS_*`); the control plane presents a client certificate (`CD_LAB_*_FILE`) and refuses http to public addresses; labd can pin the control plane's job key (`LABD_JOB_PUBLIC_KEY`). Replaces A4. |
+| F19 | QEMU ran with its seccomp sandbox off, and the lab container kept Docker's default capabilities. | Medium | **Fixed.** `-sandbox on,obsolete=deny,resourcecontrol=deny` (not `elevateprivileges=deny`: it blocks the `setsid` in the child that bridges the agent socket; the container rules out privilege gain instead); the lab and every self-host service drop all capabilities (`no-new-privileges`). The API, web, migrate and Caddy root filesystems are read-only. Checked on the real lab: QEMU runs with seccomp mode 2 and no effective capabilities, and twins build and run. |
+| F20 | Placeholder secrets (`CHANGE_ME`) were accepted by the binaries. | Low | **Fixed.** The API, labd and migrate refuse them. Lab tokens must be at least 32 characters. |
+| F21 | The dev Postgres was published on all interfaces. | Low | **Fixed.** Loopback only. |
+| F22 | A production web build without `NEXT_PUBLIC_API_URL` called `localhost:8080`. | Low | **Fixed.** Production defaults to the same origin. |
+| F23 | Twin event streams stayed open after the session that opened them ended. | Low | **Fixed.** Streams end after 15 minutes and must reconnect with a valid session. |
+| F24 | Self-host trusted `X-Forwarded-For` from every private range. | Low | **Fixed.** Only Caddy's fixed internal address is trusted. |
+| F25 | Images were tagged, not pinned; `govulncheck@latest`; no JavaScript audit; no update automation. | Low | **Fixed.** Postgres, Caddy and Ollama are pinned by digest; govulncheck is pinned; CI runs `pnpm audit` for production dependencies; Dependabot covers Go, npm, Docker and Actions. |
+| F26 | The collector would upload a snapshot over plain http to any host. | Low | **Fixed.** http only to loopback. |
+| F27 | A real `snapshot.json` could be committed by mistake. | Low | **Fixed.** Git-ignored, and CI rejects tracked snapshots, `.env` files, keys and certificates. |
+| F28 | A sign-in for an unknown email returns a few milliseconds faster than for a known one, under load. | Info | Open. The dummy hash keeps the work the same; the remaining difference is database lookups. Rate limits make it impractical to enumerate. |
+
+Scale-out also closed a safety bug: with two replicas, the kill switch on one could treat a run still executing on the other as orphaned and revert its twin mid-test. Abort now goes through the job queue ([ADR 0019](adr/0019-durable-jobs-and-scale-out.md)).
+
 ## Accepted risks
 
 - **A1. Single-factor sign-in.** Passwords only, with rate limits and
@@ -70,12 +95,11 @@ at the token limit, or reasoning a "thinking" model leaks before a lone
   own machine and are reachable only through the RLS-scoped app role. Run
   the collector with `-pseudonymise`, use full-disk encryption on the host,
   and encrypt backups ([backup-restore.md](backup-restore.md)).
-- **A3. 500s don't log their cause.** The request id ties a user's report
-  to the log line, but the handler's underlying error is not logged yet.
-- **A4. API-to-labd is HTTP with a bearer token.** It runs over loopback
-  (dev) or an internal Docker network with no route out (self-hosted). A
-  stolen lab token gives code execution only inside twins, which have no
-  network route anywhere.
+- **A3. 500s don't log their cause.** *Closed:* every 500 now logs the
+  underlying error with the request id.
+- **A4. API-to-labd is HTTP with a bearer token.** *Closed for remote
+  labs* (F18): TLS 1.3 with client certificates and a pinned job key. A
+  lab on loopback or an internal Docker network may still use plain HTTP.
 - **No `FORCE ROW LEVEL SECURITY`.** RLS binds the app role because that
   role does not own the tables; migrations run as the owner on purpose.
 - **An approver can approve their own Copilot proposal.** Separation of

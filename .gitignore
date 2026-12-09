@@ -43,6 +43,8 @@ coverage.html
 .data/
 fixtures/real/
 *.snapshot.json
+# Real host scans: never committed (CLAUDE.md, docs/MASTER_PLAN.md).
+**/snapshot.json
 !fixtures/**/*.json
 # services/collector's real output and its local pseudonymisation map
 # (the reversible value<->placeholder map for whichever machine ran it —
@@ -60,3 +62,6 @@ packages/api-client/generated/
 
 # --- Local tool state (agent worktrees etc.) ---
 .claude/
+
+# Kubernetes secrets (deploy/k8s/base/secrets.env.example)
+deploy/k8s/**/secrets.env

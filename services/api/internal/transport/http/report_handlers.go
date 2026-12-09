@@ -36,7 +36,7 @@ func (h *reportHandlers) export(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotFound, "assessment not found", "")
 			return
 		}
-		writeProblem(w, http.StatusInternalServerError, "request failed", "")
+		serverError(w, err, "request failed")
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+exp.Filename+`"`)
