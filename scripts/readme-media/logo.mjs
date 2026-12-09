@@ -30,25 +30,28 @@ export const LOGO = {
 
 /**
  * The mark's SVG elements. With animate, each element carries a class and
- * a --d start time for the build-in choreography in LOGO_CSS.
+ * a --d start time for the build-in choreography in LOGO_CSS. With loop as
+ * well, the twin's parts are tagged "tw" so LOOP_CSS keeps rebuilding the
+ * twin after the build-in, as the console's looping mark does.
  */
-export function logoMark(pal, { uid = "m", animate = false } = {}) {
+export function logoMark(pal, { uid = "m", animate = false, loop = false } = {}) {
   const s = SOLID, w = WIRE;
-  const a = (cls, d, extra = "") => (animate ? ` class="${cls}" style="--d:${d}s${extra}"` : "");
+  const a = (cls, d, extra = "", twin = false) => (animate ? ` class="${cls}${twin && loop ? " tw" : ""}" style="--d:${d}s${extra}"` : "");
+  const tw = loop ? " tw" : "";
   const dots = animate
-    ? ["T", "UR", "LR", "B", "LL", "UL", "C"].map((k, i) => `<circle class="dot" style="--d:${(0.72 + i * 0.06).toFixed(2)}s" cx="${f(w[k][0])}" cy="${f(w[k][1])}" r="1.15" fill="${pal.accent}"/>`).join("")
+    ? ["T", "UR", "LR", "B", "LL", "UL", "C"].map((k, i) => `<circle class="dot${tw}" style="--d:${(0.72 + i * 0.06).toFixed(2)}s" cx="${f(w[k][0])}" cy="${f(w[k][1])}" r="1.15" fill="${pal.accent}"/>`).join("")
     : "";
   const rays = animate
-    ? ["T", "UR", "UL"].map((k, i) => `<path class="proj" style="--d:${(0.55 + i * 0.06).toFixed(2)}s" pathLength="1" fill="none" stroke="${pal.accent}" stroke-width=".7" d="M${P(s[k])}L${P(w[k])}"/>`).join("")
+    ? ["T", "UR", "UL"].map((k, i) => `<path class="proj${tw}" style="--d:${(0.55 + i * 0.06).toFixed(2)}s" pathLength="1" fill="none" stroke="${pal.accent}" stroke-width=".7" d="M${P(s[k])}L${P(w[k])}"/>`).join("")
     : "";
-  const edges = ["UL", "UR", "B"].map((k, i) => `<path${a("draw", (1.08 + i * 0.07).toFixed(2), ";--dur:.45s")} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="1.5" stroke-linecap="round" d="M${P(w.C)}L${P(w[k])}"/>`).join("");
+  const edges = ["UL", "UR", "B"].map((k, i) => `<path${a("draw", (1.08 + i * 0.07).toFixed(2), ";--dur:.45s", true)} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="1.5" stroke-linecap="round" d="M${P(w.C)}L${P(w[k])}"/>`).join("");
   const hidden = ["T", "LL", "LR"].map((k) => `M${P(w.C)}L${P(w[k])}`).join("");
   return `
   <defs><clipPath id="cl${uid}"><path d="${hexD(s)}"/></clipPath></defs>
-  <path${a("draw", ".85", ";--dur:.85s")} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="1.5" stroke-linejoin="round" d="${hexD(w)}"/>
+  <path${a("draw", ".85", ";--dur:.85s", true)} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="1.5" stroke-linejoin="round" d="${hexD(w)}"/>
   ${edges}
-  <path${a("fade", "1.35")} fill="none" stroke="${pal.fg}" stroke-width=".9" stroke-dasharray="1.6 1.8" opacity=".55" d="${hidden}"/>
-  <g transform="${faceM(w, "right")}"><path${a("draw", "1.45", ";--dur:.7s")} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="6" stroke-linejoin="round" d="${LETTER.D}"/></g>
+  <path${a("fade", "1.35", "", true)} fill="none" stroke="${pal.fg}" stroke-width=".9" stroke-dasharray="1.6 1.8" opacity=".55" d="${hidden}"/>
+  <g transform="${faceM(w, "right")}"><path${a("draw", "1.45", ";--dur:.7s", true)} pathLength="1" fill="none" stroke="${pal.fg}" stroke-width="6" stroke-linejoin="round" d="${LETTER.D}"/></g>
   <path${a("fade", ".2")} fill="none" stroke="${pal.gap}" stroke-width="4" stroke-linejoin="round" d="${hexD(s)}"/>
   <g${a("face", "0", ";--tx:0px;--ty:-7px")}><path fill="${pal.top}" d="M${P(s.T)}L${P(s.UR)}L${P(s.C)}L${P(s.UL)}Z"/></g>
   <g${a("face", ".08", ";--tx:-7px;--ty:4px")}><path fill="${pal.left}" d="M${P(s.UL)}L${P(s.C)}L${P(s.B)}L${P(s.LL)}Z"/></g>
@@ -74,4 +77,20 @@ export const LOGO_CSS = `
   .sheen { transform: translateX(-40px); animation: sheen 9s cubic-bezier(.5,0,.3,1) var(--d) infinite; }
   @keyframes sheen { 0% { transform: translateX(-40px); } 11%, 100% { transform: translateX(72px); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .dot, .proj { opacity: 0; } }
+`;
+
+/**
+ * With logoMark({ animate: true, loop: true }): after the build-in the twin
+ * fades, the projection rays fire again and the wireframe redraws, every
+ * 4.8 s. Add after LOGO_CSS.
+ */
+export const LOOP_CSS = `
+  .tw.draw { animation: draw var(--dur, .8s) var(--ease) var(--d) both, tw-redraw 4.8s var(--ease) calc(var(--d) + 2.2s) infinite; }
+  @keyframes tw-redraw { 0%, 6% { stroke-dashoffset: 0; opacity: 1; } 14% { stroke-dashoffset: 0; opacity: 0; } 15% { stroke-dashoffset: 1; opacity: 1; } 45%, 100% { stroke-dashoffset: 0; opacity: 1; } }
+  .tw.fade { animation: fade .5s ease var(--d) both, tw-blink 4.8s ease calc(var(--d) + 2.2s) infinite; }
+  @keyframes tw-blink { 0%, 6% { opacity: .55; } 14%, 40% { opacity: 0; } 55%, 100% { opacity: .55; } }
+  .tw.proj { animation: proj 1.15s var(--ease) var(--d) both, tw-proj 4.8s var(--ease) calc(var(--d) + 2.4s) infinite; }
+  @keyframes tw-proj { 0%, 10% { stroke-dashoffset: 1; opacity: 0; } 11% { stroke-dashoffset: 1; opacity: 1; } 22% { stroke-dashoffset: 0; opacity: 1; } 34%, 100% { stroke-dashoffset: -1; opacity: 0; } }
+  .tw.dot { animation: dot 1.7s var(--ease) var(--d) both, tw-dot 4.8s var(--ease) calc(var(--d) + 2.4s) infinite; }
+  @keyframes tw-dot { 0%, 18% { opacity: 0; transform: scale(0); } 24% { opacity: 1; transform: scale(1.7); } 30%, 50% { opacity: 1; transform: scale(1); } 62%, 100% { opacity: 0; transform: scale(0); } }
 `;

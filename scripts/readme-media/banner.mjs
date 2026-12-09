@@ -5,52 +5,82 @@
 //
 // Writes docs/images/banner-dark.svg (GitHub dark mode, the default) and
 // banner-light.svg. GitHub plays CSS animations inside SVG images.
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOGO, LOGO_CSS, logoMark } from "./logo.mjs";
+import { LOGO, LOGO_CSS, LOOP_CSS, logoMark } from "./logo.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SANS = "'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif";
-const MONO = "'Cascadia Mono', 'SF Mono', Consolas, monospace";
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+// The words, outlined in the site's fonts (see glyphs.py): GitHub shows
+// README images as <img>, which can't load web fonts.
+const G = JSON.parse(readFileSync(path.join(here, "glyphs.json"), "utf8"));
 
 const TEXT = {
-  dark: { fg: "#f1f2ee", muted: "#b9c0ba", subtle: "#99a19b", accent: "#b3ee55", chip: "rgba(179,238,85,0.10)", chipLine: "rgba(179,238,85,0.35)" },
-  light: { fg: "#131a15", muted: "#3d4740", subtle: "#555d57", accent: "#3f7a00", chip: "rgba(87,148,0,0.08)", chipLine: "rgba(87,148,0,0.35)" },
+  dark: { fg: "#f1f2ee", muted: "#b9c0ba", subtle: "#7d857f", line: "#2c333a", accent: "#b3ee55" },
+  light: { fg: "#131a15", muted: "#3d4740", subtle: "#6b736d", line: "#d5d9d3", accent: "#4d8a00" },
 };
+
+/** One outlined run at a font size, baseline at (x, y). */
+const glyphs = (key, x, y, size, attrs = "") =>
+  `<path transform="translate(${x.toFixed(1)} ${y}) scale(${size / 1000})" d="${G[key].d}" ${attrs}/>`;
+const width = (key, size) => (G[key].width * size) / 1000;
+
+const STEPS = ["scan", "twin", "attack", "fix", "re-test"];
+const CYCLE = 6.4; // seconds for one pass along the step rail
+const RAIL_START = 2.5; // after the mark and wordmark have built in
+const RAIL_DRAW = 0.7; // share of the cycle the pulse takes to cross
 
 export function bannerSVG(theme) {
   const pal = LOGO[theme], t = TEXT[theme];
   const W = 930, H = 300;
-  const steps = ["Scan", "Twin", "Attack", "Fix", "Re-test"];
-  let chips = "", x = 352;
-  steps.forEach((s, i) => {
-    const w = s.length * 8.6 + 26;
-    chips += `<g class="chip" style="--d:${(2.3 + i * 0.12).toFixed(2)}s">
-      <rect x="${x}" y="214" width="${w}" height="28" rx="14" fill="${t.chip}" stroke="${t.chipLine}"/>
-      <text x="${x + w / 2}" y="233" text-anchor="middle" font-family="${MONO}" font-size="13" fill="${t.accent}">${s}</text></g>`;
-    if (i < steps.length - 1) chips += `<text class="chip" style="--d:${(2.36 + i * 0.12).toFixed(2)}s" x="${x + w + 9}" y="233" font-family="${MONO}" font-size="13" fill="${t.subtle}" text-anchor="middle">→</text>`;
-    x += w + 18;
+
+  // Wordmark, as the site sets it: "Cyber" 600, "Ditto" 800.
+  const X = 316, WM = 96;
+  const dittoX = X + width("cyber", WM) - 0.045 * WM;
+
+  // The loop as a rail: a pulse crosses it and lights each step in turn.
+  const x0 = 322, x1 = 876, ry = 240;
+  const gap = (x1 - x0) / (STEPS.length - 1);
+  let nodes = "", keys = "";
+  STEPS.forEach((k, i) => {
+    const cx = x0 + i * gap;
+    const n = String(i + 1).padStart(2, "0");
+    const lw = width(n, 12) + 7 + width(k, 14);
+    const lx = Math.min(Math.max(cx - lw / 2, x0 - 14), W - 8 - lw);
+    const label = (fill, nfill) => `${glyphs(n, lx, ry + 30, 12, `fill="${nfill}"`)}${glyphs(k, lx + width(n, 12) + 7, ry + 30, 14, `fill="${fill}"`)}`;
+    const on = ((RAIL_DRAW * i) / (STEPS.length - 1)) * 100;
+    keys += `@keyframes n${i} { 0%, ${on.toFixed(1)}% { opacity: 0; } ${(on + 3).toFixed(1)}%, 86% { opacity: 1; } 95%, 100% { opacity: 0; } }
+  .n${i} { opacity: 0; animation: n${i} ${CYCLE}s linear ${RAIL_START}s infinite; }\n  `;
+    nodes += `
+  <g><circle cx="${cx}" cy="${ry}" r="4.5" fill="${pal.gap}" stroke="${t.subtle}" stroke-width="1.5"/>${label(t.subtle, t.subtle)}</g>
+  <g class="n${i}"><circle cx="${cx}" cy="${ry}" r="11" fill="${t.accent}" opacity=".18"/><circle cx="${cx}" cy="${ry}" r="5" fill="${t.accent}"/>${label(t.fg, t.accent)}</g>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack the twin, not your production">
-<style>${LOGO_CSS}
-  .wm-c { animation: rise .6s var(--ease) 1.5s both; }
-  .wm-d { animation: twinfill 1.1s var(--ease) 1.7s both; }
-  @keyframes rise { from { opacity: 0; transform: translateX(-10px); } }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack your twin, not your production. Scan, twin, attack, fix, re-test.">
+<style>${LOGO_CSS}${LOOP_CSS}
+  .wm-c { animation: rise .7s var(--ease) 1.3s both; }
+  .wm-d { animation: twinfill 1.2s var(--ease) 1.55s both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
   @keyframes twinfill {
     0% { opacity: 0; fill: transparent; stroke: ${t.fg}; }
     45% { opacity: 1; fill: transparent; stroke: ${t.fg}; }
     100% { fill: ${t.fg}; stroke: transparent; }
   }
-  .tag { animation: rise .7s var(--ease) 2s both; }
-  .chip { animation: fade .5s ease var(--d) both; }
+  .tag { animation: rise .7s var(--ease) 1.9s both; }
+  .rail { animation: fade .6s ease 2.2s both; }
+  .pulse { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pulse ${CYCLE}s cubic-bezier(.45,0,.25,1) ${RAIL_START}s infinite; }
+  @keyframes pulse { 0% { stroke-dashoffset: 1; opacity: 1; } ${RAIL_DRAW * 100}% { stroke-dashoffset: 0; opacity: 1; } 86% { stroke-dashoffset: 0; opacity: 1; } 95%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+  ${keys}@media (prefers-reduced-motion: reduce) { .n0, .n1, .n2, .n3, .n4 { opacity: 1; } .pulse { stroke-dashoffset: 0; } }
 </style>
-<svg x="40" y="34" width="232" height="232" viewBox="0 0 64 64" overflow="visible">${logoMark(pal, { uid: theme, animate: true })}</svg>
-<text x="342" y="138" font-family="${SANS}" font-size="78" font-weight="700" letter-spacing="-2.5">
-  <tspan class="wm-c" fill="${t.fg}">Cyber</tspan><tspan class="wm-d" fill="${t.fg}" stroke-width="1.2">Ditto</tspan>
-</text>
-<text class="tag" x="346" y="184" font-family="${SANS}" font-size="25" fill="${t.muted}">Attack the twin, not your production.</text>
-${chips}
+<svg x="34" y="36" width="228" height="228" viewBox="0 0 64 64" overflow="visible">${logoMark(pal, { uid: theme, animate: true, loop: true })}</svg>
+<g class="wm-c">${glyphs("cyber", X, 140, WM, `fill="${t.fg}"`)}</g>
+<g class="wm-d" fill="${t.fg}" stroke-width="${(1.3 / (WM / 1000)).toFixed(1)}">${glyphs("ditto", dittoX, 140, WM)}</g>
+<g class="tag">${glyphs("tagline", X + 3, 186, 25, `fill="${t.muted}"`)}</g>
+<g class="rail">
+  <path d="M${x0} ${ry}H${x1}" stroke="${t.line}" stroke-width="1.5"/>
+  <path class="pulse" pathLength="1" d="M${x0} ${ry}H${x1}" stroke="${t.accent}" stroke-width="2" stroke-linecap="round"/>${nodes}
+</g>
 </svg>`;
 }
 

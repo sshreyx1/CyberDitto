@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
-    <img src="docs/images/banner-dark.svg" alt="CyberDitto: attack the twin, not your production" width="760">
+    <img src="docs/images/banner-dark.svg" alt="CyberDitto: attack your twin, not your production" width="760">
   </picture>
 </p>
 
@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sshreyx1/CyberDitto/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/sshreyx1/CyberDitto/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/sshreyx1/CyberDitto/actions/workflows/security.yml"><img alt="security" src="https://github.com/sshreyx1/CyberDitto/actions/workflows/security.yml/badge.svg"></a>
+  <a href="https://github.com/sshreyx1/CyberDitto/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/sshreyx1/CyberDitto/ci.yml?branch=main&label=ci&labelColor=0d1117&color=b3ee55&logo=githubactions&logoColor=b3ee55"></a>
+  <a href="https://github.com/sshreyx1/CyberDitto/actions/workflows/security.yml"><img alt="security" src="https://img.shields.io/github/actions/workflow/status/sshreyx1/CyberDitto/security.yml?branch=main&label=security&labelColor=0d1117&color=b3ee55&logo=githubactions&logoColor=b3ee55"></a>
   <img alt="status" src="https://img.shields.io/badge/status-v2.0_release_candidate-b3ee55?labelColor=0d1117">
   <img alt="go" src="https://img.shields.io/badge/Go-1.26-b3ee55?labelColor=0d1117&logo=go&logoColor=b3ee55">
   <img alt="next" src="https://img.shields.io/badge/Next.js-16-b3ee55?labelColor=0d1117&logo=nextdotjs&logoColor=b3ee55">
-  <img alt="license" src="https://img.shields.io/badge/license-all_rights_reserved-8f9892?labelColor=0d1117">
+  <img alt="license" src="https://img.shields.io/badge/license-all_rights_reserved-b3ee55?labelColor=0d1117">
 </p>
 
 <p align="center">
