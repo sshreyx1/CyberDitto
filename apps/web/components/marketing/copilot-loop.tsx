@@ -2,7 +2,8 @@
 
 import { ArrowUp, CircleCheck, ShieldAlert } from "lucide-react";
 import { Badge, cn } from "@cyberditto/ui";
-import { useInView, useLoopingStep } from "@/lib/motion";
+import { useEffect, useRef, useState } from "react";
+import { useInView, useReducedMotion } from "@/lib/motion";
 
 // A short scripted replay of a Copilot conversation, built from the demo
 // fixtures: one cited answer, then a run proposal that waits for an
@@ -21,10 +22,48 @@ const A1 = [
 const Q2 = "Run the credential access scenario on the lab twin";
 const A1_LEN = A1.reduce((n, p) => n + ("t" in p ? p.t.length : 1), 0);
 
-// Phases: 0 empty · 1 question · 2 intent+tools · 3..10 answer streams ·
-// 11 second question · 12 proposal card.
-const STREAM_STEPS = 8;
-const TOTAL = 12;
+// A timeline in milliseconds. The answer streams a character at a time and
+// the conversation glides up as it grows, so nothing jumps.
+const T = { q1: 500, tools: 1300, stream: 2100, streamEnd: 5200, q2: 6600, proposal: 7600, fade: 13600, end: 14200 } as const;
+
+/** Milliseconds into the loop while on screen; reduced motion pins the end state. */
+function useTimeline(running: boolean): number {
+  const reduced = useReducedMotion();
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (reduced || !running) return;
+    // A 40 ms timer (not animation frames): the text needs ~25 updates a
+    // second at most, and the motion itself is CSS transitions.
+    let last = performance.now();
+    let acc = 0;
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      acc += Math.min(now - last, 200);
+      last = now;
+      if (acc >= T.end) acc = 0;
+      setT(acc);
+    }, 40);
+    return () => window.clearInterval(id);
+  }, [running, reduced]);
+  return reduced ? T.fade - 1 : t;
+}
+
+/** Keeps the newest part of a growing transcript in view, gliding up. */
+function useGlide(dep: unknown) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    const o = outer.current, i = inner.current;
+    if (!o || !i) return;
+    const measure = () => setOffset(Math.max(0, i.scrollHeight - o.clientHeight));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(i);
+    return () => ro.disconnect();
+  }, [dep]);
+  return { outer, inner, offset };
+}
 
 function Chip({ id }: { id: string }) {
   return (
@@ -40,7 +79,7 @@ const A1_START = A1.reduce<number[]>((acc, p, i) => {
   return acc;
 }, []);
 
-function Answer({ chars }: { chars: number }) {
+function Answer({ chars, typing }: { chars: number; typing: boolean }) {
   return (
     <p className="text-sm leading-6 text-fg">
       {A1.map((p, i) => {
@@ -49,6 +88,7 @@ function Answer({ chars }: { chars: number }) {
         if ("e" in p) return <Chip key={i} id={p.e} />;
         return <span key={i}>{p.t.slice(0, left)}</span>;
       })}
+      {typing && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 bg-accent/80" />}
     </p>
   );
 }
@@ -67,9 +107,11 @@ export interface CopilotLoopData {
 
 export function CopilotLoop({ data }: { data: CopilotLoopData }) {
   const [ref, inView] = useInView<HTMLDivElement>();
-  const phase = useLoopingStep(TOTAL, 650, 5200, inView);
-  const streamed = phase < 3 ? 0 : Math.min(A1_LEN, Math.round(((phase - 2) / STREAM_STEPS) * A1_LEN));
+  const t = useTimeline(inView);
+  const streamed = t < T.stream ? 0 : Math.min(A1_LEN, Math.round(((t - T.stream) / (T.streamEnd - T.stream)) * A1_LEN));
   const { tests } = data;
+  const reset = t < T.q1;
+  const { outer, inner, offset } = useGlide(reset);
 
   return (
     <div ref={ref} className="flex h-[520px] flex-col overflow-hidden rounded-lg border border-line-strong bg-bg" aria-label="Ditto conversation replay" role="img">
@@ -77,14 +119,19 @@ export function CopilotLoop({ data }: { data: CopilotLoopData }) {
         <span className="text-xs font-medium text-fg">Ditto</span>
         <span className="font-mono text-2xs text-subtle">template answers · local</span>
       </div>
-      <div className="flex-1 space-y-4 overflow-hidden p-4" aria-hidden>
-        {phase === 0 && <p className="text-xs text-subtle">Ask about this workspace: posture, gaps, findings, runs, twins and the ATT&CK catalog.</p>}
-        {phase >= 1 && (
+      <div ref={outer} className="relative min-h-0 flex-1 overflow-hidden" aria-hidden>
+        <div
+          ref={inner}
+          className={cn("space-y-4 p-4 transition-[transform,opacity] duration-700 ease-out", t >= T.fade && "opacity-0")}
+          style={{ transform: `translateY(${-(reset ? 0 : offset)}px)`, transitionDuration: reset ? "0ms" : undefined }}
+        >
+        {t < T.q1 && <p className="text-xs text-subtle">Ask about this workspace: posture, gaps, findings, runs, twins and the ATT&CK catalog.</p>}
+        {t >= T.q1 && (
           <div className="flex animate-pop-in justify-end">
             <p className="max-w-[85%] rounded-lg rounded-br-sm border border-line bg-raised px-3 py-2 text-sm text-fg">{Q1}</p>
           </div>
         )}
-        {phase >= 2 && (
+        {t >= T.tools && (
           <div className="animate-fade-in space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="outline" size="sm">
@@ -108,20 +155,20 @@ export function CopilotLoop({ data }: { data: CopilotLoopData }) {
                 </span>
               </li>
             </ul>
-            {streamed > 0 && <Answer chars={streamed} />}
+            {streamed > 0 && <Answer chars={streamed} typing={streamed < A1_LEN} />}
             {streamed >= A1_LEN && (
-              <p className="text-2xs text-subtle">
+              <p className="animate-fade-in text-2xs text-subtle">
                 3 sources · {data.gapControls[0]}, credential-access run, {data.gapControls[1]}
               </p>
             )}
           </div>
         )}
-        {phase >= 11 && (
+        {t >= T.q2 && (
           <div className="flex animate-pop-in justify-end">
             <p className="max-w-[85%] rounded-lg rounded-br-sm border border-line bg-raised px-3 py-2 text-sm text-fg">{Q2}</p>
           </div>
         )}
-        {phase >= 12 && (
+        {t >= T.proposal && (
           <section className="animate-pop-in overflow-hidden rounded-lg border border-detected/40 bg-surface">
             <header className="flex items-start gap-2.5 border-b border-line px-3 py-2.5">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-detected" />
@@ -152,12 +199,15 @@ export function CopilotLoop({ data }: { data: CopilotLoopData }) {
                 <span className="text-xs leading-5 text-muted">{data.authorisationStatement}</span>
               </div>
               <div className="flex gap-2">
-                <span className={cn("inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-fg opacity-45")}>Approve and start</span>
+                <span className="inline-flex h-7 items-center rounded-md border border-line-strong bg-active px-2.5 text-xs font-medium text-muted">Approve and start</span>
                 <span className="inline-flex h-7 items-center rounded-md px-2.5 text-xs text-muted">Deny</span>
               </div>
             </footer>
           </section>
         )}
+        </div>
+        {/* Soft edge where older lines slide out of view. */}
+        <span className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-bg to-transparent" />
       </div>
       <div className="border-t border-line p-3" aria-hidden>
         <div className="flex items-center gap-2 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-faint">
