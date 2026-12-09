@@ -29,3 +29,21 @@ jobs:
             fi
           done < <(git rev-list "$base..$head")
           exit $bad
+
+  no-real-data:
+    name: Reject real scan data and secrets files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check tracked files
+        run: |
+          set -euo pipefail
+          # Real host snapshots and env files never belong in the repo
+          # (CLAUDE.md); test fixtures live under testdata/ with other names.
+          bad=$(git ls-files | grep -E '(^|/)snapshot\.json$|(^|/)\.env$|(^|/)selfhost\.env$|\.pem$|lab-signing\.key$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::These files must not be committed:"
+            echo "$bad"
+            exit 1
+          fi

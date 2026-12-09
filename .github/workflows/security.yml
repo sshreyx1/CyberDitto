@@ -37,7 +37,7 @@ jobs:
           go-version: "1.26.11"
       - name: govulncheck
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           govulncheck ./...
       - name: govulncheck (collector)
         working-directory: services/collector
@@ -45,3 +45,18 @@ jobs:
       - name: govulncheck (lab)
         working-directory: services/lab
         run: govulncheck ./...
+
+  npm-audit:
+    name: JavaScript dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.14.0"
+      - name: pnpm audit (production dependencies, high and above)
+        run: pnpm audit --prod --audit-level high

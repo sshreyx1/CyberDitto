@@ -1,0 +1,23 @@
+# Weekly update pull requests for every dependency source, so pinned
+# versions and digests do not go stale (docs/security-assessment.md).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/services/api", "/services/collector", "/services/lab"]
+    schedule: { interval: weekly }
+    groups:
+      go: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly }
+    groups:
+      npm: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directories: ["/deploy/docker", "/deploy/lab"]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: "/deploy/compose"
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }
