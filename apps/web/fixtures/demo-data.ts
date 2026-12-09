@@ -295,6 +295,7 @@ export const catalog: AttackCatalog = {
     { id: "uac-bypass", name: "UAC bypass", description: "Auto-elevation abuse and UAC changes.", test_guids: [tests[2]!.guid] },
     { id: "discovery", name: "Discovery", description: "Local reconnaissance after initial access.", test_guids: [tests[5]!.guid, tests[6]!.guid, tests[3]!.guid] },
     { id: "defense-evasion", name: "Defense evasion", description: "Turning off host defences.", test_guids: [tests[4]!.guid, tests[7]!.guid] },
+    { id: "discovery-broad", name: "Discovery (broad)", description: "Every eligible discovery test, not just the core few.", test_guids: [tests[5]!.guid, tests[6]!.guid, tests[3]!.guid, tests[0]!.guid, tests[2]!.guid] },
   ],
 };
 

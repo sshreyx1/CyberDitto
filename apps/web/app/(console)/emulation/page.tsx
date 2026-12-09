@@ -90,6 +90,23 @@ export default function EmulationPage() {
   }, [scenarioIds, catalog]);
   const toggleScenario = (id: string) => setScenarioIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
+  // A scenario with a "-broad" version is one card with a Focused / Broad
+  // choice: the focused set is the few tests that matter most, the broad
+  // one every eligible test for those techniques (up to the run limit).
+  const groups = useMemo(() => {
+    const all = catalog?.scenarios ?? [];
+    const byId = new Map(all.map((s) => [s.id, s]));
+    return all
+      .filter((s) => !(s.id.endsWith("-broad") && byId.has(s.id.slice(0, -"-broad".length))))
+      .map((s) => ({ base: s, broad: byId.get(`${s.id}-broad`) }));
+  }, [catalog]);
+  // Picking a depth for an already selected card swaps its scenario.
+  const pickDepth = (baseId: string, broadId: string, broad: boolean) =>
+    setScenarioIds((ids) => {
+      const without = ids.filter((x) => x !== baseId && x !== broadId);
+      return [...without, broad ? broadId : baseId];
+    });
+
   async function onStart(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -201,26 +218,54 @@ export default function EmulationPage() {
               description={`Pick one or more. Together they run as one run on the twin, up to ${catalog.limits.max_tests_per_run} tests; for more, start the next run when this one finishes.`}
             />
             <div role="group" aria-label="Scenarios" className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
-              {catalog.scenarios.map((s) => {
-                const selected = scenarioIds.includes(s.id);
+              {groups.map(({ base, broad }) => {
+                const broadOn = !!broad && scenarioIds.includes(broad.id);
+                const s = broadOn && broad ? broad : base;
+                const selected = scenarioIds.includes(base.id) || broadOn;
                 return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={selected}
-                    onClick={() => toggleScenario(s.id)}
+                  <div
+                    key={base.id}
                     className={cn(
-                      "rounded-md border p-3 text-left transition-colors duration-100",
+                      "flex flex-col rounded-md border transition-colors duration-100",
                       selected ? "border-fg/40 bg-active" : "border-line hover:border-line-strong hover:bg-hover",
                     )}
                   >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-fg">{s.name}</span>
-                      <span className="text-xs tabular-nums text-subtle">{plural(s.test_guids.length, "test")}</span>
-                    </span>
-                    <span className="mt-1 line-clamp-2 block text-xs text-subtle">{s.description}</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={selected}
+                      onClick={() => (selected ? setScenarioIds((ids) => ids.filter((x) => x !== base.id && x !== broad?.id)) : toggleScenario(s.id))}
+                      className="flex-1 p-3 text-left"
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-fg">{base.name}</span>
+                        <span className="text-xs tabular-nums text-subtle">{plural(s.test_guids.length, "test")}</span>
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-xs text-subtle">{s.description}</span>
+                    </button>
+                    {broad && (
+                      <div role="radiogroup" aria-label={`${base.name} depth`} className="mx-3 mb-3 grid grid-cols-2 rounded-md border border-line bg-bg p-0.5 text-xs">
+                        {[
+                          { label: "Focused", value: false, n: base.test_guids.length },
+                          { label: "Broad", value: true, n: broad.test_guids.length },
+                        ].map((o) => {
+                          const on = o.value === broadOn;
+                          return (
+                            <button
+                              key={o.label}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              onClick={() => pickDepth(base.id, broad.id, o.value)}
+                              className={cn("rounded px-2 py-1 transition-colors", on ? "bg-surface text-fg shadow-sm" : "text-subtle hover:text-fg")}
+                            >
+                              {o.label} <span className="tabular-nums text-faint">· {o.n}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
