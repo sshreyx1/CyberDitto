@@ -19,11 +19,14 @@ spec:
     spec:
       automountServiceAccountToken: false
       # Long enough for running jobs to finish or stop cleanly: the grace
-      # period (CD_WORKER_GRACE_SECONDS) plus a twin revert.
-      terminationGracePeriodSeconds: 240
+      # period (CD_WORKER_GRACE_SECONDS, 300) plus a twin revert.
+      terminationGracePeriodSeconds: 480
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        runAsGroup: 10001
+        # Mounted secrets are group-readable by the app user only.
+        fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
@@ -41,9 +44,11 @@ spec:
             - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
           readinessProbe:
             httpGet: { path: /readyz, port: health }
+            timeoutSeconds: 3
             periodSeconds: 10
           livenessProbe:
             httpGet: { path: /healthz, port: health }
+            timeoutSeconds: 3
             periodSeconds: 15
             failureThreshold: 6
           resources:
@@ -64,7 +69,7 @@ spec:
             secretName: cyberditto-secrets
             optional: true
             items: [{ key: lab-signing.key, path: lab-signing.key }]
-            defaultMode: 0400
+            defaultMode: 0440
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

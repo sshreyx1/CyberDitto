@@ -12,4 +12,6 @@ data:
   CD_LAB_PROVIDER: fake
   CD_AI_ENABLED: "false"
   CD_WORKER_CONCURRENCY: "4"
-  CD_WORKER_GRACE_SECONDS: "60"
+  # Long enough for an attack run in flight to finish during a rolling
+  # update (one scenario takes 1.5-5 min on a real twin).
+  CD_WORKER_GRACE_SECONDS: "300"

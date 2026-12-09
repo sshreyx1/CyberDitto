@@ -32,12 +32,19 @@ spec:
         - name: web
           image: ghcr.io/sshreyx1/cyberditto-web:2.0.0
           ports: [{ containerPort: 3000, name: http }]
+          startupProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 40
           readinessProbe:
-            httpGet: { path: /, port: http }
+            httpGet: { path: /login, port: http }
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
-            httpGet: { path: /, port: http }
+            httpGet: { path: /login, port: http }
             periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 6
           resources:
             requests: { cpu: 50m, memory: 128Mi }

@@ -29,6 +29,9 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        runAsGroup: 10001
+        # Mounted secrets are group-readable by the app user only.
+        fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
       topologySpreadConstraints:
         - maxSkew: 1
@@ -54,13 +57,16 @@ spec:
             - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
+            timeoutSeconds: 3
             periodSeconds: 5
           livenessProbe:
             httpGet: { path: /healthz, port: http }
+            timeoutSeconds: 3
             periodSeconds: 10
             failureThreshold: 6
           startupProbe:
             httpGet: { path: /healthz, port: http }
+            timeoutSeconds: 3
             periodSeconds: 2
             failureThreshold: 30
           resources:
@@ -81,7 +87,7 @@ spec:
             secretName: cyberditto-secrets
             optional: true
             items: [{ key: lab-signing.key, path: lab-signing.key }]
-            defaultMode: 0400
+            defaultMode: 0440
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
