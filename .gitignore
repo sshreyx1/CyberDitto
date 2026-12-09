@@ -65,3 +65,4 @@ packages/api-client/generated/
 
 # Kubernetes secrets (deploy/k8s/base/secrets.env.example)
 deploy/k8s/**/secrets.env
+deploy/k8s/**/lab-signing.key

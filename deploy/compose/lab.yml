@@ -24,6 +24,10 @@ services:
     environment:
       LABD_TOKEN: ${CD_LAB_TOKEN:?set CD_LAB_TOKEN in .env (task doctor -- --fix generates one)}
       LABD_MAX_RUNNING: ${CD_LAB_MAX_RUNNING:-1}
+      # The only control-plane key twins may trust (base64 Ed25519 public
+      # key of CD_LAB_SIGNING_KEY_FILE). scripts/k8s-local.sh sets it; empty
+      # accepts the key each create request names.
+      LABD_JOB_PUBLIC_KEY: ${CD_LAB_JOB_PUBLIC_KEY:-}
     ports:
       - "127.0.0.1:7070:7070"
     volumes:

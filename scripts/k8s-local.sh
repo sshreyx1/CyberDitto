@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Runs CyberDitto on a local minikube cluster, with the real lab and the
+# local model outside the cluster (docs/deploy.md, "Kubernetes and minikube").
+#
+#   scripts/k8s-local.sh up      build images, write secrets, deploy, open the console
+#   scripts/k8s-local.sh open    (re)start the port-forward to https://cyberditto.localhost
+#   scripts/k8s-local.sh status  pods, jobs and the setup code
+#   scripts/k8s-local.sh reset   wipe the cluster's data (fresh first-run setup)
+#   scripts/k8s-local.sh down    remove CyberDitto from the cluster (keeps minikube)
+#
+# Needs: minikube started (minikube start --driver=docker --cni=cilium
+# --addons=ingress,metrics-server), the lab running (deploy/compose/lab.yml),
+# and optionally Ollama (deploy/compose/dev.yml --profile ai).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+NS=cyberditto
+OVERLAY=deploy/k8s/overlays/minikube
+SECRETS=deploy/k8s/base/secrets.env
+LAB_IP=192.168.49.50
+OLLAMA_IP=192.168.49.51
+LAB_CONTAINER=cyberditto-lab-lab-1
+OLLAMA_CONTAINER=cyberditto-dev-ollama-1
+
+if command -v minikube >/dev/null 2>&1; then MK=minikube; else MK="/c/Program Files/Kubernetes/Minikube/minikube.exe"; fi
+k() { "$MK" kubectl -- "$@"; }
+PF_PID="${TMPDIR:-/tmp}/cyberditto-port-forward.pid"
+PF_LOG="${TMPDIR:-/tmp}/cyberditto-port-forward.log"
+stop_forward() { [ -f "$PF_PID" ] && kill "$(cat "$PF_PID")" 2>/dev/null; rm -f "$PF_PID"; return 0; }
+say() { printf '\n== %s\n' "$*"; }
+rand() { openssl rand -hex 24; }
+
+env_value() { # reads one key from .env without exporting the rest
+  [ -f .env ] || return 0
+  grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]*#.*$//' -e 's/^"//' -e 's/"$//'
+}
+
+ensure_signing_key() {
+  local key=.secrets/lab-signing.key
+  if [ ! -f "$key" ]; then
+    mkdir -p .secrets
+    { echo "-----BEGIN CYBERDITTO LAB SIGNING KEY-----"; openssl rand 32 | base64; echo "-----END CYBERDITTO LAB SIGNING KEY-----"; } > "$key"
+    chmod 600 "$key"
+  fi
+  cp "$key" "$OVERLAY/lab-signing.key"
+}
+
+public_key() { # base64 Ed25519 public key of the PEM-wrapped seed
+  local seed_hex
+  seed_hex=$(sed -n '2p' .secrets/lab-signing.key | base64 -d | od -An -tx1 | tr -d ' \n')
+  printf '302e020100300506032b657004220420%s' "$seed_hex" | xxd -r -p |
+    openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64
+}
+
+ensure_secrets() {
+  # A copy of secrets.env.example is not secrets: replace it.
+  if [ -f "$SECRETS" ] && grep -q CHANGE_ME "$SECRETS"; then
+    echo "  $SECRETS still has CHANGE_ME placeholders; generating real values"
+    rm -f "$SECRETS"
+  fi
+  if [ ! -f "$SECRETS" ]; then
+    local admin app token lab
+    admin=$(rand); app=$(rand); token=$(rand)
+    lab=$(env_value CD_LAB_TOKEN)
+    [ -n "$lab" ] || { echo "CD_LAB_TOKEN is not set in .env (scripts/doctor -Fix sets it)"; exit 1; }
+    cat > "$SECRETS" <<EOF
+CD_DB_ADMIN_PASSWORD=$admin
+CD_APP_DB_PASSWORD=$app
+CD_DATABASE_URL=postgres://cyberditto:$admin@postgres:5432/cyberditto?sslmode=disable
+CD_APP_DATABASE_URL=postgres://cyberditto_app:$app@postgres:5432/cyberditto?sslmode=disable
+CD_SETUP_TOKEN=$token
+CD_LAB_TOKEN=$lab
+EOF
+    chmod 600 "$SECRETS"
+  fi
+}
+
+attach() { # container ip
+  local c=$1 ip=$2
+  docker inspect "$c" >/dev/null 2>&1 || { echo "  $c is not running; skipped"; return 0; }
+  if docker inspect "$c" --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' | grep -qw minikube; then
+    echo "  $c already on minikube's network"
+  else
+    docker network connect --ip "$ip" minikube "$c" && echo "  $c attached at $ip"
+  fi
+}
+
+wire_lab() {
+  say "Lab: pin the control plane's job key, attach lab and model to the cluster network"
+  local pub current
+  pub=$(public_key)
+  current=$(docker inspect "$LAB_CONTAINER" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep '^LABD_JOB_PUBLIC_KEY=' | cut -d= -f2- || true)
+  if [ "$current" != "$pub" ]; then
+    CD_LAB_JOB_PUBLIC_KEY="$pub" docker compose -f deploy/compose/lab.yml --env-file .env up -d
+  fi
+  attach "$LAB_CONTAINER" "$LAB_IP"
+  attach "$OLLAMA_CONTAINER" "$OLLAMA_IP"
+}
+
+# Cilium on this WSL2 node detects no egress device and so installs no
+# masquerade rule: pod packets would reach the lab with a pod address it
+# cannot reply to. SNAT exactly pod -> lab and pod -> model, nothing else.
+# The rule lives in the minikube node and is lost when it restarts, so
+# `up` and `open` both re-check it.
+snat_external() {
+  local ip
+  for ip in "$LAB_IP" "$OLLAMA_IP"; do
+    "$MK" ssh -- "sudo iptables-legacy -t nat -C POSTROUTING -s 10.244.0.0/16 -d $ip/32 -j MASQUERADE 2>/dev/null || sudo iptables-legacy -t nat -I POSTROUTING -s 10.244.0.0/16 -d $ip/32 -j MASQUERADE"
+  done
+}
+
+build_images() {
+  say "Images: build and load into minikube"
+  docker build -q -t cyberditto-api:dev -f deploy/docker/api.Dockerfile . >/dev/null
+  docker build -q -t cyberditto-web:dev -f deploy/docker/web.Dockerfile . >/dev/null
+  "$MK" image load cyberditto-api:dev cyberditto-web:dev --overwrite=true
+}
+
+deploy() {
+  say "Deploy"
+  k delete job cyberditto-migrate -n "$NS" --ignore-not-found >/dev/null 2>&1 || true
+  k apply -k "$OVERLAY"
+  k -n "$NS" wait --for=condition=complete job/cyberditto-migrate --timeout=300s
+  k -n "$NS" rollout restart deployment api worker web >/dev/null
+  for d in api worker web; do k -n "$NS" rollout status "deployment/$d" --timeout=300s; done
+}
+
+open_console() {
+  say "Console"
+  stop_forward
+  nohup "$MK" kubectl -- -n ingress-nginx port-forward svc/ingress-nginx-controller 443:443 >"$PF_LOG" 2>&1 &
+  echo $! > "$PF_PID"
+  sleep 3
+  echo "  https://cyberditto.localhost  (self-signed certificate: accept it once)"
+}
+
+status() {
+  k -n "$NS" get pods -o wide
+  echo
+  echo "Setup code (first account only): $(grep '^CD_SETUP_TOKEN=' "$SECRETS" | cut -d= -f2)"
+}
+
+case "${1:-up}" in
+  up)
+    ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; status ;;
+  open) snat_external; open_console ;;
+  status) status ;;
+  reset)
+    say "Reset: delete the database and start fresh"
+    k -n "$NS" delete statefulset postgres --wait=true
+    k -n "$NS" delete pvc data-postgres-0 --wait=true
+    deploy; status ;;
+  down)
+    stop_forward
+    k delete -k "$OVERLAY" --ignore-not-found
+    docker network disconnect minikube "$LAB_CONTAINER" 2>/dev/null || true
+    docker network disconnect minikube "$OLLAMA_CONTAINER" 2>/dev/null || true ;;
+  *) echo "usage: $0 up|open|status|reset|down"; exit 2 ;;
+esac
