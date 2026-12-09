@@ -1,6 +1,8 @@
 "use client";
 
-import { Dialog, DialogBody, DialogContent, DialogHeader, Kbd } from "@cyberditto/ui";
+import { Sparkles } from "lucide-react";
+import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, Kbd } from "@cyberditto/ui";
+import { OPEN_WELCOME_EVENT } from "./welcome-guide";
 import { NAV_ITEMS } from "./nav";
 import { useModKey } from "./mod-key";
 
@@ -22,7 +24,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
-        <DialogHeader title="Keyboard shortcuts" description="Shortcuts work anywhere except while typing in a field." />
+        <DialogHeader title="Help and shortcuts" description="Shortcuts work anywhere except while typing in a field." />
         <DialogBody className="grid gap-6 sm:grid-cols-2">
           <section>
             <h3 className="mb-1 text-2xs font-medium uppercase tracking-[0.06em] text-faint">General</h3>
@@ -42,6 +44,18 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
             </ul>
           </section>
         </DialogBody>
+        <DialogFooter className="justify-start">
+          <Button
+            variant="ghost"
+            leadingIcon={<Sparkles />}
+            onClick={() => {
+              onOpenChange(false);
+              window.dispatchEvent(new Event(OPEN_WELCOME_EVENT));
+            }}
+          >
+            Show the welcome guide
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

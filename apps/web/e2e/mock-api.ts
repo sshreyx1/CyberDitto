@@ -4,6 +4,8 @@ import * as data from "./fixtures/data";
 export const API = "http://localhost:8080";
 
 export interface MockOptions {
+  /** Let the first-run welcome guide appear. */
+  welcome?: boolean;
   /** Every list endpoint returns an empty list (first-run state). */
   empty?: boolean;
   /** Every request fails with 500 (API error state). */
@@ -23,6 +25,9 @@ function problem(route: Route, status: number, title: string) {
 /** Serves the control-plane API from synthetic fixtures via page.route. */
 export async function mockApi(page: Page, opts: MockOptions = {}) {
   const empty = opts.empty ?? false;
+  // The first-run welcome guide is covered by its own test; elsewhere it
+  // would sit over the page under test.
+  if (!opts.welcome) await page.addInitScript(() => window.localStorage.setItem("cd-welcome-v1", "1"));
 
   await page.route(`${API}/api/v1/**`, async (route) => {
     const url = new URL(route.request().url());

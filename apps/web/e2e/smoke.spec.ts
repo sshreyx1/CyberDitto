@@ -88,7 +88,7 @@ test.describe("console interactions", () => {
     await page.goto("/overview");
     await expect(page.getByText("Top gaps")).toBeVisible();
     await page.keyboard.press("?");
-    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Help and shortcuts" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.keyboard.press("g");
     await page.keyboard.press("t");
@@ -202,5 +202,21 @@ test.describe("Copilot", () => {
     await expectNoSeriousViolations(page, "copilot panel");
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
+  });
+});
+
+test.describe("first run", () => {
+  test("a new workspace gets the welcome guide, once", async ({ page }) => {
+    await mockApi(page, { empty: true, welcome: true });
+    await page.goto("/overview");
+    const guide = page.getByRole("dialog", { name: "Welcome guide" });
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole("heading", { name: "Welcome to CyberDitto" })).toBeVisible();
+    for (let i = 0; i < 4; i++) await guide.getByRole("button", { name: "Next" }).click();
+    await guide.getByRole("button", { name: "Start with step 1" }).click();
+    await expect(guide).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("Scan the machine").first()).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Welcome guide" })).toBeHidden();
   });
 });
