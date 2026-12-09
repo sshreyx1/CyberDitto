@@ -91,18 +91,16 @@ export default function TwinsPage() {
 
   useEffect(() => {
     if (!buildingIds) return;
-    const sources = buildingIds.split(",").map((id) => {
-      const source = new EventSource(api.twinEventsUrl(id), { withCredentials: true });
-      source.onmessage = (event) => {
-        const payload = JSON.parse(event.data) as { sequence: number; state: string; message: string };
+    const stops = buildingIds.split(",").map((id) =>
+      api.followTwinEvents(id, (data) => {
+        const payload = JSON.parse(data) as { sequence: number; state: string; message: string };
         setLogs((prev) => ({
           ...prev,
           [id]: { ...(prev[id] ?? {}), [payload.sequence]: `${payload.state}: ${payload.message}` },
         }));
-      };
-      return source;
-    });
-    return () => sources.forEach((s) => s.close());
+      }),
+    );
+    return () => stops.forEach((stop) => stop());
   }, [buildingIds]);
 
   async function onAction(id: string, action: "start" | "stop" | "destroy") {

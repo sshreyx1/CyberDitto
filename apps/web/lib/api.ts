@@ -1,7 +1,7 @@
 // Hand-written typed client for the control-plane API, kept in sync with
 // api/openapi.yaml by hand for now — codegen (openapi-typescript) is not
 // wired up yet (docs/PROGRESS.md, Taskfile.yml's `gen` task).
-import { DEMO_API_BASE, demoReady, isDemoMode } from "./demo/mode";
+import { DEMO_API_BASE, demoFetch, isDemoMode } from "./demo/mode";
 
 // Production builds default to the same origin (the API behind the same
 // reverse proxy); only development falls back to a local API, so a
@@ -11,15 +11,11 @@ const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:8080");
 
 // Offline demo (docs/adr/0018-website-and-demo.md): in a tab that entered
-// /demo, every call goes to a same-origin path served by a Mock Service
-// Worker, never to API_BASE. Outside demo mode these return API_BASE.
-function baseUrl(): string {
-  return isDemoMode() ? DEMO_API_BASE : API_BASE;
-}
-
-async function readyBaseUrl(): Promise<string> {
-  if (isDemoMode()) await demoReady();
-  return baseUrl();
+// /demo, every call is answered in the page by the demo handlers and never
+// reaches the network or API_BASE.
+function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (isDemoMode()) return demoFetch(`${DEMO_API_BASE}${path}`, init);
+  return fetch(`${API_BASE}${path}`, init);
 }
 
 export class ApiError extends Error {
@@ -43,7 +39,7 @@ interface Problem {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${await readyBaseUrl()}${path}`, {
+  const res = await apiFetch(path, {
     ...init,
     // The session lives in an httpOnly cookie, never in localStorage
     // (docs/MASTER_PLAN.md §6.2) — this is what makes it come along.
@@ -597,14 +593,14 @@ export const api = {
   // Fetched (not a plain link) so the session cookie comes along on any
   // deployment layout; returns the script text for the caller to save.
   downloadRemediationScript: async (assessmentId: string): Promise<Blob> => {
-    const res = await fetch(`${await readyBaseUrl()}/api/v1/assessments/${assessmentId}/remediation.ps1`, { credentials: "include" });
+    const res = await apiFetch(`/api/v1/assessments/${assessmentId}/remediation.ps1`, { credentials: "include" });
     if (!res.ok) throw new ApiError(res.status, res.statusText || "download failed");
     return res.blob();
   },
 
   // Returns the report body plus the server's suggested filename.
   downloadReport: async (assessmentId: string, format: ReportFormat): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${await readyBaseUrl()}/api/v1/assessments/${assessmentId}/report?format=${format}`, {
+    const res = await apiFetch(`/api/v1/assessments/${assessmentId}/report?format=${format}`, {
       credentials: "include",
     });
     if (!res.ok) throw new ApiError(res.status, res.statusText || "download failed");
@@ -664,7 +660,35 @@ export const api = {
 
   // Not a plain request(): this is a stream URL for the caller to hand to
   // an EventSource, not a JSON response to decode.
-  twinEventsUrl: (id: string) => `${baseUrl()}/api/v1/twins/${id}/events`,
+  /**
+   * Follows a twin's build log. Calls onEvent for each line and returns a
+   * function that stops following. Uses server-sent events normally; the
+   * demo polls the in-page handlers instead.
+   */
+  followTwinEvents: (id: string, onEvent: (data: string) => void): (() => void) => {
+    const path = `/api/v1/twins/${id}/events`;
+    if (!isDemoMode()) {
+      const source = new EventSource(`${API_BASE}${path}`, { withCredentials: true });
+      source.onmessage = (event) => onEvent(event.data);
+      return () => source.close();
+    }
+    let stopped = false;
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const text = await (await demoFetch(`${DEMO_API_BASE}${path}`)).text();
+        for (const line of text.split(/\r?\n/)) if (line.startsWith("data: ") && !stopped) onEvent(line.slice(6));
+      } catch {
+        // The next poll tries again.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 1500);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  },
 
   copilotStatus: () => request<CopilotStatus>("/api/v1/copilot/status"),
 
@@ -687,7 +711,7 @@ export const api = {
     onEvent: (e: CopilotEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> => {
-    const res = await fetch(`${await readyBaseUrl()}/api/v1/copilot/threads/${threadId}/messages`, {
+    const res = await apiFetch(`/api/v1/copilot/threads/${threadId}/messages`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
