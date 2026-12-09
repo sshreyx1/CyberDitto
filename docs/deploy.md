@@ -32,6 +32,34 @@ Pick a target:
 
 Background: [ADR 0019](adr/0019-durable-jobs-and-scale-out.md).
 
+## Hosting online: what the service can and cannot reach
+
+A hosted control plane reaches a lab only with the lab owner's say-so. It never reaches anyone's real PC.
+
+**The real PC.** The service cannot connect to it at all. The only link is the collector, which the PC's owner runs by hand. It reads settings (read-only), uploads one snapshot with an upload-only token, and exits. Nothing is installed or left listening.
+
+**The lab host.** The service can reach it only if the host's owner does all of this:
+- installs labd,
+- gives the service the lab token,
+- lets it in: a client certificate (mTLS) or membership of the same private tunnel,
+- pins the service's job-signing key (`LABD_JOB_PUBLIC_KEY`).
+
+Each of those is a grant the owner can take back at any time. Rotate the token, revoke the certificate, drop the tunnel member, or stop labd, and access ends at once.
+
+**What a granted service can do on the lab host.** Only what labd's API offers, for twins labd created itself:
+- create, start, stop, revert or delete a twin built from the golden image under `/lab`,
+- send it Ed25519-signed test jobs, which run inside the twin.
+
+There is no call to run a command on the host, read host files, or touch any other VM. labd runs exactly three programs (`qemu-img`, `swtpm`, `qemu-system-x86_64`), and twin IDs must be UUIDs, so no path can leave the twins folder. Twins have no network route anywhere.
+
+**Who can start an attack.** Inside the app:
+- only someone with the approver capability can start a run,
+- preflight checks the twin's isolation first and fails closed,
+- the same approvers can press the kill switch at any time,
+- every action goes into the hash-chained audit log.
+
+**Limit today.** A grant is standing, not per run: once the lab trusts the service, the service's approvers can start runs without asking the lab owner again. That is fine when the same team runs both. If the lab belongs to someone else, add per-run consent on the lab side; it is not built yet.
+
 ## Security checklist for any deployment
 
 - **`CD_ENV=prod`.** It is the default when unset. You get `__Host-` Secure cookies, HSTS, and a setup code for the first account.
@@ -90,6 +118,13 @@ Put its public key in labd's `LABD_JOB_PUBLIC_KEY`.
 **Ditto Copilot's local model** (Ollama) needs a GPU or a large CPU instance, and Render has no GPUs. Leave `CD_AI_ENABLED=false` (the template answers still work), or run Ollama on the lab host and reach it over the tunnel with `CD_AI_ALLOW_REMOTE_LLM=true`.
 
 ## Kubernetes and minikube
+
+**Status:** the manifests render cleanly with `kubectl kustomize` for both overlays. They have not yet been applied to a running cluster: no cluster was available where they were written. Treat them as reviewed but untested until you run them on minikube (owner item 14).
+
+Where Kubernetes fits:
+- **Locally (minikube):** to practise the multi-replica shape: several API pods, workers, rolling updates, killing pods to watch recovery.
+- **Online:** on a managed cluster (GKE, EKS, AKS, DigitalOcean and others) instead of Render. The control plane runs anywhere. The lab needs nodes with `/dev/kvm` (nested-virtualisation or bare-metal node pools), or stays on its own host as with Render.
+- **Render and Vercel** do not use these files. They have their own configs (`render.yaml`, `apps/web/vercel.json`).
 
 `deploy/k8s/` is a Kustomize tree:
 
