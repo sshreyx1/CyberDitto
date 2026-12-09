@@ -16,7 +16,7 @@ export function AuthorisedNotice() {
         className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-logged/25 bg-logged/[0.07] px-2.5 py-0.5 text-2xs font-medium text-muted"
       >
         <ShieldAlert className="size-3 shrink-0 text-logged" aria-hidden />
-        Authorised testing only.
+        <span className="max-md:sr-only">Authorised testing only.</span>
       </p>
     </Tooltip>
   );

@@ -47,8 +47,8 @@ export function CopilotToggle({ status, open, onToggle }: { status: CopilotStatu
   const pathname = usePathname();
   if (!status?.enabled || pathname.startsWith("/copilot")) return null;
   return (
-    <Button size="sm" variant={open ? "secondary" : "ghost"} onClick={onToggle} aria-expanded={open} aria-controls="copilot-panel" leadingIcon={<MessagesSquare />}>
-      Ask Ditto
+    <Button className="max-sm:hidden" size="sm" variant={open ? "secondary" : "ghost"} onClick={onToggle} aria-expanded={open} aria-controls="copilot-panel" leadingIcon={<MessagesSquare />}>
+      <span className="max-sm:sr-only">Ask Ditto</span>
     </Button>
   );
 }

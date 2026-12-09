@@ -54,7 +54,7 @@ export default function AssetsPage() {
         title="Machines"
         description="Each machine you scan. Its settings are read, stored as a snapshot and checked straight away."
         actions={
-          <form onSubmit={onCreate} className="flex items-center gap-2">
+          <form onSubmit={onCreate} className="flex w-full items-center gap-2 sm:w-auto">
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -62,7 +62,7 @@ export default function AssetsPage() {
               required
               maxLength={200}
               aria-label="Asset name"
-              className="w-72"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
             />
             <Button type="submit" variant="secondary" loading={creating} leadingIcon={<Plus />}>
               {creating ? "Adding..." : "Add by name"}

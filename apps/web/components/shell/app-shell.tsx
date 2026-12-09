@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Toaster, TooltipProvider } from "@cyberditto/ui";
 import type { Me } from "@/lib/api";
 import { useLocalSetting } from "@/lib/local-store";
@@ -16,6 +16,19 @@ import { Topbar } from "./topbar";
 
 const SIDEBAR_KEY = "cd-sidebar";
 const SIDEBAR_STATES = ["expanded", "collapsed"] as const;
+const NARROW = "(max-width: 767px)";
+
+function useNarrowScreen(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(NARROW);
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -50,7 +63,9 @@ export function AppShell({
   const router = useRouter();
   const { resolved } = useTheme();
   const [sidebar, setSidebar] = useLocalSetting(SIDEBAR_KEY, "expanded", SIDEBAR_STATES);
-  const collapsed = sidebar === "collapsed";
+  // On a phone the sidebar folds to icons, so pages never scroll sideways.
+  const narrow = useNarrowScreen();
+  const collapsed = narrow || sidebar === "collapsed";
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { crumbs, setCrumb } = useCrumbState();

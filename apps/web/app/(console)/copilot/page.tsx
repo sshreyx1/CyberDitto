@@ -94,7 +94,7 @@ function CopilotPageInner() {
   const select = (id?: string) => router.replace(id ? `/copilot?thread=${id}` : "/copilot");
 
   return (
-    <div className="flex h-[calc(100dvh-5rem)] min-h-[480px]">
+    <div className="flex h-[calc(100dvh-var(--cd-topbar))] min-h-[480px]">
       <aside aria-label="Conversations" className="hidden w-64 shrink-0 flex-col border-r border-line bg-sidebar md:flex">
         <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-2">
           <div className="min-w-0">

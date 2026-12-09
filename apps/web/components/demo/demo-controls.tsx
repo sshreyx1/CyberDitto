@@ -118,7 +118,7 @@ export function DemoControls() {
   async function exit() {
     await stopDemo();
     // A full page load on purpose: it drops the demo's in-memory client
-    // state along with the service worker.
+    // state.
     window.location.assign(new URL("/", window.location.origin));
   }
 
@@ -128,11 +128,12 @@ export function DemoControls() {
         <Tooltip content="Synthetic data served in your browser. Nothing is sent to a CyberDitto API.">
           <Badge tone="logged" tabIndex={0} data-testid="demo-badge">
             <FlaskConical aria-hidden />
-            Demo data
+            <span className="max-sm:sr-only">Demo data</span>
           </Badge>
         </Tooltip>
         {step === null && (
           <Button
+            className="max-sm:hidden"
             size="sm"
             variant="ghost"
             leadingIcon={<MapIcon />}
@@ -141,11 +142,11 @@ export function DemoControls() {
               router.push(TOUR[0]!.href);
             }}
           >
-            Tour
+            <span className="max-sm:sr-only">Tour</span>
           </Button>
         )}
         <Tooltip content="Reset the demo data and restart the tour">
-          <IconButton aria-label="Reset demo" onClick={() => window.location.assign(new URL("/demo?reset=1", window.location.origin))}>
+          <IconButton className="max-sm:hidden" aria-label="Reset demo" onClick={() => window.location.assign(new URL("/demo?reset=1", window.location.origin))}>
             <RotateCcw />
           </IconButton>
         </Tooltip>

@@ -54,7 +54,7 @@ export function Topbar({
   const crumbs = buildCrumbs(pathname, labels);
 
   return (
-    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-bg/90 px-4 backdrop-blur-sm lg:px-6">
+    <header className="sticky top-0 z-30 flex h-(--cd-topbar) shrink-0 items-center justify-between gap-4 border-b border-line bg-bg/90 px-4 backdrop-blur-sm lg:px-6">
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1 text-sm">
           {crumbs.map((c, i) => (
@@ -79,15 +79,15 @@ export function Topbar({
           ))}
         </ol>
       </nav>
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {actions}
         <Tooltip content={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-          <IconButton aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"} onClick={toggle}>
+          <IconButton className="max-sm:hidden" aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"} onClick={toggle}>
             {resolved === "dark" ? <Sun /> : <Moon />}
           </IconButton>
         </Tooltip>
         <Tooltip content="Keyboard shortcuts" shortcut={<Kbd>?</Kbd>}>
-          <IconButton aria-label="Keyboard shortcuts" onClick={onOpenShortcuts}>
+          <IconButton className="max-sm:hidden" aria-label="Keyboard shortcuts" onClick={onOpenShortcuts}>
             <CircleQuestionMark />
           </IconButton>
         </Tooltip>
