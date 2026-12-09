@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  ArrowRight,
   BadgeCheck,
   Ban,
   Bot,
@@ -62,7 +61,7 @@ export function Bento() {
           ))}
         </div>
       </Tile>
-      <Tile title="An assistant that stays local" body="A self-trained intent router picks read-only tools and cites every claim. An optional local model only rewrites the draft. No API key.">
+      <Tile title="An assistant that stays local" body="A self-trained intent router picks read-only tools and cites every claim. A local model through Ollama writes the answer. No API key.">
         <ul className="space-y-1.5 rounded-md border border-line bg-surface p-3 text-xs text-muted">
           {[
             "Deterministic tools, numbered evidence E1…En",
@@ -153,78 +152,6 @@ export function InvariantList({ columns = 3 }: { columns?: 2 | 3 }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-/* ----------------------------------------------------------- architecture */
-
-function Node({ title, meta, children, className }: { title: string; meta?: string; children?: ReactNode; className?: string }) {
-  return (
-    <div className={cn("rounded-md border border-line-strong bg-surface px-3 py-2.5", className)}>
-      <p className="text-xs font-medium text-fg">{title}</p>
-      {meta && <p className="mt-0.5 font-mono text-2xs text-subtle">{meta}</p>}
-      {children}
-    </div>
-  );
-}
-
-function Zone({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("relative rounded-lg border border-dashed border-line-strong p-3 pt-7", className)}>
-      <p className="absolute left-3 top-2 font-mono text-2xs uppercase tracking-[0.1em] text-subtle">{label}</p>
-      <div className="space-y-2">{children}</div>
-    </div>
-  );
-}
-
-function Link_({ label, className }: { label: string; className?: string }) {
-  return (
-    <div className={cn("flex items-center justify-center gap-2 py-2 lg:flex-col lg:py-0", className)} aria-hidden>
-      <span className="h-px w-8 bg-line-strong lg:h-8 lg:w-px" />
-      <span className="max-w-[9rem] text-center font-mono text-2xs leading-4 text-subtle">{label}</span>
-      <ArrowRight className="size-3.5 rotate-90 text-faint lg:rotate-0" />
-    </div>
-  );
-}
-
-/** System context: who talks to whom, and over what. Matches docs/adr/0015 and 0017. */
-export function ArchitectureDiagram() {
-  return (
-    <figure aria-labelledby="arch-caption" className="rounded-lg border border-line bg-bg p-4 sm:p-6">
-      <div className="grid items-center gap-2 lg:grid-cols-[1fr_auto_2.1fr_auto_1.5fr]">
-        <Zone label="Source machine">
-          <Node title="Collector" meta="read-only · consent-gated">
-            <p className="mt-1.5 text-2xs text-subtle">20 configuration categories. No file content, no credentials.</p>
-          </Node>
-        </Zone>
-        <Link_ label="snapshot upload · SHA-256" />
-        <Zone label="Control plane host">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Node title="Web console" meta="Next.js" />
-            <Node title="API + workers" meta="Go · domain / ports / adapters" />
-            <Node title="PostgreSQL" meta="row-level security · audit chain" />
-            <Node title="Ditto" meta="intent router · read-only tools">
-              <p className="mt-1.5 text-2xs text-subtle">Optional local model on loopback (Ollama).</p>
-            </Node>
-            <Node title="MCP server" meta="stdio · read-scoped token" className="sm:col-span-2" />
-          </div>
-        </Zone>
-        <Link_ label="loopback control API · signed jobs relayed" />
-        <Zone label="Lab container">
-          <Node title="labd" meta="VM lifecycle · no signing key" />
-          <Node title="QEMU/KVM" meta="Secure Boot · vTPM 2.0" />
-          <div className="rounded-md border border-blocked/35 bg-blocked/[0.06] px-3 py-2.5">
-            <p className="text-xs font-medium text-fg">Twin VM</p>
-            <p className="mt-0.5 font-mono text-2xs text-subtle">restrict=on · one agent socket</p>
-            <p className="mt-1.5 text-2xs text-subtle">Twin agent dials out over mTLS and runs signed jobs only.</p>
-          </div>
-        </Zone>
-      </div>
-      <figcaption id="arch-caption" className="mt-4 text-xs text-subtle">
-        Three trust levels: the control plane decides what runs, labd runs VMs but cannot sign a job, and the agent inside the twin
-        executes only what the control plane signed.
-      </figcaption>
-    </figure>
   );
 }
 

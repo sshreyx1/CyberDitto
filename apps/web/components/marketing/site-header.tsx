@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { buttonVariants, cn, IconButton } from "@cyberditto/ui";
 import { Wordmark } from "@/components/shell/logo";
@@ -11,6 +11,20 @@ import { GITHUB_URL, MARKETING_NAV } from "@/lib/site";
 
 function active(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function subscribeScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+
+/** True once the page has scrolled past `y` pixels. */
+function useScrolledPast(y: number): boolean {
+  return useSyncExternalStore(
+    subscribeScroll,
+    () => window.scrollY > y,
+    () => false,
+  );
 }
 
 export function SiteHeader() {
@@ -33,23 +47,42 @@ export function SiteHeader() {
   }, [open]);
 
   const themeLabel = resolved === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  // The home page opens on the brand: a tall, clear header with a large
+  // mark. Scrolling folds it into the compact bar, and the nav slides in.
+  const home = pathname === "/";
+  const scrolled = useScrolledPast(48);
+  const hero = home && !scrolled && !open;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/70">
+    <header
+      data-hero={hero || undefined}
+      className={cn(
+        "top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-500 ease-out",
+        home ? "fixed inset-x-0" : "sticky",
+        hero ? "border-transparent bg-transparent" : "border-line bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/70",
+      )}
+    >
       <a
         href="#content"
         className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to content
       </a>
-      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-6 px-6 sm:px-10">
+      <div className={cn("mx-auto flex max-w-[1200px] items-center gap-6 px-6 transition-[height] duration-500 ease-out sm:px-10", hero ? "h-24" : "h-14")}>
         <Link href="/" aria-label="CyberDitto home" className="rounded-md">
-          <Wordmark className="text-[15px]" motion="intro" />
+          <Wordmark
+            className={cn("origin-left transition-[font-size] duration-500 ease-out", hero ? "text-[26px]" : "text-[15px]")}
+            motion="intro"
+          />
         </Link>
-        <nav aria-label="Main" className="hidden md:block">
+        <nav aria-label="Main" className="hidden md:block" inert={hero || undefined}>
           <ul className="flex items-center gap-1">
-            {MARKETING_NAV.map((n) => (
-              <li key={n.href}>
+            {MARKETING_NAV.map((n, i) => (
+              <li
+                key={n.href}
+                className={cn("transition-[opacity,transform] duration-500 ease-out", hero ? "-translate-y-2 opacity-0" : "translate-y-0 opacity-100")}
+                style={{ transitionDelay: hero ? "0ms" : `${80 + i * 45}ms` }}
+              >
                 <Link
                   href={n.href}
                   aria-current={active(pathname, n.href) ? "page" : undefined}

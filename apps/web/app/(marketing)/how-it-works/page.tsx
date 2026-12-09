@@ -1,9 +1,9 @@
+import { ArchitectureLive } from "@/components/marketing/architecture-live";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { LOOP_STEPS } from "@/components/marketing/loop-steps";
 import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
-import { ArchitectureDiagram } from "@/components/marketing/sections";
 import { OutcomePill } from "@/lib/status";
 
 export const metadata: Metadata = {
@@ -111,7 +111,7 @@ export default function HowItWorksPage() {
           lede="The collector runs on the machine being assessed. Everything else, including the lab, runs on a control plane host you operate. Nothing is sent to a hosted service."
           className="mb-12"
         />
-        <ArchitectureDiagram />
+        <ArchitectureLive />
         <div className="mt-10 flex flex-wrap gap-3">
           <CtaLink href="/docs">Read the quickstart</CtaLink>
           <CtaLink href="/demo" variant="secondary">

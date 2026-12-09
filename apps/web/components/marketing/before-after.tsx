@@ -1,9 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowRight, FileCode2 } from "lucide-react";
 import { Badge, cn } from "@cyberditto/ui";
 import { FindingStatusPill, OutcomePill } from "@/lib/status";
+import { useInView, useReducedMotion } from "@/lib/motion";
+
+const STAGE_MS = 5000;
 
 const STAGES = [
   {
@@ -29,13 +32,44 @@ const STAGES = [
   },
 ];
 
-/** A scrubbable before / fix / re-test view of one gap. Synthetic data. */
+type Stage = (typeof STAGES)[number];
+
+/**
+ * A before / fix / re-test view of one gap. Synthetic data. It moves on by
+ * itself every few seconds while on screen; hovering or focusing it pauses,
+ * and choosing a stage restarts the timer from there. All stages share one
+ * grid cell, so the box never changes height.
+ */
 export function BeforeAfter() {
   const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [tick, setTick] = useState(0);
+  const reduced = useReducedMotion();
+  const [ref, inView] = useInView<HTMLDivElement>();
+  const playing = inView && !paused && !reduced;
   const s = STAGES[i]!;
   const sliderId = useId();
+
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setTimeout(() => setI((n) => (n + 1) % STAGES.length), STAGE_MS);
+    return () => window.clearTimeout(t);
+  }, [playing, i, tick]);
+
+  const choose = (n: number) => {
+    setI(n);
+    setTick((t) => t + 1);
+  };
+
   return (
-    <div className="overflow-hidden rounded-lg border border-line-strong bg-bg">
+    <div
+      ref={ref}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      className="overflow-hidden rounded-lg border border-line-strong bg-bg"
+    >
       <div className="flex flex-col gap-3 border-b border-line bg-sidebar px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium text-fg">CD-LSA-001 · LSA protection (RunAsPPL) is enabled</p>
@@ -52,7 +86,7 @@ export function BeforeAfter() {
             max={STAGES.length - 1}
             step={1}
             value={i}
-            onChange={(e) => setI(Number(e.target.value))}
+            onChange={(e) => choose(Number(e.target.value))}
             aria-valuetext={s.label}
             className="h-1.5 w-40 cursor-pointer accent-[var(--cd-fg)]"
           />
@@ -63,21 +97,55 @@ export function BeforeAfter() {
           <li key={st.key} className="border-r border-line last:border-r-0">
             <button
               type="button"
-              onClick={() => setI(n)}
+              onClick={() => choose(n)}
               aria-pressed={n === i}
               className={cn(
-                "flex w-full items-center justify-center gap-2 px-3 py-2.5 transition-colors duration-100",
+                "relative flex w-full items-center justify-center gap-2 px-3 py-2.5 transition-colors duration-100",
                 n === i ? "bg-surface text-fg" : "text-subtle hover:bg-hover hover:text-fg",
               )}
             >
               <span className="font-mono text-2xs text-faint">{String(n + 1).padStart(2, "0")}</span>
               {st.label}
+              {n === i && (
+                <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-line">
+                  <span
+                    key={`${i}-${tick}`}
+                    className="block h-full origin-left bg-accent"
+                    style={{
+                      animation: playing ? `cd-stage-progress ${STAGE_MS}ms linear forwards` : undefined,
+                      transform: playing ? undefined : "scaleX(1)",
+                    }}
+                  />
+                </span>
+              )}
             </button>
           </li>
         ))}
       </ol>
 
-      <div className="grid gap-px bg-line md:grid-cols-2" aria-live="polite">
+      <div className="grid" aria-live="polite">
+        {STAGES.map((st, n) => (
+          <div
+            key={st.key}
+            aria-hidden={n !== i}
+            inert={n !== i}
+            className={cn(
+              "col-start-1 row-start-1 flex flex-col transition-opacity duration-500 ease-out",
+              n === i ? "opacity-100" : "pointer-events-none opacity-0",
+            )}
+          >
+            <StagePanels s={st} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StagePanels({ s }: { s: Stage }) {
+  return (
+    <>
+      <div className="grid flex-1 gap-px bg-line md:grid-cols-2">
         <div className="bg-bg p-4">
           <p className="text-2xs font-medium uppercase tracking-[0.08em] text-subtle">Control</p>
           <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2.5">
@@ -133,6 +201,6 @@ export function BeforeAfter() {
         </div>
       </div>
       <p className="border-t border-line bg-inset px-4 py-3 text-xs leading-5 text-muted">{s.note}</p>
-    </div>
+    </>
   );
 }

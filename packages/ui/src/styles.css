@@ -322,6 +322,13 @@ html.cd-theme-fading *::after {
   to { transform: translateX(100%); }
 }
 
+/* ---------- diagram wires: dashes flowing along a path ---------- */
+.cd-flow { animation: cd-flow 0.9s linear infinite; }
+.cd-march { animation: cd-flow 2.4s linear infinite; }
+@keyframes cd-flow { to { stroke-dashoffset: -22; } }
+@keyframes cd-stage-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .cd-flow, .cd-march { animation: none; } }
+
 /* ---------- the mark: build-in once ("intro") or keep building ("loop") ---------- */
 .cd-logo { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --spring: cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 .cd-logo .cd-proj,

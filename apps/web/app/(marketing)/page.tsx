@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Cpu, HardDrive, KeyRound, ShieldCheck } from "lucide-react";
+import { ArchitectureLive } from "@/components/marketing/architecture-live";
 import { BeforeAfter } from "@/components/marketing/before-after";
 import { CopilotLoop } from "@/components/marketing/copilot-loop";
 import { HeroVisual } from "@/components/marketing/hero-visual";
 import { LoopStepper } from "@/components/marketing/loop-stepper";
 import { LOOP_STEPS } from "@/components/marketing/loop-steps";
 import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
-import { ArchitectureDiagram, Bento, InvariantList, Transparency } from "@/components/marketing/sections";
+import { Bento, InvariantList, Transparency } from "@/components/marketing/sections";
 import { DESCRIPTION, GITHUB_URL, TAGLINE } from "@/lib/site";
 import { copilotData, heroData } from "@/lib/marketing-data";
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const BUILT_ON = ["MITRE ATT&CK", "Atomic Red Team", "QEMU/KVM", "Ollama (optional)", "Go", "PostgreSQL", "Next.js"];
+const BUILT_ON = ["MITRE ATT&CK", "Atomic Red Team", "QEMU/KVM", "Ollama", "Go", "PostgreSQL", "Next.js"];
 
 export default function LandingPage() {
   return (
@@ -28,7 +29,7 @@ export default function LandingPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 [background-image:linear-gradient(var(--cd-line)_1px,transparent_1px),linear-gradient(90deg,var(--cd-line)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:linear-gradient(to_bottom,black,transparent_70%)] opacity-50"
         />
-        <div className="relative mx-auto max-w-[1200px] border-x border-line px-6 pb-16 pt-14 sm:px-10 sm:pt-20">
+        <div className="relative mx-auto max-w-[1200px] border-x border-line px-6 pb-16 pt-28 sm:px-10 sm:pt-32">
           <Link
             href="/changelog"
             className="group inline-flex items-center gap-2 rounded-full border border-line-strong bg-surface py-1 pl-1 pr-3 text-xs text-muted hover:text-fg"
@@ -130,7 +131,7 @@ export default function LandingPage() {
             />
             <ul className="mt-8 grid gap-4 sm:grid-cols-2">
               {[
-                { icon: <HardDrive />, title: "Local only", body: "No hosted model API and no API key. An optional local model runs on loopback." },
+                { icon: <HardDrive />, title: "Local only", body: "No hosted model API and no API key. A local model through Ollama writes the answer, on loopback." },
                 { icon: <ShieldCheck />, title: "Grounded", body: "Unknown citations are replaced with [unverified]; uncited answers get their evidence appended." },
                 { icon: <KeyRound />, title: "Pseudonymised", body: "Host and account names are replaced before any model sees them, and restored after." },
                 { icon: <Cpu />, title: "Useful without a model", body: "With no model configured, a template narrator writes the same cited answer." },
@@ -175,11 +176,11 @@ export default function LandingPage() {
       <Section aria-labelledby="arch-title">
         <SectionHeading
           eyebrow="Architecture"
-          title={<span id="arch-title">Three processes that do not trust each other.</span>}
-          lede="A modular Go control plane, a lab daemon that can run VMs but cannot sign work, and an agent inside each twin that executes only signed jobs."
+          title={<span id="arch-title">Follow one scan through the system.</span>}
+          lede="Stateless API replicas, a job queue in Postgres, workers on leases and a sealed lab that runs only signed work. Watch a scan become a ranked fix, or step through it yourself."
           className="mb-12"
         />
-        <ArchitectureDiagram />
+        <ArchitectureLive />
       </Section>
 
       {/* Transparency */}
