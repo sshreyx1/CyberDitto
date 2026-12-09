@@ -131,7 +131,7 @@ export function Journey({
             )
           }
         >
-          {!latest && <AddMachineChoices status={scan} onScanned={() => onChanged()} />}
+          {!latest && <AddMachineChoices status={scan} />}
         </Step>
         <Step
           n={2}

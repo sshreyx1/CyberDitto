@@ -53,6 +53,8 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
     switch (seg[0]) {
       case "scan":
         return json(route, { local_scan: true, local_scan_reason: "", collector_available: true });
+      case "scans":
+        return json(route, { scans: [] });
       case "copilot":
         if (!opts.copilot) return path === "/copilot/status" ? json(route, { enabled: false }) : problem(route, 404, "Not Found");
         if (seg[1] === "status") return json(route, data.copilotStatus);

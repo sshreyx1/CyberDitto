@@ -324,6 +324,20 @@ export interface ScanResult extends SnapshotSummary {
   score?: number | null;
 }
 
+/** A "Scan this PC" request: it runs in the background until it finishes. */
+export interface ScanRequest {
+  id: string;
+  asset_id: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  detail: string;
+  snapshot_id: string | null;
+  assessment_id: string | null;
+  score: number | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
 export interface GapFactor {
   name: string;
   value: number;
@@ -566,8 +580,16 @@ export const api = {
 
   // Runs the collector on the server's own machine. It waits for the
   // person there to approve Windows' elevation prompt, then for the scan.
-  scanLocal: (assetId: string, signal?: AbortSignal) =>
-    request<ScanResult>(`/api/v1/assets/${assetId}/scan-local`, { method: "POST", signal }),
+  /** Queues a scan of this PC; it carries on in the background. */
+  scanLocal: (assetId: string) => request<ScanRequest>(`/api/v1/assets/${assetId}/scan-local`, { method: "POST" }),
+  listScans: (opts: { assetId?: string; since?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.assetId) q.set("asset_id", opts.assetId);
+    if (opts.since) q.set("since", opts.since);
+    const qs = q.toString();
+    return request<{ scans: ScanRequest[] }>(`/api/v1/scans${qs ? `?${qs}` : ""}`);
+  },
+  deleteAsset: (id: string) => request<void>(`/api/v1/assets/${id}`, { method: "DELETE" }),
 
   /** The API's address as another machine on the network would use it. */
   apiBase: () => API_BASE,

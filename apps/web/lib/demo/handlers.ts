@@ -232,6 +232,16 @@ async function route(request: Request): Promise<Response> {
       if (seg.length === 1) return json({ assets: s.assets });
       const asset = s.assets.find((a) => a.id === seg[1]);
       if (!asset) return problem(404, "Not Found");
+      if (seg.length === 2 && method === "DELETE") {
+        const snaps = new Set((s.snapshots[asset.id] ?? []).map((x) => x.id));
+        if (s.twins.some((t) => snaps.has(t.snapshot_id) && t.state !== "destroyed")) {
+          return problem(409, "machine has twins", "Destroy this machine's twins first, so no VM is left running in the lab.");
+        }
+        s.assets = s.assets.filter((x) => x.id !== asset.id);
+        delete s.snapshots[asset.id];
+        saveDemoState();
+        return new Response(null, { status: 204 });
+      }
       if (seg[2] === "snapshots" && method === "POST") {
         return problem(422, "Uploads are off in the demo", "The demo runs only on synthetic snapshots. Run CyberDitto locally to upload a real collector file.");
       }
@@ -390,6 +400,8 @@ async function route(request: Request): Promise<Response> {
       return problem(422, NOT_IN_DEMO, "API tokens can't be created in the demo.");
     case "scan":
       return json({ local_scan: false, local_scan_reason: "the demo can't scan your PC", collector_available: false });
+    case "scans":
+      return json({ scans: [] });
     default:
       return problem(404, "Not Found");
   }

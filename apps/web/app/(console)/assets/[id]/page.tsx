@@ -3,11 +3,16 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ClipboardCheck, FileCode, GitCompareArrows, History, Layers, Upload } from "lucide-react";
+import { ClipboardCheck, FileCode, GitCompareArrows, History, Layers, MonitorSmartphone, Trash2, Upload } from "lucide-react";
 import {
   Badge,
   Button,
   CodeBlock,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
   EmptyState,
   ErrorNotice,
   Panel,
@@ -22,11 +27,13 @@ import {
   TH,
   THead,
   TR,
+  toast,
 } from "@cyberditto/ui";
 import { api, ApiError, type Asset, type Assessment, type SnapshotSummary } from "@/lib/api";
 import { formatDateTime, formatRelative, formatScore, plural } from "@/lib/format";
 import { IdText, Page, PageHeader } from "@/components/page";
-import { EnrolMachine, ScanThisPC, useScanStatus } from "@/components/scan-actions";
+import { EnrolPanel, ScanProgress, ScanThisPC, useScanStatus } from "@/components/scan-actions";
+import { announceScan, useMachineScan } from "@/lib/scans";
 import { useCrumb } from "@/components/shell/shell-context";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
@@ -42,6 +49,10 @@ export default function AssetDetailPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const scan = useScanStatus();
   const [enrolOpen, setEnrolOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
 
   useCrumb(id, asset?.name);
 
@@ -60,6 +71,36 @@ export default function AssetDetailPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount; state is set after the request resolves
     refresh();
   }, [refresh]);
+
+  // The latest background scan of this machine; a finished one refreshes
+  // the snapshots and history.
+  const machineScan = useMachineScan(id, () => void refresh());
+  const [openedAt] = useState(() => Date.now());
+  // A successful scan stays on show only if it finished recently.
+  const showScan =
+    machineScan && machineScan.id !== dismissed && (machineScan.status !== "succeeded" || openedAt - new Date(machineScan.finished_at ?? 0).getTime() < 10 * 60_000);
+
+  async function onRetryScan() {
+    try {
+      const s = await api.scanLocal(id);
+      announceScan(s);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.detail || err.message : "The scan could not start.");
+    }
+  }
+
+  async function onDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteAsset(id);
+      toast.success(`${asset?.name ?? "The machine"} was deleted`);
+      router.push("/assets");
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.detail || err.message : "Could not delete the machine.");
+      setDeleting(false);
+    }
+  }
 
   async function onUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -109,14 +150,16 @@ export default function AssetDetailPage() {
   const uploadButton = (
     <>
       <input ref={fileInput} type="file" accept="application/json,.json" onChange={onUpload} disabled={busy} aria-label="Snapshot file" className="sr-only" tabIndex={-1} />
-      {(scan?.local_scan || scan?.collector_available) && <ScanThisPC assetId={id} status={scan} variant="primary" onScanned={() => refresh()} />}
-      <Button variant="secondary" onClick={() => setEnrolOpen(true)}>
+      <ScanThisPC compact assetId={id} status={scan} variant="primary" label="Scan now" onStarted={() => setDismissed(null)} />
+      <Button variant="secondary" leadingIcon={<MonitorSmartphone />} onClick={() => setEnrolOpen((o) => !o)} aria-expanded={enrolOpen}>
         Scan from that machine
       </Button>
-      <Button variant={scan?.local_scan || scan?.collector_available ? "ghost" : "primary"} leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
+      <Button variant="ghost" leadingIcon={<Upload />} loading={busy} onClick={() => fileInput.current?.click()}>
         Upload snapshot
       </Button>
-      <EnrolMachine open={enrolOpen} onOpenChange={setEnrolOpen} assetId={id} assetName={asset?.name} onArrived={() => refresh()} />
+      <Button variant="ghost" leadingIcon={<Trash2 />} onClick={() => setDeleteOpen(true)} aria-label="Delete this machine">
+        Delete
+      </Button>
     </>
   );
 
@@ -129,6 +172,47 @@ export default function AssetDetailPage() {
       />
 
       {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
+
+      {showScan && machineScan && (
+        <div className="mb-4">
+          <ScanProgress scan={machineScan} status={scan} assetName={asset?.name} onRetry={onRetryScan} onDismiss={() => setDismissed(machineScan.id)} />
+        </div>
+      )}
+      {enrolOpen && (
+        <div className="mb-4">
+          <EnrolPanel
+            assetId={id}
+            assetName={asset?.name}
+            onClose={() => setEnrolOpen(false)}
+            onArrived={() => {
+              setEnrolOpen(false);
+              void refresh();
+            }}
+          />
+        </div>
+      )}
+
+      <Dialog open={deleteOpen} onOpenChange={(o) => !deleting && setDeleteOpen(o)}>
+        <DialogContent>
+          <DialogHeader
+            title={`Delete ${asset?.name ?? "this machine"}?`}
+            description="Its snapshots, checks and attack results are deleted with it. This can't be undone. The real machine is not touched."
+          />
+          {deleteError && (
+            <DialogBody>
+              <ErrorNotice>{deleteError}</ErrorNotice>
+            </DialogBody>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={onDelete} loading={deleting} leadingIcon={<Trash2 />}>
+              Delete machine
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="grid gap-4">
         <Panel aria-labelledby="snapshots-h">

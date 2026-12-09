@@ -74,7 +74,7 @@ export default function AssetsPage() {
       {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
 
       <div className="mb-6">
-        <AddMachineChoices status={scan} onScanned={(_, assetId) => router.push(`/assets/${assetId}`)} />
+        <AddMachineChoices status={scan} />
       </div>
 
       <Panel>

@@ -326,6 +326,9 @@ html.cd-theme-fading *::after {
 .cd-flow { animation: cd-flow 0.9s linear infinite; }
 .cd-march { animation: cd-flow 2.4s linear infinite; }
 @keyframes cd-flow { to { stroke-dashoffset: -22; } }
+.cd-indeterminate { animation: cd-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@keyframes cd-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .cd-indeterminate { animation: none; width: 100%; opacity: 0.6; } }
 @keyframes cd-stage-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .cd-flow, .cd-march { animation: none; } }
 
