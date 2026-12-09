@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/copilot"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
@@ -169,5 +170,32 @@ func TestDialerRefusesPublicAddresses(t *testing.T) {
 	_, err := hc.Get("http://192.0.2.1:11434/api/tags")
 	if err == nil || !strings.Contains(err.Error(), "refusing to connect") {
 		t.Fatalf("err = %v, want a refusal", err)
+	}
+}
+
+func TestKeepAliveIsConfigurable(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			KeepAlive string `json:"keep_alive"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, body.KeepAlive)
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		in   time.Duration
+		want string
+	}{{0, "30m0s"}, {5 * time.Minute, "5m0s"}} {
+		c, err := New(Config{URL: srv.URL, KeepAlive: tc.in, HTTPClient: srv.Client()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Warm(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if g := got[len(got)-1]; g != tc.want {
+			t.Errorf("KeepAlive %v: sent %q, want %q", tc.in, g, tc.want)
+		}
 	}
 }

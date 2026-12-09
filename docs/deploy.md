@@ -188,6 +188,6 @@ Two workarounds are specific to minikube on WSL2, and both live only in the mini
 - **Probes run inside the containers.** Cilium falls back to legacy host routing on WSL2's kernel and labels the kubelet's probe traffic as "world", which default-deny drops. Real clusters keep the base's HTTP probes.
 - **Pod traffic to the lab and model is SNATed on the node.** Cilium finds no egress device there and installs no masquerade rule. The script adds exactly two rules, pod → 192.168.49.50 and pod → 192.168.49.51, and nothing broader.
 
-**Memory:** minikube takes about 3 GB, a twin about 4 GB and a loaded model about 3 GB. With Docker's default WSL share (half of RAM), run twins and the Copilot's model one at a time, or raise `memory=` in `%USERPROFILE%\.wslconfig`.
+**Memory:** minikube takes about 3 GB, a twin about 4 GB and a loaded model about 3 GB. With Docker's default WSL share (half of RAM), run twins and the Copilot's model one at a time, or raise `memory=` in `%USERPROFILE%\.wslconfig`. The minikube overlay helps: the model loads only when asked (`CD_AI_WARM=false`) and is released 5 minutes after the last answer (`CD_AI_KEEP_ALIVE_MINUTES=5`).
 
 **Render does not run Kubernetes manifests.** To deploy what you tested on minikube to a real cluster, use `overlays/production`. For Render, use `render.yaml`.

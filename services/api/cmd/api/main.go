@@ -357,13 +357,18 @@ func copilotLLM() ports.LLM {
 			URL:         getenv("CD_AI_LOCAL_URL", ollama.DefaultURL),
 			Model:       getenv("CD_AI_MODEL", ollama.DefaultModel),
 			AllowRemote: envBool("CD_AI_ALLOW_REMOTE_LLM"),
+			KeepAlive:   time.Duration(envInt("CD_AI_KEEP_ALIVE_MINUTES", 30)) * time.Minute,
 		})
 		if err != nil {
 			slog.Error("invalid local model configuration", "error", err)
 			os.Exit(1)
 		}
 		slog.Info("Copilot using a local model", "url", getenv("CD_AI_LOCAL_URL", ollama.DefaultURL), "model", llm.Model())
-		// Load the model now rather than on the first question.
+		// Load the model now rather than on the first question, unless
+		// memory is better left to twins (CD_AI_WARM=false).
+		if v, err := strconv.ParseBool(getenv("CD_AI_WARM", "true")); err == nil && !v {
+			return llm
+		}
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()

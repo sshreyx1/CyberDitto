@@ -38,6 +38,10 @@ type Config struct {
 	// AllowRemote permits a URL that isn't loopback or a compose service
 	// name. Off by default; turning it on is an explicit operator choice.
 	AllowRemote bool
+	// KeepAlive is how long Ollama keeps the model loaded after a
+	// request. Zero means DefaultKeepAlive. A short hold frees the
+	// model's memory sooner on a machine that also runs twins.
+	KeepAlive time.Duration
 	// HTTPClient overrides the client (tests). When nil, a client whose
 	// dialer refuses non-local addresses is used unless AllowRemote.
 	HTTPClient *http.Client
@@ -48,6 +52,7 @@ type Client struct {
 	base  *url.URL
 	model string
 	http  *http.Client
+	keep  string
 }
 
 // ErrRemoteURL is returned for a URL that would leave the machine.
@@ -69,7 +74,10 @@ func New(cfg Config) (*Client, error) {
 	if hc == nil {
 		hc = &http.Client{Transport: newTransport(cfg.AllowRemote)}
 	}
-	return &Client{base: u, model: cfg.Model, http: hc}, nil
+	if cfg.KeepAlive <= 0 {
+		cfg.KeepAlive = DefaultKeepAlive
+	}
+	return &Client{base: u, model: cfg.Model, http: hc, keep: cfg.KeepAlive.String()}, nil
 }
 
 // ValidateURL accepts http(s) URLs whose host is loopback, "localhost",
@@ -164,14 +172,14 @@ type chatRequest struct {
 	KeepAlive string `json:"keep_alive,omitempty"`
 }
 
-// keepAlive is how long the model stays loaded after a request.
-const keepAlive = "30m"
+// DefaultKeepAlive is how long the model stays loaded after a request.
+const DefaultKeepAlive = 30 * time.Minute
 
 // Warm loads the model into memory (an empty generate request), so the
 // first real question doesn't wait for it. Errors are ignored by callers:
 // a cold model still answers, just later.
 func (c *Client) Warm(ctx context.Context) error {
-	payload, _ := json.Marshal(map[string]any{"model": c.model, "keep_alive": keepAlive})
+	payload, _ := json.Marshal(map[string]any{"model": c.model, "keep_alive": c.keep})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.String()+"/api/generate", bytes.NewReader(payload))
 	if err != nil {
 		return err
@@ -204,7 +212,7 @@ type chatChunk struct {
 
 // Chat streams a completion from POST /api/chat.
 func (c *Client) Chat(ctx context.Context, req ports.ChatRequest, onToken func(string) error) (ports.ChatResult, error) {
-	body := chatRequest{Model: c.model, Stream: true, Think: false, KeepAlive: keepAlive,
+	body := chatRequest{Model: c.model, Stream: true, Think: false, KeepAlive: c.keep,
 		Options: chatOptions{Temperature: req.Temperature, NumPredict: req.MaxTokens}}
 	for _, m := range req.Messages {
 		body.Messages = append(body.Messages, chatMessage{Role: m.Role, Content: m.Content})
