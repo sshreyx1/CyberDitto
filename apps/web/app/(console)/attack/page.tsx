@@ -104,6 +104,39 @@ function cellTone(cell: TechniqueCell, layer: Layer): BadgeTone {
   return cell.best ? OUTCOME[cell.best].tone : "outline";
 }
 
+/** Worst outcome first, then failed controls, then untested; ties by ID. */
+const CONCERN: Record<string, number> = { missed: 0, logged: 1, detected: 2, blocked: 3, error: 4, skipped: 5, not_executed: 6 };
+function concern(c: TechniqueCell): number {
+  if (c.best) return CONCERN[c.best] ?? 6;
+  return c.gaps.length > 0 ? 7 : 8;
+}
+function byConcern(a: TechniqueCell, b: TechniqueCell): number {
+  return concern(a) - concern(b) || a.id.localeCompare(b.id);
+}
+
+/**
+ * A column folds its untested techniques: everything tested or exposed by
+ * a failed control shows, then untested ones up to three cells in all.
+ */
+const MIN_CELLS = 3;
+function visibleCells(list: TechniqueCell[]): TechniqueCell[] {
+  const known = list.filter((c) => c.best !== null || c.gaps.length > 0);
+  return list.slice(0, Math.max(known.length, Math.min(MIN_CELLS, list.length)));
+}
+
+const BAR_TONE: Record<string, string> = { blocked: "bg-blocked", detected: "bg-detected", logged: "bg-logged", missed: "bg-missed" };
+
+/** The column's outcomes as one thin stacked bar; untested is the track. */
+function OutcomeBar({ cells }: { cells: TechniqueCell[] }) {
+  if (cells.length === 0) return null;
+  const counts = (["missed", "logged", "detected", "blocked"] as const).map((o) => [o, cells.filter((c) => c.best === o).length] as const);
+  return (
+    <div aria-hidden className="mt-1.5 flex h-1 overflow-hidden rounded-full bg-active">
+      {counts.map(([o, n]) => (n > 0 ? <span key={o} className={BAR_TONE[o]} style={{ width: `${(n / cells.length) * 100}%` }} /> : null))}
+    </div>
+  );
+}
+
 function Cell({ cell, layer, onOpen }: { cell: TechniqueCell; layer: Layer; onOpen: () => void }) {
   const tone = cellTone(cell, layer);
   const status =
@@ -284,6 +317,8 @@ function AttackMatrix() {
   const [errors, setErrors] = useState<string[]>([]);
   const [layer, setLayer] = useState<Layer>("outcome");
   const [showEmpty, setShowEmpty] = useState(false);
+  const [showUntested, setShowUntested] = useState(false);
+  const [openCols, setOpenCols] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -320,8 +355,11 @@ function AttackMatrix() {
   const loading = runs === null;
 
   const columns = useMemo(() => {
-    const cols: { tactic: Tactic; cells: TechniqueCell[] }[] = TACTICS.map((t) => ({ tactic: t, cells: cells.filter((c) => c.tactics.includes(t.shortname)) }));
-    const unmapped = cells.filter((c) => c.tactics.length === 0);
+    const cols: { tactic: Tactic; cells: TechniqueCell[] }[] = TACTICS.map((t) => ({
+      tactic: t,
+      cells: cells.filter((c) => c.tactics.includes(t.shortname)).sort(byConcern),
+    }));
+    const unmapped = cells.filter((c) => c.tactics.length === 0).sort(byConcern);
     if (unmapped.length) cols.push({ tactic: UNMAPPED_TACTIC, cells: unmapped });
     return showEmpty ? cols : cols.filter((c) => c.cells.length > 0);
   }, [cells, showEmpty]);
@@ -378,6 +416,10 @@ function AttackMatrix() {
           <Checkbox checked={showEmpty} onCheckedChange={(v) => setShowEmpty(v === true)} />
           Show empty tactics
         </label>
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <Checkbox checked={showUntested} onCheckedChange={(v) => setShowUntested(v === true)} />
+          Show all untested
+        </label>
       </div>
 
       {loading ? (
@@ -397,27 +439,53 @@ function AttackMatrix() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label="ATT&CK matrix" tabIndex={0}>
           <div className="flex min-w-max divide-x divide-line">
-            {columns.map(({ tactic, cells: list }) => (
-              <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0 bg-surface">
-                <header className="sticky top-0 border-b border-line bg-surface px-2.5 py-2">
-                  <h2 className="truncate text-xs font-medium text-fg">{tactic.name}</h2>
-                  <p className="font-mono text-2xs text-faint">
-                    {tactic.id || "—"} · {list.length}
-                  </p>
-                </header>
-                <ul className="space-y-1.5 p-1.5">
-                  {list.length === 0 ? (
-                    <li className="px-1 py-2 text-2xs text-faint">—</li>
-                  ) : (
-                    list.map((c) => (
-                      <li key={c.id}>
-                        <Cell cell={c} layer={layer} onOpen={() => open(c.id)} />
+            {columns.map(({ tactic, cells: list }) => {
+              const shown = showUntested || openCols.has(tactic.shortname) ? list : visibleCells(list);
+              const hidden = list.length - shown.length;
+              const ran = list.filter((c) => c.best !== null).length;
+              return (
+                <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0 bg-surface">
+                  <header className="sticky top-0 border-b border-line bg-surface px-2.5 py-2">
+                    <h2 className="truncate text-xs font-medium text-fg">{tactic.name}</h2>
+                    <p className="font-mono text-2xs text-faint">
+                      {tactic.id ? `${tactic.id} · ` : ""}
+                      {ran}/{list.length} tested
+                    </p>
+                    <OutcomeBar cells={list} />
+                  </header>
+                  <ul className="space-y-1.5 p-1.5">
+                    {list.length === 0 ? (
+                      <li className="px-1 py-2 text-2xs text-faint">—</li>
+                    ) : (
+                      shown.map((c) => (
+                        <li key={c.id}>
+                          <Cell cell={c} layer={layer} onOpen={() => open(c.id)} />
+                        </li>
+                      ))
+                    )}
+                    {(hidden > 0 || (openCols.has(tactic.shortname) && !showUntested && visibleCells(list).length < list.length)) && (
+                      <li>
+                        <button
+                          type="button"
+                          aria-expanded={hidden === 0}
+                          onClick={() =>
+                            setOpenCols((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(tactic.shortname)) next.delete(tactic.shortname);
+                              else next.add(tactic.shortname);
+                              return next;
+                            })
+                          }
+                          className="w-full rounded-md border border-dashed border-line-strong px-2 py-1.5 text-left text-2xs text-subtle transition-colors hover:border-fg/40 hover:text-fg"
+                        >
+                          {hidden > 0 ? `+ ${hidden} untested` : "Show fewer"}
+                        </button>
                       </li>
-                    ))
-                  )}
-                </ul>
-              </section>
-            ))}
+                    )}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
         </div>
       )}
