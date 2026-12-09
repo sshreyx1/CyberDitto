@@ -1,0 +1,32 @@
+# One origin: /api and /healthz go to the API, everything else to the
+# console, so session cookies stay first-party. Event streams (twin builds,
+# run progress, Ditto answers) must not be buffered.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cyberditto
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "8m"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # Per-client request ceiling at the edge, before the API's own limits.
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [cyberditto.example.org]
+      secretName: cyberditto-tls
+  rules:
+    - host: cyberditto.example.org
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: api, port: { name: http } } }
+          - path: /healthz
+            pathType: Exact
+            backend: { service: { name: api, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: web, port: { name: http } } }

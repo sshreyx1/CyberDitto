@@ -1,0 +1,10 @@
+# Everything runs under the "restricted" Pod Security Standard: no root,
+# no privilege escalation, no capabilities, a seccomp profile on every pod.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cyberditto
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

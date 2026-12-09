@@ -1,0 +1,39 @@
+# Local cluster: images built on this machine, the ingress addon's default
+# certificate, and the fake lab provider (no twins) unless the lab
+# component is added.
+#
+#   minikube start --cpus 4 --memory 8g && minikube addons enable ingress
+#   minikube image build -t cyberditto-api:dev -f deploy/docker/api.Dockerfile .
+#   minikube image build -t cyberditto-web:dev -f deploy/docker/web.Dockerfile .
+#   cp deploy/k8s/base/secrets.env.example deploy/k8s/base/secrets.env   # fill it in
+#   kubectl apply -k deploy/k8s/overlays/minikube
+#   echo "$(minikube ip) cyberditto.local" | sudo tee -a /etc/hosts
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - { name: ghcr.io/sshreyx1/cyberditto-api, newName: cyberditto-api, newTag: dev }
+  - { name: ghcr.io/sshreyx1/cyberditto-web, newName: cyberditto-web, newTag: dev }
+patches:
+  - target: { kind: ConfigMap, name: cyberditto-config }
+    patch: |-
+      - { op: replace, path: /data/CD_ALLOWED_ORIGINS, value: "https://cyberditto.local" }
+      - { op: replace, path: /data/CD_TRUSTED_PROXIES, value: "10.244.0.0/16" }
+  - target: { kind: Ingress, name: cyberditto }
+    patch: |-
+      - { op: replace, path: /spec/rules/0/host, value: cyberditto.local }
+      - { op: replace, path: /spec/tls/0, value: { hosts: [cyberditto.local] } }
+  # One replica each is plenty on a laptop.
+  - target: { kind: Deployment, name: "api|web|worker" }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: HorizontalPodAutoscaler, name: api }
+    patch: |-
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+  - target: { kind: Deployment }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never }
+  - target: { kind: Job }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never }

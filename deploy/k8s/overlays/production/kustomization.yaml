@@ -1,0 +1,43 @@
+# A production cluster: release images, a managed Postgres instead of the
+# in-cluster one, and the real lab on a KVM node pool.
+#
+#   1. Create a managed Postgres; set CD_DATABASE_URL (owner, for
+#      migrations) and CD_APP_DATABASE_URL (cyberditto_app, sslmode=verify-full)
+#      in secrets.env.
+#   2. Set the host below and CD_ALLOWED_ORIGINS, and a cert-manager issuer.
+#   3. kubectl apply -k deploy/k8s/overlays/production
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/lab
+images:
+  - { name: ghcr.io/sshreyx1/cyberditto-api, newTag: "2.0.0" }
+  - { name: ghcr.io/sshreyx1/cyberditto-web, newTag: "2.0.0" }
+  - { name: ghcr.io/sshreyx1/cyberditto-lab, newTag: "2.0.0" }
+patches:
+  # Managed Postgres: drop the in-cluster one.
+  - target: { kind: StatefulSet, name: postgres }
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: { name: postgres }
+  - target: { kind: Service, name: postgres }
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: { name: postgres }
+  # The app reaches the managed database outside the cluster on 5432.
+  - target: { kind: NetworkPolicy, name: app-egress }
+    patch: |-
+      - op: replace
+        path: /spec/egress/0
+        value: { to: [{ ipBlock: { cidr: 0.0.0.0/0 } }], ports: [{ port: 5432 }] }
+  - target: { kind: Ingress, name: cyberditto }
+    patch: |-
+      - op: add
+        path: /metadata/annotations/cert-manager.io~1cluster-issuer
+        value: letsencrypt

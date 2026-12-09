@@ -1,0 +1,88 @@
+# The real lab on Kubernetes: labd + QEMU/KVM. It needs /dev/kvm, which
+# pods get through a KVM device plugin (for example KubeVirt's, resource
+# devices.kubevirt.io/kvm) on nodes with hardware or nested virtualisation.
+# It runs QEMU as root inside its container, so it lives in its own
+# namespace under the "baseline" standard, on its own tainted node pool,
+# and only the API and worker may reach it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cyberditto-lab
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab
+  namespace: cyberditto-lab
+spec:
+  selector: { app.kubernetes.io/name: lab }
+  ports: [{ name: http, port: 7070 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: lab
+  namespace: cyberditto-lab
+spec:
+  serviceName: lab
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: lab }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: lab, app.kubernetes.io/part-of: cyberditto }
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: { cyberditto.dev/kvm: "true" }
+      tolerations:
+        - { key: cyberditto.dev/lab, operator: Exists, effect: NoSchedule }
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: lab
+          image: ghcr.io/sshreyx1/cyberditto-lab:2.0.0
+          env:
+            - { name: LABD_ADDR, value: ":7070" }
+            - name: LABD_TOKEN
+              valueFrom: { secretKeyRef: { name: lab-secrets, key: LABD_TOKEN } }
+            - name: LABD_JOB_PUBLIC_KEY
+              valueFrom: { secretKeyRef: { name: lab-secrets, key: LABD_JOB_PUBLIC_KEY } }
+          ports: [{ containerPort: 7070, name: http }]
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "2", memory: 6Gi, devices.kubevirt.io/kvm: "1" }
+            limits: { memory: 10Gi, devices.kubevirt.io/kvm: "1" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: lab, mountPath: /lab }
+  volumeClaimTemplates:
+    - metadata: { name: lab }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 80Gi } }
+---
+# Only the control plane's API and worker pods may reach labd.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-control-plane
+  namespace: cyberditto-lab
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cyberditto } }
+          podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [api, worker] }
+      ports: [{ port: 7070 }]
+  # No egress at all: twins have no network, and labd needs none.
+  egress: []

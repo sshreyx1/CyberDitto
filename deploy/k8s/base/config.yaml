@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cyberditto-config
+data:
+  CD_ENV: prod
+  # The public origin of the console (the Ingress host).
+  CD_ALLOWED_ORIGINS: https://cyberditto.example.org
+  # The ingress controller's pod network: X-Forwarded-For is believed only
+  # from there. Overlays set the real range.
+  CD_TRUSTED_PROXIES: 10.244.0.0/16
+  CD_LAB_PROVIDER: fake
+  CD_AI_ENABLED: "false"
+  CD_WORKER_CONCURRENCY: "4"
+  CD_WORKER_GRACE_SECONDS: "60"

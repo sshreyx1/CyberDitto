@@ -1,0 +1,76 @@
+# The job worker (CD_ROLE=worker): claims twin builds and attack runs from
+# the Postgres queue with a renewable lease. If a worker dies, its lease
+# runs out and another worker recovers the job: a half-built twin is marked
+# failed; an attack run's twin is reverted and the run aborted, never re-run.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app.kubernetes.io/name: worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: worker, app.kubernetes.io/part-of: cyberditto }
+    spec:
+      automountServiceAccountToken: false
+      # Long enough for running jobs to finish or stop cleanly: the grace
+      # period (CD_WORKER_GRACE_SECONDS) plus a twin revert.
+      terminationGracePeriodSeconds: 240
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/sshreyx1/cyberditto-api:2.0.0
+          ports: [{ containerPort: 8081, name: health }]
+          envFrom:
+            - configMapRef: { name: cyberditto-config }
+          env:
+            - { name: CD_ROLE, value: worker }
+            - { name: CD_HEALTH_ADDR, value: ":8081" }
+            - name: CD_APP_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_APP_DATABASE_URL } }
+            - name: CD_LAB_TOKEN
+              valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_LAB_TOKEN, optional: true } }
+            - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 15
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: lab-signing-key, mountPath: /var/lib/cyberditto/secrets, readOnly: true }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        # Every API and worker pod must sign lab jobs with the same key.
+        - name: lab-signing-key
+          secret:
+            secretName: cyberditto-secrets
+            optional: true
+            items: [{ key: lab-signing.key, path: lab-signing.key }]
+            defaultMode: 0400
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: worker
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: worker }

@@ -1,0 +1,24 @@
+# Add to an overlay's `components:` to run real twins. Also set, in the
+# control plane's config: CD_LAB_PROVIDER=qemu and
+# CD_LAB_URL=http://lab.cyberditto-lab.svc:7070, add lab-signing.key to
+# cyberditto-secrets, and create the lab-secrets Secret in cyberditto-lab
+# (LABD_TOKEN = CD_LAB_TOKEN; LABD_JOB_PUBLIC_KEY = the control plane's
+# public signing key).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - lab.yaml
+patches:
+  - target: { kind: ConfigMap, name: cyberditto-config }
+    patch: |-
+      - { op: replace, path: /data/CD_LAB_PROVIDER, value: qemu }
+      - { op: add, path: /data/CD_LAB_URL, value: "http://lab.cyberditto-lab.svc:7070" }
+  - target: { kind: NetworkPolicy, name: app-egress }
+    patch: |-
+      - op: replace
+        path: /spec/egress/1
+        value:
+          to:
+            - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cyberditto-lab } }
+              podSelector: { matchLabels: { app.kubernetes.io/name: lab } }
+          ports: [{ port: 7070 }]

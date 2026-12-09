@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cyberditto
+labels:
+  - pairs: { app.kubernetes.io/part-of: cyberditto }
+resources:
+  - namespace.yaml
+  - config.yaml
+  - postgres.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - worker.yaml
+  - web.yaml
+  - ingress.yaml
+  - network-policy.yaml
+# Secrets come from a local, git-ignored file (copy secrets.env.example).
+secretGenerator:
+  - name: cyberditto-secrets
+    envs: [secrets.env]
+generatorOptions:
+  disableNameSuffixHash: true
