@@ -33,7 +33,11 @@ type Request struct {
 	ScenarioID string
 	// ScenarioIDs runs several scenarios as one run: their tests are
 	// joined (duplicates dropped) and the per-run test limit still holds.
-	ScenarioIDs  []string
+	ScenarioIDs []string
+	// CampaignID runs an ordered kill-chain (docs/adr/0027) instead of a
+	// flat scenario: the step tests run in order, facts passing between
+	// them. A campaign cannot be combined with scenarios.
+	CampaignID   string
 	TestGUIDs    []string
 	Acknowledged bool
 	// VerifyFixes: after the tests, apply the reviewed fixes for the
@@ -101,22 +105,34 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		return emulation.Run{}, err
 	}
 
-	scenarioIDs := dedupe(append(append([]string(nil), req.ScenarioIDs...), req.ScenarioID))
 	var guids []string
-	for _, id := range scenarioIDs {
-		if id == "" {
-			continue
-		}
-		sc, ok := s.catalog.Scenario(id)
+	var scenarioID string
+	if req.CampaignID != "" {
+		// A kill-chain: the step tests, in order, duplicates kept (a step
+		// is a step). It cannot be mixed with scenarios or ad-hoc tests.
+		cp, ok := s.catalog.Campaign(req.CampaignID)
 		if !ok {
 			return emulation.Run{}, ErrUnknownScenario
 		}
-		// Copy: appending to sc.TestGUIDs directly could write into the
-		// shared catalog's backing array.
-		guids = append(guids, sc.TestGUIDs...)
+		guids = cp.TestGUIDs()
+		scenarioID = cp.ID
+	} else {
+		scenarioIDs := dedupe(append(append([]string(nil), req.ScenarioIDs...), req.ScenarioID))
+		for _, id := range scenarioIDs {
+			if id == "" {
+				continue
+			}
+			sc, ok := s.catalog.Scenario(id)
+			if !ok {
+				return emulation.Run{}, ErrUnknownScenario
+			}
+			// Copy: appending to sc.TestGUIDs directly could write into the
+			// shared catalog's backing array.
+			guids = append(guids, sc.TestGUIDs...)
+		}
+		guids = dedupe(append(guids, req.TestGUIDs...))
+		scenarioID = strings.Join(slices.DeleteFunc(slices.Clone(scenarioIDs), func(id string) bool { return id == "" }), "+")
 	}
-	guids = dedupe(append(guids, req.TestGUIDs...))
-	scenarioID := strings.Join(slices.DeleteFunc(slices.Clone(scenarioIDs), func(id string) bool { return id == "" }), "+")
 
 	var tests []emulation.Test
 	var unknown []string
@@ -305,7 +321,7 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 		s.saveVerification(bg, run, v)
 	}
 
-	execs := s.runTests(ctx, run, tests, emulation.PhaseBefore)
+	execs := s.runPhase(ctx, run, tests, emulation.PhaseBefore)
 
 	if v != nil && v.Status == emulation.VerifyRunning {
 		if ctx.Err() != nil {
@@ -471,7 +487,7 @@ func (s *Service) verifyFixes(ctx context.Context, run emulation.Run, tests []em
 	}
 	v.Detail = "running the same tests against the fixed twin"
 	s.saveVerification(bg, run, v)
-	execs := s.runTests(ctx, run, tests, emulation.PhaseAfter)
+	execs := s.runPhase(ctx, run, tests, emulation.PhaseAfter)
 	if ctx.Err() != nil {
 		v.Status, v.Detail = emulation.VerifyFailed, "the run stopped during the second pass of tests"
 		return execs
@@ -570,6 +586,7 @@ func (s *Service) Wait() { s.wg.Wait() }
 func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation.Run, error) {
 	run, err := s.runs.Get(ctx, workspaceID, id)
 	backfillFixes(&run)
+	s.attachChain(&run)
 	return run, err
 }
 
@@ -577,6 +594,7 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]emulation.
 	runs, err := s.runs.List(ctx, workspaceID, 100)
 	for i := range runs {
 		backfillFixes(&runs[i])
+		s.attachChain(&runs[i])
 	}
 	return runs, err
 }

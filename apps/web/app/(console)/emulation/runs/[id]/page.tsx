@@ -28,6 +28,7 @@ import { DetectionHint } from "@/components/detection-hint";
 import { RunFixPlan } from "@/components/run-fix-plan";
 import { NextTests } from "@/components/next-tests";
 import { RunDetections } from "@/components/run-detections";
+import { AttackPath } from "@/components/attack-path";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -245,6 +246,8 @@ export default function RunDetailPage() {
       <RunStages run={run} />
 
       <VerificationView run={run} />
+
+      <AttackPath run={run} />
 
       <RunFixPlan run={run} />
       <NextTests run={run} />

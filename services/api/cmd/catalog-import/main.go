@@ -39,6 +39,7 @@ type curation struct {
 	License    string               `json:"license"`
 	Tests      []curatedTest        `json:"tests"`
 	Scenarios  []emulation.Scenario `json:"scenarios"`
+	Campaigns  []emulation.Campaign `json:"campaigns"`
 }
 
 type curatedTest struct {
@@ -58,6 +59,7 @@ type Catalog struct {
 	Files      map[string]string    `json:"files"` // path at commit -> sha256
 	Tests      []emulation.Test     `json:"tests"`
 	Scenarios  []emulation.Scenario `json:"scenarios"`
+	Campaigns  []emulation.Campaign `json:"campaigns,omitempty"`
 }
 
 type atomicFile struct {
@@ -127,7 +129,7 @@ func run(curationPath, outPath string) error {
 	out := Catalog{
 		Source: cur.Source, Repository: cur.Repository, Commit: cur.Commit,
 		CommitDate: cur.CommitDate, License: cur.License,
-		Files: map[string]string{}, Scenarios: cur.Scenarios,
+		Files: map[string]string{}, Scenarios: cur.Scenarios, Campaigns: cur.Campaigns,
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 
@@ -182,6 +184,15 @@ func run(curationPath, outPath string) error {
 			if !known[g] {
 				return fmt.Errorf("scenario %s references %s, which is not a curated test", s.ID, g)
 			}
+		}
+	}
+	byGUID := map[string]emulation.Test{}
+	for _, t := range out.Tests {
+		byGUID[t.GUID] = t
+	}
+	for _, cp := range out.Campaigns {
+		if err := emulation.CompileCampaign(cp, func(g string) (emulation.Test, bool) { t, ok := byGUID[g]; return t, ok }); err != nil {
+			return fmt.Errorf("campaign %s: %w", cp.ID, err)
 		}
 	}
 

@@ -7,8 +7,10 @@ import (
 
 	"github.com/google/uuid"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/iam"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/remediation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
@@ -35,7 +37,28 @@ func (h *emulationHandlers) catalog(w http.ResponseWriter, r *http.Request) {
 		},
 		"tests":     c.Tests(),
 		"scenarios": c.Scenarios(),
+		"campaigns": c.Campaigns(),
+		// The control catalog's ATT&CK mapping, so the attack-path view can
+		// rank "chain breakers" (which control closes the most chains) in
+		// the browser without a second request.
+		"controls": controlSummaries(),
 	})
+}
+
+// controlSummaries lists each compliance control with the ATT&CK techniques
+// it makes harder and whether it has an automated twin fix.
+func controlSummaries() []map[string]any {
+	templates := remediation.Templates()
+	out := make([]map[string]any, 0)
+	for _, c := range compliance.Catalog() {
+		tpl, ok := templates[c.ID]
+		out = append(out, map[string]any{
+			"id": c.ID, "title": c.Title, "category": c.Category,
+			"severity": c.Severity, "techniques": c.Techniques,
+			"automated": ok && len(tpl.TwinSettings()) > 0,
+		})
+	}
+	return out
 }
 
 func runResponse(run emulation.Run) map[string]any {
@@ -67,6 +90,7 @@ func runResponse(run emulation.Run) map[string]any {
 		"executions":              execs,
 		"verify_fixes":            run.VerifyFixes,
 		"verification":            run.Verification,
+		"chain":                   run.Chain,
 		"created_at":              run.CreatedAt,
 		"finished_at":             run.FinishedAt,
 	}
@@ -83,6 +107,7 @@ type startRunRequest struct {
 	TwinID                    string   `json:"twin_id"`
 	ScenarioID                string   `json:"scenario_id,omitempty"`
 	ScenarioIDs               []string `json:"scenario_ids,omitempty"`
+	CampaignID                string   `json:"campaign_id,omitempty"`
 	TestGUIDs                 []string `json:"test_guids,omitempty"`
 	AuthorisationAcknowledged bool     `json:"authorisation_acknowledged"`
 	VerifyFixes               bool     `json:"verify_fixes,omitempty"`
@@ -105,7 +130,7 @@ func (h *emulationHandlers) start(w http.ResponseWriter, r *http.Request) {
 
 	run, err := h.svc.Start(r.Context(), ac.User.ID, ac.Membership.WorkspaceID,
 		iam.Can(ac.Membership, iam.CapRunEmulation),
-		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, ScenarioIDs: req.ScenarioIDs, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged, VerifyFixes: req.VerifyFixes})
+		appemulation.Request{TwinID: twinID, ScenarioID: req.ScenarioID, ScenarioIDs: req.ScenarioIDs, CampaignID: req.CampaignID, TestGUIDs: req.TestGUIDs, Acknowledged: req.AuthorisationAcknowledged, VerifyFixes: req.VerifyFixes})
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, runResponse(run))

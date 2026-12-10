@@ -201,6 +201,49 @@ test.describe("console interactions", () => {
     await expectNoSeriousViolations(page, "run fix plan");
   });
 
+  test("a campaign run shows the attack path, the facts passed, and chain breakers", async ({ page }) => {
+    const campaign = runs.find((r) => r.scenario_id === "chain-foothold")!;
+    await page.goto(`/emulation/runs/${campaign.id}`);
+    const path = page.getByRole("region", { name: "Attack path" });
+    await expect(path).toBeVisible();
+    // Steps in order with their tactic labels.
+    await expect(path.getByText("Discovery").first()).toBeVisible();
+    await expect(path.getByText("Credential Access").first()).toBeVisible();
+    await expect(path.getByText("Persistence").first()).toBeVisible();
+    // A typed fact produced by one step and consumed by a later one.
+    await expect(path.getByText("hive_path").first()).toBeVisible();
+    await expect(path.getByText("task_command").first()).toBeVisible();
+    await expect(path.getByText("The whole chain ran.")).toBeVisible();
+    // Chain breakers rank the fixes; the explanation opens from the info button.
+    await expect(path.getByRole("heading", { name: "Chain breakers" })).toBeVisible();
+    await expect(path.getByText("LAN Manager password hashes are not stored")).toBeVisible();
+    await page.getByRole("button", { name: "What chain breakers means" }).click();
+    await expect(path.getByText(/only as strong as its weakest link/)).toBeVisible();
+    await expectNoSeriousViolations(page, "attack path (completed)");
+  });
+
+  test("a broken campaign chain says where it stopped and which control broke it", async ({ page }) => {
+    const broken = runs.find((r) => r.scenario_id === "chain-blindspot")!;
+    await page.goto(`/emulation/runs/${broken.id}`);
+    const path = page.getByRole("region", { name: "Attack path" });
+    await expect(path.getByText("The chain stopped here")).toBeVisible();
+    await expect(path.getByText("The chain broke at step 2.")).toBeVisible();
+    await expect(path.getByText("CD-FW-001").first()).toBeVisible();
+    await expect(path.getByText("not reached")).toBeVisible();
+    await expectNoSeriousViolations(page, "attack path (broken)");
+  });
+
+  test("the attack & verify picker offers kill-chain campaigns", async ({ page }) => {
+    await page.goto("/emulation");
+    const picker = page.getByRole("radiogroup", { name: "Kill-chain campaigns" });
+    await expect(picker).toBeVisible();
+    await picker.getByRole("radio", { name: /Foothold to persistence/ }).click();
+    // Picking a campaign shows its ordered steps with step numbers and tactics.
+    await expect(page.getByText("Step · Technique")).toBeVisible();
+    await expect(page.getByText("Credential Access", { exact: false }).first()).toBeVisible();
+    await expectNoSeriousViolations(page, "campaign picker");
+  });
+
   test("machine page shows changes since the last scan, proven fixes undone first", async ({ page }) => {
     await page.goto(`/assets/${assets[0]!.id}`);
     const panel = page.getByRole("region", { name: "Changes since the last scan" });

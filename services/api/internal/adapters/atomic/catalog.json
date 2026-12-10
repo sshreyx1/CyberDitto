@@ -10095,5 +10095,114 @@
         "235b30a2-e5b1-441f-9705-be6231c88ddd"
       ]
     }
+  ],
+  "campaigns": [
+    {
+      "id": "chain-credential-raid",
+      "name": "Credential raid to persistence",
+      "description": "A hands-on-keyboard intruder finds their bearings, copies the credential hives off disk, pins a RunOnce entry to the stolen copy so it survives a reboot, then quietly turns PowerShell logging off. Discovery → credential access → persistence → defense evasion.",
+      "steps": [
+        {
+          "test_guid": "66703791-c902-4560-8770-42b8a91f7667",
+          "tactic": "Discovery",
+          "produces": [
+            {
+              "name": "host_name",
+              "type": "hostname",
+              "pattern": "Host Name:\\s+([A-Za-z0-9.-]+)"
+            }
+          ]
+        },
+        {
+          "test_guid": "5c2571d0-1572-416d-9676-812e64ca9f44",
+          "tactic": "Credential Access",
+          "produces": [
+            {
+              "name": "hive_path",
+              "type": "path",
+              "pattern": "(%temp%\\\\sam)"
+            }
+          ]
+        },
+        {
+          "test_guid": "554cbd88-cde1-4b56-8168-0be552eed9eb",
+          "tactic": "Persistence",
+          "needs": [
+            {
+              "fact": "hive_path",
+              "input": "thing_to_execute"
+            }
+          ]
+        },
+        {
+          "test_guid": "95b25212-91a7-42ff-9613-124aca6845a8",
+          "tactic": "Defense Evasion"
+        }
+      ]
+    },
+    {
+      "id": "chain-rogue-account",
+      "name": "Rogue account scheduled for return",
+      "description": "The intruder lists who is on the box, adds a local account of their own, then schedules a daily task that logs in as that new account — a foothold that comes back every day. Discovery → persistence → persistence (scheduled task).",
+      "steps": [
+        {
+          "test_guid": "80887bec-5a9b-4efc-a81d-f83eb2eb32ab",
+          "tactic": "Discovery"
+        },
+        {
+          "test_guid": "6657864e-0323-4206-9344-ac9cd7265a4f",
+          "tactic": "Persistence",
+          "produces": [
+            {
+              "name": "new_account",
+              "type": "account",
+              "pattern": "net user /add \"?([A-Za-z0-9._-]+)"
+            }
+          ]
+        },
+        {
+          "test_guid": "2e5eac3e-327b-4a88-a0c0-c4057039a8dd",
+          "tactic": "Persistence",
+          "needs": [
+            {
+              "fact": "new_account",
+              "input": "user_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chain-evasion-execution",
+      "name": "Carve out a blind spot, then run",
+      "description": "The intruder enumerates the file system, picks a staging directory and adds it to Defender's exclusions, then runs an encoded PowerShell payload from that now-unscanned location. Discovery → defense evasion → execution.",
+      "steps": [
+        {
+          "test_guid": "0e36303b-6762-4500-b003-127743b80ba6",
+          "tactic": "Discovery",
+          "produces": [
+            {
+              "name": "staging_dir",
+              "type": "path",
+              "pattern": "(%temp%)\\\\T1083"
+            }
+          ]
+        },
+        {
+          "test_guid": "0b19f4ee-de90-4059-88cb-63c800c683ed",
+          "tactic": "Defense Evasion",
+          "needs": [
+            {
+              "fact": "staging_dir",
+              "input": "excluded_folder"
+            }
+          ]
+        },
+        {
+          "test_guid": "fa050f5e-bc75-4230-af73-b6fd7852cd73",
+          "tactic": "Execution"
+        }
+      ]
+    }
   ]
 }

@@ -77,6 +77,31 @@ A run started with **Prove the fixes** (the default in the console) does more th
 
 So the fix script has been tried on a copy of the machine, against real techniques, before anyone runs it on the real one. Controls with no automated fix are listed as manual, never hidden. The fake provider can't do this and says so.
 
+## Kill-chain campaigns
+
+A **campaign** runs curated tests as an ordered chain, the way a real intruder
+works, instead of a flat set (ADR 0027). Each step is an existing pinned test
+that declares the typed **facts** it produces (a dumped hive path, a created
+account name) and the facts it needs. A fact is extracted from the step's own
+output and evidence by a declared regexp, validated against a strict type
+pattern — `path`, `account`, `task`, `service`, `hostname`, none of which may
+contain a space or a shell metacharacter — and passed only as a named
+`input_argument` of a later test, through that test's own `#{input}`
+placeholder. Nothing is ever concatenated into a command, so a fact cannot
+inject one.
+
+A step runs only once the facts it needs exist and no earlier step was blocked.
+If a step is blocked, fails, or does not produce a fact the next step needs,
+the chain stops there; the run page's **attack-path view** shows the steps in
+order with their tactic and outcome, the facts passed between them, and the
+step where the chain broke with the control credited. It also ranks the fixes
+by how many campaigns each one closes ("chain breakers"). A campaign is an
+ordinary run: the same preflight (which validates the whole chain), per-step
+kill switch, and closing revert; **Prove the fixes** re-runs the chain after
+the fixes and reports where it now breaks. Three Windows campaigns ship:
+*Credential raid to persistence*, *Rogue account scheduled for return*, and
+*Carve out a blind spot, then run*.
+
 **Virtualization-based security is not copied.** VBS (memory integrity, Credential Guard) would make the twin start Windows' own hypervisor inside the lab VM at its next boot, which stalls it for longer than any job may run. Those settings are left out of the twin and reported as a gap, and the agent refuses them if a plan or fix carries them. A fix that turns VBS on therefore stays "manual" in a verification.
 
 ## Scanning machines

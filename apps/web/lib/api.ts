@@ -234,6 +234,10 @@ export interface AttackCatalog {
   limits: { max_tests_per_run: number; max_run_seconds: number; max_test_seconds: number };
   tests: CatalogTest[];
   scenarios: Scenario[];
+  /** Ordered kill-chains (docs/adr/0027). Absent on older API builds. */
+  campaigns?: Campaign[];
+  /** The control catalog's ATT&CK mapping, for ranking chain breakers. */
+  controls?: ControlSummary[];
 }
 
 export interface PreflightCheck {
@@ -299,6 +303,8 @@ export interface EmulationRun {
   executions: Execution[];
   verify_fixes?: boolean;
   verification?: Verification | null;
+  /** The computed attack-path for a campaign run (docs/adr/0027); null otherwise. */
+  chain?: ChainReport | null;
   created_at: string;
   finished_at: string | null;
 }
@@ -749,6 +755,8 @@ export const api = {
     scenario_id?: string;
     /** Several scenarios as one run; their tests are joined, up to the per-run limit. */
     scenario_ids?: string[];
+    /** A kill-chain campaign; runs its ordered steps instead of a scenario. */
+    campaign_id?: string;
     test_guids?: string[];
     authorisation_acknowledged: boolean;
     /** Apply the reviewed fixes inside the twin and rerun the same tests. */
@@ -1179,3 +1187,84 @@ export const continuousApi = {
 
   revokeStandingAuthorisation: (id: string) => request<StandingAuthorisation>(`/api/v1/standing-authorisations/${id}/revoke`, { method: "POST" }),
 };
+// ---- Kill-chain campaigns and the attack-path view (docs/adr/0027) --------
+// Appended as one block to ease merging.
+
+/** The kind of value a fact carries; each has a strict validation pattern. */
+export type FactType = "path" | "account" | "task" | "service" | "hostname";
+
+/** A fact a step produces: a name, a type, and the regexp that lifts it out. */
+export interface FactSpec {
+  name: string;
+  type: FactType;
+  pattern: string;
+}
+
+/** Wires a fact produced earlier into a named input argument of a step's test. */
+export interface FactBinding {
+  fact: string;
+  input: string;
+}
+
+export interface CampaignStep {
+  test_guid: string;
+  tactic: string;
+  needs?: FactBinding[];
+  produces?: FactSpec[];
+}
+
+/** An ordered kill-chain of curated tests, pinned in the catalog. */
+export interface Campaign {
+  id: string;
+  name: string;
+  description: string;
+  steps: CampaignStep[];
+}
+
+/** A compliance control with the techniques it covers (for chain breakers). */
+export interface ControlSummary {
+  id: string;
+  title: string;
+  category: string;
+  severity: Severity;
+  techniques: string[];
+  automated: boolean;
+}
+
+/** A fact as shown on the attack-path view. */
+export interface FactValue {
+  name: string;
+  type: FactType;
+  value: string;
+  /** Set when the fact was consumed into this input of the step. */
+  input?: string;
+}
+
+export interface ChainStepReport {
+  index: number;
+  test_guid: string;
+  test_name: string;
+  technique_id: string;
+  tactic: string;
+  outcome: Outcome;
+  after_outcome?: Outcome;
+  /** False for a step the chain never reached (an earlier step broke it). */
+  reached: boolean;
+  consumed: FactValue[];
+  produced: FactValue[];
+  broke_here: boolean;
+  /** Controls whose technique this step uses: the ones that could break it here. */
+  credited_controls?: string[];
+}
+
+/** The computed attack-path for a campaign run. */
+export interface ChainReport {
+  campaign_id: string;
+  name: string;
+  description: string;
+  steps: ChainStepReport[];
+  /** 1-based step where the chain stopped, or 0 if it ran to the end. */
+  broke_at_step: number;
+  broke_reason?: string;
+  completed: boolean;
+}

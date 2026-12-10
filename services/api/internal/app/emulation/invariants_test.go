@@ -275,3 +275,7 @@ func (c stubCatalog) Scenario(id string) (emulation.Scenario, bool) {
 	}
 	return emulation.Scenario{}, false
 }
+func (c stubCatalog) Campaigns() []emulation.Campaign { return nil }
+func (c stubCatalog) Campaign(string) (emulation.Campaign, bool) {
+	return emulation.Campaign{}, false
+}

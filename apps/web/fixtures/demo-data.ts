@@ -356,6 +356,37 @@ export const catalog: AttackCatalog = {
     { id: "defense-evasion", name: "Defense evasion", description: "Turning off host defences.", test_guids: [tests[4]!.guid, tests[7]!.guid] },
     { id: "discovery-broad", name: "Discovery (broad)", description: "Every eligible discovery test, not just the core few.", test_guids: [tests[5]!.guid, tests[6]!.guid, tests[3]!.guid, tests[0]!.guid, tests[2]!.guid] },
   ],
+  campaigns: [
+    {
+      id: "chain-foothold",
+      name: "Foothold to persistence",
+      description: "Discovery -> credential access -> persistence. The intruder reads the box, copies the SAM hive off disk, then pins a scheduled task to the stolen copy so the foothold survives a reboot.",
+      steps: [
+        { test_guid: tests[6]!.guid, tactic: "Discovery", produces: [{ name: "host_name", type: "hostname", pattern: "Host Name:\\s+(\\S+)" }] },
+        { test_guid: tests[1]!.guid, tactic: "Credential Access", produces: [{ name: "hive_path", type: "path", pattern: "(%temp%\\\\sam)" }] },
+        { test_guid: tests[7]!.guid, tactic: "Persistence", needs: [{ fact: "hive_path", input: "task_command" }] },
+      ],
+    },
+    {
+      id: "chain-blindspot",
+      name: "Carve a blind spot, then run",
+      description: "Discovery -> defense evasion -> execution. The intruder enumerates the file system, excludes a staging directory from Defender, then runs an encoded payload from that now-unscanned location.",
+      steps: [
+        { test_guid: tests[6]!.guid, tactic: "Discovery", produces: [{ name: "staging_dir", type: "path", pattern: "(%temp%)" }] },
+        { test_guid: tests[4]!.guid, tactic: "Defense Evasion", needs: [{ fact: "staging_dir", input: "excluded_folder" }] },
+        { test_guid: tests[3]!.guid, tactic: "Execution" },
+      ],
+    },
+  ],
+  controls: [
+    { id: "CD-LSA-002", title: "LAN Manager password hashes are not stored", category: "Credential protection", severity: "high", techniques: ["T1003.002"], automated: true },
+    { id: "CD-LSA-001", title: "LSA runs as a protected process", category: "Credential protection", severity: "high", techniques: ["T1003.001"], automated: true },
+    { id: "CD-FW-001", title: "Windows Firewall is on for every profile", category: "Network", severity: "high", techniques: ["T1562.004"], automated: true },
+    { id: "CD-UAC-001", title: "User Account Control is enabled", category: "Privilege", severity: "high", techniques: ["T1548.002"], automated: true },
+    { id: "CD-LOG-001", title: "PowerShell script block logging is on", category: "Logging", severity: "medium", techniques: ["T1059.001"], automated: true },
+    { id: "CD-AUD-001", title: "Process creation is audited", category: "Logging", severity: "medium", techniques: ["T1053.005", "T1082"], automated: true },
+    { id: "CD-LSA-004", title: "Anonymous enumeration of accounts is blocked", category: "Credential protection", severity: "medium", techniques: ["T1087.001"], automated: false },
+  ],
 };
 
 // A measured twin: 13 of 14 comparable settings matched (synthetic).
@@ -556,9 +587,97 @@ export const runs: EmulationRun[] = [
     created_at: "2026-12-07T08:00:00Z",
     finished_at: "2026-12-07T08:12:00Z",
   },
+  // A kill-chain campaign that ran end to end, with its fixes proven: the
+  // attack-path view shows the facts passed and the chain breakers.
+  {
+    ...runBase,
+    id: id("r", 6),
+    twin_id: twins[0]!.id,
+    scenario_id: "chain-foothold",
+    test_guids: [tests[6]!.guid, tests[1]!.guid, tests[7]!.guid],
+    status: "completed",
+    detail: "all tests attempted; twin reverted",
+    preflight: preflight(true),
+    provider: "qemu",
+    verify_fixes: true,
+    executions: [
+      { ...exec(tests[6]!, "logged", "2026-12-07T13:00:05Z", "logged: 4688 recorded it"), phase: "before" },
+      { ...exec(tests[1]!, "missed", "2026-12-07T13:00:15Z", "missed: the hive copy completed, no alert"), phase: "before" },
+      { ...exec(tests[7]!, "logged", "2026-12-07T13:00:25Z", "logged: the scheduled task was recorded"), phase: "before" },
+      { ...exec(tests[6]!, "logged", "2026-12-07T13:10:05Z"), phase: "after" },
+      { ...exec(tests[1]!, "blocked", "2026-12-07T13:10:15Z", "blocked: LAN Manager hashes are not stored"), phase: "after" },
+      { ...exec(tests[7]!, "detected", "2026-12-07T13:10:25Z"), phase: "after" },
+    ],
+    verification: {
+      status: "completed",
+      detail: "2 of 3 failed controls pass after the fixes",
+      score_before: 51.2,
+      score_after: 78.4,
+      fixes_applied: 3,
+      fixes_failed: 0,
+      controls: [
+        { control_id: "CD-LSA-002", title: "LAN Manager password hashes are not stored", severity: "high", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-AUD-001", title: "Process creation is audited", severity: "medium", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-LSA-004", title: "Anonymous enumeration of accounts is blocked", severity: "medium", automated: false, before: "fail", after: "fail" },
+      ],
+      tests: [
+        { test_guid: tests[6]!.guid, technique_id: "T1082", test_name: tests[6]!.name, before: "logged", after: "logged", improved: false, regressed: false, fixes: [] },
+        { test_guid: tests[1]!.guid, technique_id: "T1003.002", test_name: tests[1]!.name, before: "missed", after: "blocked", improved: true, regressed: false, fixes: ["CD-LSA-002"] },
+        { test_guid: tests[7]!.guid, technique_id: "T1053.005", test_name: tests[7]!.name, before: "logged", after: "detected", improved: true, regressed: false, fixes: ["CD-AUD-001"] },
+      ],
+    },
+    chain: {
+      campaign_id: "chain-foothold",
+      name: "Foothold to persistence",
+      description: "Discovery -> credential access -> persistence.",
+      broke_at_step: 0,
+      completed: true,
+      steps: [
+        { index: 1, test_guid: tests[6]!.guid, test_name: tests[6]!.name, technique_id: "T1082", tactic: "Discovery", outcome: "logged", after_outcome: "logged", reached: true, consumed: [], produced: [{ name: "host_name", type: "hostname", value: "WIN-7KQ3" }], broke_here: false },
+        { index: 2, test_guid: tests[1]!.guid, test_name: tests[1]!.name, technique_id: "T1003.002", tactic: "Credential Access", outcome: "missed", after_outcome: "blocked", reached: true, consumed: [], produced: [{ name: "hive_path", type: "path", value: "%temp%\\sam" }], broke_here: false },
+        { index: 3, test_guid: tests[7]!.guid, test_name: tests[7]!.name, technique_id: "T1053.005", tactic: "Persistence", outcome: "logged", after_outcome: "detected", reached: true, consumed: [{ name: "hive_path", type: "path", value: "%temp%\\sam", input: "task_command" }], produced: [], broke_here: false },
+      ],
+    },
+    created_at: "2026-12-07T13:00:00Z",
+    finished_at: "2026-12-07T13:12:00Z",
+  },
+  // A kill-chain the twin broke in the middle: the attack-path marks where
+  // and credits the control that stopped it.
+  {
+    ...runBase,
+    id: id("r", 7),
+    twin_id: twins[0]!.id,
+    scenario_id: "chain-blindspot",
+    test_guids: [tests[6]!.guid, tests[4]!.guid, tests[3]!.guid],
+    status: "completed",
+    detail: "all tests attempted; twin reverted",
+    preflight: preflight(true),
+    provider: "qemu",
+    executions: [
+      exec(tests[6]!, "logged", "2026-12-06T18:00:05Z", "logged: 4688 recorded it"),
+      exec(tests[4]!, "blocked", "2026-12-06T18:00:15Z", "blocked: the firewall is on for every profile"),
+      exec(tests[3]!, "skipped", "2026-12-06T18:00:25Z", "the chain stopped at an earlier step"),
+    ],
+    chain: {
+      campaign_id: "chain-blindspot",
+      name: "Carve a blind spot, then run",
+      description: "Discovery -> defense evasion -> execution.",
+      broke_at_step: 2,
+      broke_reason: "a control on the twin blocked this step",
+      completed: false,
+      steps: [
+        { index: 1, test_guid: tests[6]!.guid, test_name: tests[6]!.name, technique_id: "T1082", tactic: "Discovery", outcome: "logged", reached: true, consumed: [], produced: [{ name: "staging_dir", type: "path", value: "%temp%" }], broke_here: false },
+        { index: 2, test_guid: tests[4]!.guid, test_name: tests[4]!.name, technique_id: "T1562.004", tactic: "Defense Evasion", outcome: "blocked", reached: true, consumed: [{ name: "staging_dir", type: "path", value: "%temp%", input: "excluded_folder" }], produced: [], broke_here: true, credited_controls: ["CD-FW-001"] },
+        { index: 3, test_guid: tests[3]!.guid, test_name: tests[3]!.name, technique_id: "T1059.001", tactic: "Execution", outcome: "skipped", reached: false, consumed: [], produced: [], broke_here: false },
+      ],
+    },
+    created_at: "2026-12-06T18:00:00Z",
+    finished_at: "2026-12-06T18:01:00Z",
+  },
 ];
 
-remediation.verified = { ...remediation.verified!, run_id: runs[runs.length - 1]!.id, twin_id: runs[runs.length - 1]!.twin_id };
+const credAccessVerifyRun = runs.find((r) => r.verify_fixes && r.scenario_id === "credential-access")!;
+remediation.verified = { ...remediation.verified!, run_id: credAccessVerifyRun.id, twin_id: credAccessVerifyRun.twin_id };
 
 export const twinEvents = [
   { sequence: 1, state: "requested", message: "build requested" },

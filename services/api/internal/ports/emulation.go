@@ -22,6 +22,10 @@ type AttackCatalog interface {
 	Test(guid string) (emulation.Test, bool)
 	Scenarios() []emulation.Scenario
 	Scenario(id string) (emulation.Scenario, bool)
+	// Campaigns are ordered kill-chains built from the curated tests
+	// (docs/adr/0027); a campaign runs as a kind of run.
+	Campaigns() []emulation.Campaign
+	Campaign(id string) (emulation.Campaign, bool)
 }
 
 // ErrTwinBusy: Create refused a running run because another run on the
