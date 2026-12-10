@@ -928,3 +928,157 @@ export const api = {
   passkeyLoginFinish: (credential: PasskeyCredentialJSON) =>
     request<LoginResult>("/api/v1/auth/passkey/finish", { method: "POST", body: JSON.stringify({ credential }) }),
 };
+
+// ---- Continuous validation (docs/adr/0024) ---------------------------------
+// Scan schedules, the fixes a machine's twins proved, and approver-signed
+// standing authorisations for the server to re-run those fixes' proving
+// tests. Kept in one block, apart from `api`, so it merges cleanly.
+
+export type ScanCadence = "daily" | "weekly";
+
+export interface ScanSchedule {
+  id: string;
+  cadence: ScanCadence;
+  /** 0 = Sunday … 6 = Saturday; weekly only. */
+  weekday: number | null;
+  /** "HH:MM", local to `timezone`. */
+  time: string;
+  timezone: string;
+  enabled: boolean;
+  next_run_at: string;
+  last_run_at: string | null;
+  /** "queued", or why no scan was queued the last time it was due. */
+  last_result: string;
+  updated_at: string;
+}
+
+export type ScheduledScanOutcome =
+  | ""
+  | "scan_failed"
+  | "no_change"
+  | "regressed"
+  | "undone_alert"
+  | "retest_started"
+  | "retest_refused"
+  | "not_comparable";
+
+export interface ScheduledScan {
+  scan_id: string;
+  created_at: string;
+  checked_at: string | null;
+  outcome: ScheduledScanOutcome;
+  detail: string;
+  undone_controls: string[];
+  run_id: string | null;
+}
+
+export interface ScanScheduleView {
+  schedulable: boolean;
+  /** Why the machine can't be scanned on a schedule. */
+  reason: string;
+  schedule: ScanSchedule | null;
+  recent: ScheduledScan[];
+}
+
+export interface ProvingTest {
+  guid: string;
+  name: string;
+  technique_id: string;
+  after: Outcome;
+}
+
+export interface ProvenFixCheck {
+  run_id: string;
+  at: string;
+  /** Whether the fix still stopped, caught or recorded the attacks. */
+  held: boolean;
+}
+
+export interface ProvenFix {
+  control_id: string;
+  title: string;
+  /** "attack": an attack was stopped, caught or recorded after the fix; "twin": only the twin's check passed. */
+  proof: "attack" | "twin";
+  tests: ProvingTest[];
+  first_proved_at: string;
+  last_validated_at: string;
+  last_validated_run: string;
+  last_check: ProvenFixCheck | null;
+}
+
+export interface ProvenFixes {
+  fixes: ProvenFix[];
+  twins: { id: string; name: string; state: TwinState; snapshot_id: string }[];
+}
+
+export type StandingPeriod = "day" | "week";
+
+export interface StandingRun {
+  id: string;
+  reason: "regression" | "keep_validating";
+  control_ids: string[];
+  run_id: string | null;
+  detail: string;
+  created_at: string;
+}
+
+export interface StandingAuthorisation {
+  id: string;
+  asset_id: string;
+  twin_id: string;
+  control_ids: string[];
+  test_guids: string[];
+  max_runs: number;
+  period: StandingPeriod;
+  validate_every: StandingPeriod | null;
+  next_validation_at: string | null;
+  statement: string;
+  note: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  active: boolean;
+  runs: StandingRun[];
+}
+
+export interface StandingAuthorisations {
+  authorisations: StandingAuthorisation[];
+  /** What the approver confirms when signing. */
+  statement: string;
+  limits: { max_days: number; max_runs_per_period: number };
+}
+
+export interface NewStandingAuthorisation {
+  asset_id: string;
+  twin_id: string;
+  control_ids: string[];
+  max_runs: number;
+  period: StandingPeriod;
+  /** "" for off. */
+  validate_every: StandingPeriod | "";
+  expires_in_days: number;
+  note: string;
+  authorisation_acknowledged: boolean;
+  password: string;
+}
+
+export const continuousApi = {
+  getScanSchedule: (assetId: string) => request<ScanScheduleView>(`/api/v1/assets/${assetId}/scan-schedule`),
+
+  putScanSchedule: (assetId: string, body: { cadence: ScanCadence; weekday: number | null; time: string; timezone: string; enabled: boolean }) =>
+    request<ScanSchedule>(`/api/v1/assets/${assetId}/scan-schedule`, { method: "PUT", body: JSON.stringify(body) }),
+
+  deleteScanSchedule: (assetId: string) => request<void>(`/api/v1/assets/${assetId}/scan-schedule`, { method: "DELETE" }),
+
+  getProvenFixes: (assetId: string) => request<ProvenFixes>(`/api/v1/assets/${assetId}/proven-fixes`),
+
+  listStandingAuthorisations: (assetId?: string) =>
+    request<StandingAuthorisations>(`/api/v1/standing-authorisations${assetId ? `?asset_id=${encodeURIComponent(assetId)}` : ""}`),
+
+  createStandingAuthorisation: (body: NewStandingAuthorisation) =>
+    request<StandingAuthorisation>("/api/v1/standing-authorisations", { method: "POST", body: JSON.stringify(body) }),
+
+  revokeStandingAuthorisation: (id: string) => request<StandingAuthorisation>(`/api/v1/standing-authorisations/${id}/revoke`, { method: "POST" }),
+};

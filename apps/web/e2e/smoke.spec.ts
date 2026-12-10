@@ -217,6 +217,51 @@ test.describe("console interactions", () => {
     await expect(page.getByRole("region", { name: "Changes since the last scan" }).getByText("2 fixes the twin proved have been undone")).toBeVisible();
   });
 
+  test("machine page schedules scans, trends results and offers a re-test for an undone proven fix", async ({ page }) => {
+    await page.goto(`/assets/${assets[0]!.id}`);
+    const schedule = page.getByRole("region", { name: "Scheduled scans" });
+    await expect(schedule.getByText("Every Monday at 09:00 (Europe/London)")).toBeVisible();
+    const recent = schedule.getByRole("list", { name: "Recent scheduled scans" }).locator(":scope > li");
+    await expect(recent).toHaveCount(2);
+    await expect(recent.nth(0)).toContainText("Proven fix undone");
+
+    const fixes = page.getByRole("region", { name: "Proven fixes and re-tests" });
+    await expect(fixes.getByRole("list", { name: "Proven fixes" }).locator(":scope > li")).toHaveCount(5);
+    await expect(fixes.getByText("The last scheduled scan undid 2 proven fixes")).toBeVisible();
+    await expect(fixes.getByText(/does not cover them/)).toBeVisible();
+    const auth = fixes.getByRole("region", { name: "Standing authorisation: active" });
+    await expect(auth).toContainText("At most 2 runs per week");
+    await expect(auth.getByRole("list", { name: "Runs started under this authorisation" })).toContainText("keep validating");
+    await fixes.getByRole("button", { name: "How standing authorisations work" }).click();
+    await expect(fixes.getByText(/The Copilot can.t create one or start its runs/)).toBeVisible();
+
+    const trend = page.getByRole("region", { name: "Trend" });
+    await expect(trend.getByText("Posture score")).toBeVisible();
+    await expect(trend.getByRole("img", { name: /^Prevented: 0%, 0%/ })).toBeVisible();
+    await expectNoSeriousViolations(page, "continuous validation panels");
+
+    // Re-test now runs exactly the undone fixes' proving attacks, once the statement is acknowledged.
+    await fixes.getByRole("alert").getByRole("button", { name: "Re-test now" }).click();
+    const dialog = page.getByRole("dialog", { name: "Re-test 2 proven fixes" });
+    const attacks = dialog.getByRole("list", { name: "Attacks to run" }).locator(":scope > li");
+    await expect(attacks).toHaveCount(2);
+    await expect(attacks.nth(0)).toContainText("Dump LSASS with a signed helper");
+    await expect(attacks.nth(1)).toContainText("Enumerate local users");
+    const start = dialog.getByRole("button", { name: "Run preflight and start" });
+    await expect(start).toBeDisabled();
+    await dialog.getByRole("checkbox", { name: "I acknowledge the authorisation statement" }).click();
+    await expect(start).toBeEnabled();
+    await expectNoSeriousViolations(page, "re-test dialog");
+  });
+
+  test("a machine whose scans were uploaded can't be scanned on a schedule", async ({ page }) => {
+    await page.goto(`/assets/${assets[1]!.id}`);
+    const schedule = page.getByRole("region", { name: "Scheduled scans" });
+    await expect(schedule.getByText("Can't scan on a schedule: upload a new scan")).toBeVisible();
+    await expect(schedule.getByText(/Every scan of this machine was uploaded/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Proven fixes and re-tests" }).getByText("No fix proved on a twin of this machine yet")).toBeVisible();
+  });
+
   test("Copilot stays hidden while it is turned off", async ({ page }) => {
     await page.goto("/overview");
     await expect(page.getByText("Top gaps")).toBeVisible();

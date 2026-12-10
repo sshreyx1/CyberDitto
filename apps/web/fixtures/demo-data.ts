@@ -644,3 +644,119 @@ export const copilotApprovals: CopilotApproval[] = [
     authorisation_statement: catalog.authorisation_statement,
   },
 ];
+
+// ---- Continuous validation (docs/adr/0024) ---------------------------------
+// lab-ws-01's weekly scan schedule, the fixes its twin proved in the verify
+// run, and a standing authorisation that covers only the UAC fixes: the
+// latest scheduled scan undid two fixes it does not cover, so they are only
+// flagged and an approver is offered "Re-test now".
+import type { ProvenFixes, ScanScheduleView, StandingAuthorisations } from "../lib/api";
+
+const verifyRun = runs.find((r) => r.verify_fixes)!;
+const provingTest = (t: (typeof tests)[number], after: "blocked" | "detected" | "logged") => ({ guid: t.guid, name: t.name, technique_id: t.technique_id, after });
+const provenAt = verifyRun.finished_at!;
+const proven = (control_id: string, title: string, proof: "attack" | "twin", provingTests: ReturnType<typeof provingTest>[]) => ({
+  control_id,
+  title,
+  proof,
+  tests: provingTests,
+  first_proved_at: provenAt,
+  last_validated_at: provenAt,
+  last_validated_run: verifyRun.id,
+  last_check: null,
+});
+
+export const provenFixes: ProvenFixes = {
+  fixes: [
+    proven("CD-LSA-001", "LSA runs as a protected process", "attack", [provingTest(tests[0]!, "blocked")]),
+    proven("CD-UAC-001", "User Account Control is on", "attack", [provingTest(tests[2]!, "detected")]),
+    proven("CD-UAC-002", "Elevation prompts use the secure desktop", "attack", [provingTest(tests[2]!, "detected")]),
+    proven("CD-LOG-001", "PowerShell script block logging is on", "attack", [provingTest(tests[5]!, "logged")]),
+    proven("CD-SMB-002", "The SMB server requires signing", "twin", []),
+  ],
+  twins: twins.filter((t) => t.snapshot_id === snapshots[0]!.id || t.snapshot_id === snapshots[1]!.id).map((t) => ({ id: t.id, name: t.name, state: t.state, snapshot_id: t.snapshot_id })),
+};
+
+export const scanSchedule: ScanScheduleView = {
+  schedulable: true,
+  reason: "",
+  schedule: {
+    id: id("ss", 1),
+    cadence: "weekly",
+    weekday: 1,
+    time: "09:00",
+    timezone: "Europe/London",
+    enabled: true,
+    next_run_at: "2026-12-14T09:00:00Z",
+    last_run_at: "2026-12-07T09:00:00Z",
+    last_result: "queued",
+    updated_at: "2026-11-20T09:00:00Z",
+  },
+  recent: [
+    {
+      scan_id: id("sq", 2),
+      created_at: "2026-12-07T09:00:00Z",
+      checked_at: "2026-12-07T09:31:00Z",
+      outcome: "undone_alert",
+      detail: "2 fixes the twin proved were undone: CD-LSA-001, CD-LOG-001. No standing authorisation covers them: an approver can re-test now.",
+      undone_controls: ["CD-LSA-001", "CD-LOG-001"],
+      run_id: null,
+    },
+    {
+      scan_id: id("sq", 1),
+      created_at: "2026-11-30T09:00:00Z",
+      checked_at: "2026-11-30T09:04:00Z",
+      outcome: "no_change",
+      detail: "No setting got worse since the previous scan.",
+      undone_controls: [],
+      run_id: null,
+    },
+  ],
+};
+
+/** A machine whose scans were all uploaded: nothing can scan it on a schedule. */
+export const uploadOnlySchedule: ScanScheduleView = {
+  schedulable: false,
+  reason: "Every scan of this machine was uploaded. Scheduled scans use Scan this PC, so they only work for a machine scanned that way.",
+  schedule: null,
+  recent: [],
+};
+
+const STANDING_STATEMENT =
+  "I am an approver for this workspace. I authorise CyberDitto to re-run, without asking me again, only the listed catalog tests that proved these fixes, only on the named twin in its isolated lab, through the normal preflight, at most the stated number of times per period, until this authorisation expires or is revoked.";
+
+export const standingAuthorisations: StandingAuthorisations = {
+  statement: STANDING_STATEMENT,
+  limits: { max_days: 90, max_runs_per_period: 10 },
+  authorisations: [
+    {
+      id: id("sa", 1),
+      asset_id: assets[0]!.id,
+      twin_id: twins[0]!.id,
+      control_ids: ["CD-UAC-001", "CD-UAC-002"],
+      test_guids: [tests[2]!.guid],
+      max_runs: 2,
+      period: "week",
+      validate_every: "week",
+      next_validation_at: "2026-12-14T08:15:00Z",
+      statement: STANDING_STATEMENT,
+      note: "Keep the UAC fixes honest while the Windows update ring changes.",
+      created_by: me.user_id,
+      created_at: "2026-12-07T08:15:00Z",
+      expires_at: "2027-01-06T08:15:00Z",
+      revoked_at: null,
+      revoked_by: null,
+      active: true,
+      runs: [
+        {
+          id: id("sr", 1),
+          reason: "keep_validating",
+          control_ids: ["CD-UAC-001", "CD-UAC-002"],
+          run_id: null,
+          detail: "Not started: the twin was busy with another run. It is tried again at the next interval.",
+          created_at: "2026-12-07T08:15:30Z",
+        },
+      ],
+    },
+  ],
+};

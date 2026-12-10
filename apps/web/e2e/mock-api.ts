@@ -87,6 +87,9 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
         if (seg[2] === "snapshots") return json(route, { snapshots: empty ? [] : data.snapshots });
         // Only lab-ws-01 has assessments, as in the demo.
         if (seg[2] === "assessments") return json(route, { assessments: empty || seg[1] !== data.assets[0]!.id ? [] : data.assessments });
+        // Continuous validation: only lab-ws-01 is scanned by "Scan this PC".
+        if (seg[2] === "scan-schedule") return json(route, seg[1] === data.assets[0]!.id ? data.scanSchedule : data.uploadOnlySchedule);
+        if (seg[2] === "proven-fixes") return json(route, seg[1] === data.assets[0]!.id ? data.provenFixes : { fixes: [], twins: [] });
         return json(route, data.assets.find((a) => a.id === seg[1]) ?? data.assets[0]);
       case "assessments":
         if (seg.length === 1) return json(route, { assessments: empty ? [] : data.assessments });
@@ -94,6 +97,11 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
         if (seg[2] === "remediation") return json(route, data.remediation);
         if (seg[2] === "diff") return json(route, seg[1] === data.driftDiff.after.id ? data.driftDiff : data.diff);
         return json(route, data.latestAssessment);
+      case "standing-authorisations":
+        return json(route, {
+          ...data.standingAuthorisations,
+          authorisations: data.standingAuthorisations.authorisations.filter((a) => a.asset_id === url.searchParams.get("asset_id")),
+        });
       case "attack":
         return json(route, data.catalog);
       case "runs":
