@@ -9,6 +9,7 @@ import { api, ApiError, type Assessment, type EmulationRun, type GapsResult, typ
 import { formatScore, newestFirst } from "@/lib/format";
 import { TWIN_BUILD_STATES } from "@/lib/status";
 import { AddMachineChoices, useScanStatus } from "./scan-actions";
+import { announceWork } from "@/lib/background";
 
 type StepState = "done" | "current" | "waiting" | "working";
 
@@ -99,6 +100,7 @@ export function Journey({
     setBuilding(true);
     try {
       await api.createTwin(latest.snapshot_id);
+      announceWork();
       onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Could not start the twin.");

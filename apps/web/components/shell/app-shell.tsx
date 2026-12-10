@@ -12,7 +12,7 @@ import { visibleNav, type Features } from "./nav";
 import { ShellContext, useCrumbState } from "./shell-context";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
-import { ScanWatcher } from "./scan-watcher";
+import { BackgroundWatcher } from "./background-watcher";
 import { WelcomeGuide } from "./welcome-guide";
 import { Topbar } from "./topbar";
 
@@ -161,7 +161,7 @@ export function AppShell({
         <CommandPalette features={features} open={paletteOpen} onOpenChange={setPaletteOpen} onOpenShortcuts={() => setShortcutsOpen(true)} onLogout={onLogout} />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <WelcomeGuide />
-        <ScanWatcher />
+        <BackgroundWatcher />
         <Toaster theme={resolved} />
       </TooltipProvider>
     </ShellContext.Provider>

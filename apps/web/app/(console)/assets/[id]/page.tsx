@@ -35,6 +35,7 @@ import { IdText, Page, PageHeader } from "@/components/page";
 import { EnrolPanel, ScanProgress, ScanThisPC, useScanStatus } from "@/components/scan-actions";
 import { announceScan, useMachineScan } from "@/lib/scans";
 import { useCrumb } from "@/components/shell/shell-context";
+import { announceWork } from "@/lib/background";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
 
@@ -123,6 +124,7 @@ export default function AssetDetailPage() {
     setError(null);
     try {
       await api.createTwin(snapshotId);
+      announceWork();
       router.push("/twins");
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Could not build a twin.");

@@ -35,6 +35,7 @@ import { RunStatusPill } from "@/lib/status";
 import { OutcomeSummary } from "@/components/outcome-summary";
 import { Page, PageHeader } from "@/components/page";
 import { AttackWarning } from "@/components/shell/authorised-notice";
+import { announceWork } from "@/lib/background";
 
 function ReadyItem({ ok, children, pending }: { ok: boolean; pending?: boolean; children: ReactNode }) {
   return (
@@ -114,6 +115,7 @@ export default function EmulationPage() {
     try {
       const pick = scenarioIds.length === 1 ? { scenario_id: scenarioIds[0] } : { scenario_ids: scenarioIds };
       const run = await api.startRun({ twin_id: twinId, ...pick, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
+      announceWork();
       router.push(`/emulation/runs/${run.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail || err.message : "Could not start the run.");

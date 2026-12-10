@@ -15,6 +15,7 @@ import {
 } from "@cyberditto/ui";
 import { api, ApiError, type Asset, type SnapshotSummary } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { announceWork } from "@/lib/background";
 
 const STEPS = ["Asset", "Snapshot", "Review"] as const;
 
@@ -126,6 +127,7 @@ export function TwinBuilder({ open, onOpenChange, onBuilt }: { open: boolean; on
     setError(null);
     try {
       await api.createTwin(snapshotId);
+      announceWork();
       onBuilt();
       reset(false);
     } catch (err) {
