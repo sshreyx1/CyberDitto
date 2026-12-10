@@ -28,3 +28,63 @@ CyberDitto's own code is all rights reserved (see `LICENSE`). It includes or der
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
+
+## MITRE ATT&CK
+
+`apps/web/lib/data/attack-groups.json` contains group names, aliases, shortened descriptions, URLs, tactic and technique names and group-to-technique relationships extracted from MITRE ATT&CK® Enterprise v20.1 ([mitre-attack/attack-stix-data](https://github.com/mitre-attack/attack-stix-data), tag `v20.1`, commit `f59b03ecf828579d5f9e93683ce25b7e2e5fd9d7`, `enterprise-attack/enterprise-attack.json` SHA-256 `539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5`) by `scripts/attack-data/extract_attack_groups.py`. `apps/web/lib/data/d3fend.json` and `apps/web/lib/attack.ts` also reproduce ATT&CK technique IDs, tactic membership and names.
+
+    © 2026 The MITRE Corporation. This work is reproduced and distributed with
+    the permission of The MITRE Corporation.
+
+    LICENSE
+
+    The MITRE Corporation (MITRE) hereby grants you a non-exclusive,
+    royalty-free license to use ATT&CK® for research, development, and
+    commercial purposes. Any copy you make for such purposes is authorized
+    provided that you reproduce MITRE's copyright designation and this license
+    in any such copy.
+
+    DISCLAIMERS
+
+    MITRE does not claim ATT&CK enumerates all possibilities for the types of
+    actions and behaviors documented as part of its adversary model and
+    framework of techniques. Using the information contained within ATT&CK to
+    address or cover full categories of techniques will not guarantee full
+    defensive coverage as there may be undisclosed techniques or variations on
+    existing techniques not documented by ATT&CK.
+
+    ALL DOCUMENTS AND THE INFORMATION CONTAINED THEREIN ARE PROVIDED ON AN "AS
+    IS" BASIS AND THE CONTRIBUTOR, THE ORGANIZATION HE/SHE REPRESENTS OR IS
+    SPONSORED BY (IF ANY), THE MITRE CORPORATION, ITS BOARD OF TRUSTEES,
+    OFFICERS, AGENTS, AND EMPLOYEES, DISCLAIM ALL WARRANTIES, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE
+    INFORMATION THEREIN WILL NOT INFRINGE ANY RIGHTS OR ANY IMPLIED WARRANTIES
+    OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+
+MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation. Terms of use: https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
+## MITRE D3FEND
+
+`apps/web/lib/data/d3fend.json` contains D3FEND technique IDs, names, tactics and URLs, and pairs from D3FEND's ATT&CK mapping, taken from the D3FEND ontology 1.6.0 (`https://d3fend.mitre.org/ontologies/d3fend.json`, SHA-256 `e1546d432c6aa64d45b62dd9e9484b0774ae84de7ff3605ff9dd4e20278957bf`) and D3FEND's mapping API by `scripts/attack-data/extract_d3fend.py`. Which D3FEND technique each CyberDitto control implements is CyberDitto's own labelling, not MITRE's.
+
+    MIT License
+
+    Copyright (c) 2022 The MITRE Corporation
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.

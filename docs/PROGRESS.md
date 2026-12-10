@@ -3,7 +3,7 @@
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
 **Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). The phase branches are all merged into `main`; later work lands on `main` directly (see "Session 2026-12-08 (evening)"). What is still not built is listed under "Next action".
-**Last updated:** 2026-12-10.
+**Last updated:** 2026-12-11.
 
 ## Phase 0 checklist
 
@@ -355,6 +355,14 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
 - **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
+### Session 2026-12-11
+
+- **Threat groups (roadmap item 8):** Coverage map has a Threat groups tab (`/attack/groups`): each MITRE ATT&CK 20.1 group with the share of its techniques the catalog can test, the share tested on the chosen machine's twins and the weakest result per technique; a group page puts its techniques on the matrix and "Run the tests for this group's techniques" preselects them on Attack & verify (an approver starts the run, within the run limit). Labelled as technique overlap, not an emulation. Data pinned and hashed (ADR 0024, `scripts/attack-data/`).
+- **Tests to run next (item 9):** a run page panel with deterministic, rule-based suggestions (variants of blocked techniques, untested techniques behind failed controls, follow-on tactics), each with a reason; one click preselects them on Attack & verify, which now accepts picked tests (`?tests=…&source=…`).
+- **D3FEND and exports (item 10):** fixes in the run fix plan and the remediation view say which D3FEND 1.6.0 technique they implement and, where D3FEND agrees, which ATT&CK technique it counters. Both places export a JSON proof pack with SHA-256 hashes (per run, or per proven fix) and Markdown / Jira CSV issue text; nothing is sent anywhere.
+- **Found:** ATT&CK 20.1 retired T1562.001, T1562.004 and T1562.010 (now T1685, T1686, T1689), which CD-AV-001, CD-FW-001 and CD-PSV-001 still link; the catalog uses the new IDs, so those controls don't match the catalog's tests for them. Not changed here.
+- **Verified:** web typecheck, lint, production build and the full smoke suite (both themes, axe) with new tests; Go compliance tests including a drift test for the D3FEND file. **Not verified:** the views against a real API and real twin runs (fixtures only); Jira's CSV importer and GitHub with the exported files.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -362,4 +370,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
+6. Attack-validation roadmap items 3 to 7 in `docs/research-attack-validation.md` (8 to 10 are done), starting with replaying detection rules against the twin's own events. Relink CD-AV-001, CD-FW-001 and CD-PSV-001 to the ATT&CK 20.1 IDs (T1685, T1686, T1689).
