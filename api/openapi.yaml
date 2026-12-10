@@ -970,6 +970,144 @@ paths:
           description: Aborted (or the final status, if it finished while stopping).
         "409":
           description: The run is not running.
+  /api/v1/baselines/templates:
+    get:
+      operationId: getBaselineTemplates
+      summary: The reviewed fixes and presets a baseline can be built from, and the upload limits (ADR 0024).
+      responses:
+        "200":
+          description: "{fixes, presets, limits: {max_upload_bytes, max_settings}}."
+  /api/v1/baselines:
+    get:
+      operationId: getBaselines
+      summary: Proposed baselines in the workspace.
+      responses:
+        "200":
+          description: "{baselines: [...]}, each with its typed settings, not-applied entries, lint notes, SHA-256 and status."
+    post:
+      operationId: postBaselines
+      summary: Propose a baseline from fix templates or an uploaded declarative file (requires twins:manage). Files are parsed, never run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, source]
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                source:
+                  type: string
+                  enum: [templates, upload]
+                control_ids:
+                  type: array
+                  items:
+                    type: string
+                  description: For source=templates, the reviewed fixes to include.
+                filename:
+                  type: string
+                  description: For source=upload; .json, .yaml, .yml, .pol or .csv.
+                content_base64:
+                  type: string
+                  description: For source=upload; the file, at most 256 KiB once decoded.
+      responses:
+        "201":
+          description: Stored. Template baselines are ready; uploads wait for an approver.
+        "400":
+          description: Missing name or no fixes picked.
+        "422":
+          description: The file was refused, or nothing in it maps to a typed setting (the body lists not_applied).
+  /api/v1/baselines/{id}:
+    get:
+      operationId: getBaseline
+      summary: One proposed baseline.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The baseline.
+        "404":
+          description: Not found.
+  /api/v1/baselines/{id}/approve:
+    post:
+      operationId: postBaselineApprove
+      summary: Approve an uploaded baseline for twin testing (requires emulation:run and the approver flag).
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sha256]
+              properties:
+                sha256:
+                  type: string
+                  description: The SHA-256 the approver reviewed; it must match the stored file.
+      responses:
+        "200":
+          description: Approved.
+        "403":
+          description: Not an approver.
+        "409":
+          description: Not waiting for approval, or the SHA-256 does not match.
+  /api/v1/baselines/{id}/validations:
+    post:
+      operationId: postBaselineValidation
+      summary: Test the baseline on a twin (requires emulation:run). Starts a fix-verifying run whose fix set is the baseline.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [twin_id, authorisation_acknowledged]
+              properties:
+                twin_id:
+                  type: string
+                  format: uuid
+                scenario_ids:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                authorisation_acknowledged:
+                  type: boolean
+      responses:
+        "201":
+          description: The run started; its result is at /api/v1/baselines/validations/{run_id}.
+        "409":
+          description: The baseline needs approval, or the twin is busy.
+        "422":
+          description: Preflight refused the run (the body is the refused run, which is still recorded).
+  /api/v1/baselines/validations:
+    get:
+      operationId: getBaselineValidations
+      summary: Baseline tests in the workspace, newest first, with their verdicts.
+      responses:
+        "200":
+          description: "{validations: [...]}."
+  /api/v1/baselines/validations/{run_id}:
+    get:
+      operationId: getBaselineValidation
+      summary: One baseline test, with its report (go, no_go, inconclusive or pending), the baseline and the run.
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The baseline test.
+        "404":
+          description: Not found.
   /api/v1/twins:
     post:
       operationId: postTwins

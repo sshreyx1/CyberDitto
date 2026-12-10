@@ -79,6 +79,31 @@ So the fix script has been tried on a copy of the machine, against real techniqu
 
 **Virtualization-based security is not copied.** VBS (memory integrity, Credential Guard) would make the twin start Windows' own hypervisor inside the lab VM at its next boot, which stalls it for longer than any job may run. Those settings are left out of the twin and reported as a gap, and the agent refuses them if a plan or fix carries them. A fix that turns VBS on therefore stays "manual" in a verification.
 
+## Testing a baseline
+
+**Attack & verify → Test a baseline** answers a question before roll-out: "if we apply this baseline, what breaks?" ([ADR 0024](adr/0024-baseline-validation.md)).
+
+1. **Propose a baseline.** Pick CyberDitto's reviewed fixes (or a preset such as all high-severity fixes), or upload a declarative file:
+   - a CyberDitto baseline in JSON or YAML;
+   - a Group Policy `registry.pol`;
+   - an `audit.csv` audit policy backup.
+
+   The server reads the file and never runs it. Each entry becomes one typed twin setting: a registry value, an audit subcategory, a Defender preference or ASR rule, a service start type, a firewall profile, or a password policy value. Anything else is listed as **not applied**, with the reason, and never sent to a twin. Scripts, programs, archives and security templates are refused.
+2. **Approve it** (uploads only). An approver reviews the parsed settings and approves that exact file, identified by its SHA-256.
+3. **Test it on a twin.** The test is an attack run with the same preflight, limits and kill switch as any other run:
+   1. It attacks the twin as copied.
+   2. It reverts the twin, applies the baseline's settings, and assesses the twin again.
+   3. It attacks again, then reverts.
+
+   The attacks always include the **regression pack**: the attacks that proved earlier fixes on a twin of the same snapshot. You can add scenarios on top.
+4. **Read the result.** The result page shows:
+   - every check the baseline touched or changed, before and after;
+   - every attack's outcome, before and after;
+   - what the baseline broke: a proven fix undone, a passing check that now fails, an attack that did better;
+   - a **go / no-go / inconclusive** verdict.
+
+The fake provider can't apply settings, so a test on it is reported as inconclusive and no outcomes are invented.
+
 ## Scanning machines
 
 - **Scan this PC** is one click. The scan is queued (`scan_requests`) and runs in the background: leaving the page doesn't stop it, the machine's page shows its progress, and the console notifies you when it finishes or fails. It runs `bin/collector.exe` through Windows' elevation prompt, so the person at the PC has to approve it. When the API runs on Windows the API runs it; when the API runs in a container (minikube), the scan helper on the host does (`scripts/k8s-local.sh helper`), authenticated by `CD_SCAN_HELPER_KEY` and reaching only the loopback API. It is only offered to someone signed in to the console, never to an API token. Turn it off with `CD_LOCAL_SCAN=false`. If it can't run, the console offers the one-command route below for the same PC.

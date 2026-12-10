@@ -3,7 +3,7 @@
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
 **Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). The phase branches are all merged into `main`; later work lands on `main` directly (see "Session 2026-12-08 (evening)"). What is still not built is listed under "Next action".
-**Last updated:** 2026-12-10.
+**Last updated:** 2026-12-11.
 
 ## Phase 0 checklist
 
@@ -355,6 +355,21 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
 - **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
+### Session 2026-12-11: test a baseline before roll-out
+
+- **Roadmap item 7** ([ADR 0024](adr/0024-baseline-validation.md)): **Attack & verify → Test a baseline**.
+  - A baseline is either reviewed fix templates or an uploaded declarative file (CyberDitto JSON or YAML, GPO `registry.pol`, `audit.csv`). It is parsed into the lab agent's typed settings only; anything else is listed as not applied.
+  - An approver approves an uploaded file by its SHA-256.
+  - The test is a fix-verifying run: the baseline is its fix set, and its tests are the regression pack (attacks that proved earlier fixes on the same snapshot) plus any chosen scenarios.
+  - The result page shows each check before and after, each attack before and after, what the baseline broke, and a go / no-go / inconclusive verdict.
+  - New: migration 0023 (`baselines`, `baseline_validations`, with row-level security), and the `/api/v1/baselines` routes.
+- **Verified:**
+  - API unit and handler tests (go, no-go, the fake provider giving inconclusive, refusals, approval);
+  - the Postgres integration suite on a throwaway container, with migrate up, then down and up again;
+  - web typecheck, lint and build;
+  - smoke tests, including axe in both themes.
+- **Not verified:** a baseline test on a real QEMU twin. The fake provider reports it as inconclusive by design.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -362,4 +377,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
+6. Attack-validation roadmap items 3 to 6 and 8 to 10 (item 7 is done, ADR 0024) in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
