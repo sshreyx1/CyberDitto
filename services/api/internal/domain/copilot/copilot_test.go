@@ -156,3 +156,26 @@ func TestValidateProposal(t *testing.T) {
 		t.Fatal("decided approval can be decided again")
 	}
 }
+
+func TestValidateCitationsExpandsRangesAndLists(t *testing.T) {
+	ev := []Evidence{{ID: "E1"}, {ID: "E2"}, {ID: "E3"}, {ID: "E4"}, {ID: "E5"}}
+	cases := []struct{ in, want string }{
+		{"see [E2-E4].", "see [E2][E3][E4]."},
+		{"see [E2–4].", "see [E2][E3][E4]."},
+		{"see [E1, E5].", "see [E1][E5]."},
+		{"see [E4-E7].", "see [E4][E5][unverified][unverified]."},
+		{"see [E5-E2].", "see [unverified]."},
+		{"see [E1-E99].", "see [unverified]."},
+		{"plain [E3] stays", "plain [E3] stays"},
+	}
+	for _, tc := range cases {
+		got, _ := ValidateCitations(tc.in, ev)
+		if got != tc.want {
+			t.Errorf("ValidateCitations(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	_, check := ValidateCitations("[E2-E4]", ev)
+	if len(check.Valid) != 3 {
+		t.Errorf("a range should count each cited item: valid = %v", check.Valid)
+	}
+}

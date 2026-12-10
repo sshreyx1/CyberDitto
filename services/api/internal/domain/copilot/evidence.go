@@ -68,10 +68,57 @@ type CitationCheck struct {
 	Invalid []string
 }
 
+// reGroup matches a citation group a model may write instead of single
+// citations: a range [E2-E7] (also with an en dash, or [E2-7]) or a list
+// [E2, E5; E9].
+var reGroup = regexp.MustCompile(`\[\s*E\d+(?:\s*[-–—,;]\s*E?\d+)+\s*\]`)
+var reGroupPart = regexp.MustCompile(`([-–—,;]?)\s*E?(\d+)`)
+
+// maxRange caps how many citations one range may expand to, so a typo
+// like [E1-E9999] can't flood an answer.
+const maxRange = 20
+
+// expandCitations rewrites citation groups as single citations,
+// [E2-E4] → [E2][E3][E4], so each one is checked on its own. A range
+// that runs backwards or is too long becomes [unverified].
+func expandCitations(answer string) string {
+	return reGroup.ReplaceAllStringFunc(answer, func(m string) string {
+		var ids []int
+		for _, p := range reGroupPart.FindAllStringSubmatch(m, -1) {
+			var n int
+			fmt.Sscanf(p[2], "%d", &n)
+			if p[1] == "-" || p[1] == "–" || p[1] == "—" {
+				if len(ids) == 0 {
+					return "[unverified]"
+				}
+				from := ids[len(ids)-1]
+				if n < from || n-from > maxRange {
+					return "[unverified]"
+				}
+				for i := from + 1; i <= n; i++ {
+					ids = append(ids, i)
+				}
+				continue
+			}
+			ids = append(ids, n)
+		}
+		if len(ids) > maxRange {
+			return "[unverified]"
+		}
+		var b strings.Builder
+		for _, id := range ids {
+			fmt.Fprintf(&b, "[E%d]", id)
+		}
+		return b.String()
+	})
+}
+
 // ValidateCitations replaces any [E#] that isn't in evidence with
 // [unverified] — a model can't invent a source — and reports which
-// citations were valid and which weren't.
+// citations were valid and which weren't. Ranges and lists ([E2-E7],
+// [E2, E5]) are expanded first, so each cited item is checked.
 func ValidateCitations(answer string, evidence []Evidence) (string, CitationCheck) {
+	answer = expandCitations(answer)
 	known := map[string]bool{}
 	for _, e := range evidence {
 		known[e.ID] = true
