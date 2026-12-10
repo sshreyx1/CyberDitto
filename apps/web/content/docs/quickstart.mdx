@@ -55,7 +55,7 @@ This runs the Go API on `:8080` and the console on `:3000`. Open [localhost:3000
 
 The home page walks through the rest: scan, build the twin, see what's weak, attack the twin and prove the fixes, fix the real machine.
 
-- **This PC:** press **Scan this PC**. Windows asks once for permission (the scan needs administrator rights to read security policy, audit settings and AppLocker), then the snapshot is stored and checked straight away. The collector only reads.
+- **This PC:** press **Scan this PC**. Windows asks once for permission (the scan needs administrator rights to read security policy and audit settings, and to sign the snapshot with this machine's key), then the snapshot is stored and checked straight away. The collector only reads.
 - **Another machine:** press **Get the command**. You get one PowerShell line, valid for 24 hours, that downloads the collector from your server, scans and uploads. Its token can only upload scans.
 - **By hand:** the collector also runs on its own, and its file can be uploaded on the machine's page:
 
@@ -63,7 +63,10 @@ The home page walks through the rest: scan, build the twin, see what's weak, att
 cd services/collector
 go run ./cmd/collector --dry-run                                   # shows exactly what would be read
 go run ./cmd/collector --consent --pseudonymise --output snapshot.json
+go run ./cmd/collector --consent --elevate --output snapshot.json  # asks Windows for administrator rights first
 ```
+
+Without administrator rights, `security.policy` and `audit.policy` are marked "needs an elevated run" and the snapshot is not signed. An elevated run creates the machine's signing key in `%ProgramData%\CyberDitto\collector-key` on first use. The machine page shows each snapshot as **verified**, **unsigned** or **key changed** (signed by a different key than this machine's first signed snapshot).
 
 `task build:collector` builds `bin/collector.exe`, which the two buttons use. With the `fake` provider you can also build twins and start runs: every test is recorded as **not executed**, because no VM exists to run it in. The fake provider never invents an outcome.
 

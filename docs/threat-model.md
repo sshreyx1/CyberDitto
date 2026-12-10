@@ -25,6 +25,7 @@ CyberDitto holds configuration data about real machines and can execute attack t
 - Attack execution restricted to `TWIN` targets by the type system (no code path accepts an `ASSET`); `destructive` risk tier hard-blocked in code, not config.
 - Catalog pinned to a verified commit SHA; twin agent only executes signed catalog entries or signed remediation plans — no arbitrary-exec RPC.
 - Append-only, hash-chained audit log for every mutating action.
+- Collector snapshots are signed with a per-machine Ed25519 key that only administrators on that machine can read. A snapshot whose signature does not verify is refused. The first signed snapshot pins the machine's key, and a snapshot signed by a different key is flagged in the console (`docs/adr/0021`).
 - LLM tool results treated as untrusted data; mutating tools always produce a human-gated `ApprovalRequest`; redaction/pseudonymisation before anything leaves the host; AI off by default.
 
 ## Known gaps at this stage (Phase 0)
