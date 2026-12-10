@@ -12,6 +12,7 @@ import (
 
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	appcontinuous "github.com/sshreyx1/cyberditto/services/api/internal/app/continuous"
 	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
@@ -74,6 +75,9 @@ type Deps struct {
 	// LoginThrottle counts failed sign-ins across replicas; nil keeps the
 	// count in this process only.
 	LoginThrottle ports.LoginThrottle
+	// Continuous runs scan schedules and standing re-test authorisations
+	// (docs/adr/0026); nil: those routes answer 404.
+	Continuous *appcontinuous.Service
 }
 
 // NewRouter builds the control-plane's HTTP routes.
@@ -203,9 +207,11 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/copilot/approvals/{id}/deny", decideRun(cp.deny))
 
 	// Public detection rules replayed on a run's evidence, and time to
-	// alert (docs/adr/0024).
+	// alert (docs/adr/0025).
 	dh := newDetectionHandlers(deps.Emulation)
 	mux.Handle("GET /api/v1/runs/{id}/detections", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(dh.forRun)))
+	// Scan schedules, proven fixes and standing authorisations.
+	registerContinuousRoutes(mux, deps)
 
 	var handler http.Handler = mux
 	handler = sessionAuth(deps.IAM, deps.Secure)(handler)

@@ -563,3 +563,48 @@ async function route(request: Request): Promise<Response> {
 }
 
 export const handlers = [http.all(`${DEMO_API_BASE}/api/v1/*`, ({ request }) => route(request))];
+
+// ---- Continuous validation (docs/adr/0026) ---------------------------------
+// Scan schedules, proven fixes and standing authorisations. Kept in memory
+// for the tab: a schedule can be changed or paused, an authorisation
+// revoked; signing one needs a real install (a password and an approver).
+const continuousBase = `${DEMO_API_BASE}/api/v1`;
+let demoSchedule = structuredClone(seed.scanSchedule);
+let demoAuths = structuredClone(seed.standingAuthorisations);
+const isDemoMachine = (assetId: string) => assetId === seed.assets[0]!.id;
+
+handlers.unshift(
+  http.get(`${continuousBase}/assets/:id/scan-schedule`, ({ params }) =>
+    json(isDemoMachine(String(params.id)) ? demoSchedule : seed.uploadOnlySchedule),
+  ),
+  http.put(`${continuousBase}/assets/:id/scan-schedule`, async ({ params, request }) => {
+    if (!isDemoMachine(String(params.id))) return problem(409, "Conflict", seed.uploadOnlySchedule.reason);
+    const body = (await request.json()) as { cadence: "daily" | "weekly"; weekday: number | null; time: string; timezone: string; enabled: boolean };
+    const base = demoSchedule.schedule ?? seed.scanSchedule.schedule!;
+    demoSchedule = { ...demoSchedule, schedule: { ...base, ...body, weekday: body.cadence === "weekly" ? body.weekday : null, updated_at: new Date().toISOString() } };
+    return json(demoSchedule.schedule);
+  }),
+  http.delete(`${continuousBase}/assets/:id/scan-schedule`, () => {
+    demoSchedule = { ...demoSchedule, schedule: null };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${continuousBase}/assets/:id/proven-fixes`, ({ params }) =>
+    json(isDemoMachine(String(params.id)) ? seed.provenFixes : { fixes: [], twins: [] }),
+  ),
+  http.get(`${continuousBase}/standing-authorisations`, ({ request }) => {
+    const assetId = new URL(request.url).searchParams.get("asset_id");
+    return json({ ...demoAuths, authorisations: demoAuths.authorisations.filter((a) => !assetId || a.asset_id === assetId) });
+  }),
+  http.post(`${continuousBase}/standing-authorisations`, () =>
+    problem(422, NOT_IN_DEMO, "Signing a standing authorisation needs a real install: it checks your password and that you are an approver."),
+  ),
+  http.post(`${continuousBase}/standing-authorisations/:id/revoke`, ({ params }) => {
+    const now = new Date().toISOString();
+    demoAuths = {
+      ...demoAuths,
+      authorisations: demoAuths.authorisations.map((a) => (a.id === params.id ? { ...a, active: false, revoked_at: now, revoked_by: seed.me.user_id } : a)),
+    };
+    const a = demoAuths.authorisations.find((x) => x.id === params.id);
+    return a ? json(a) : problem(404, "Not Found");
+  }),
+);

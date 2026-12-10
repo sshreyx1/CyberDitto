@@ -40,6 +40,9 @@ import { announceScan, useMachineScan } from "@/lib/scans";
 import { useCrumb, useShell } from "@/components/shell/shell-context";
 import { announceWork } from "@/lib/background";
 import { DriftPanel } from "@/components/drift-panel";
+import { MachineTrend } from "@/components/machine-trend";
+import { ScanSchedulePanel } from "@/components/scan-schedule-panel";
+import { StandingAuthorisationPanel } from "@/components/standing-authorisation-panel";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
 
@@ -287,6 +290,9 @@ export default function AssetDetailPage() {
 
       <div className="grid gap-4">
         {!error && <DriftPanel assetId={id} history={historyLoaded ? history : null} snapshots={snapshots} />}
+        {!error && <MachineTrend history={historyLoaded ? history : null} snapshots={snapshots} />}
+        {!error && <StandingAuthorisationPanel assetId={id} me={me} />}
+        {!error && <ScanSchedulePanel assetId={id} canEdit={!!me && me.role !== "viewer"} />}
 
         <Panel aria-labelledby="snapshots-h">
           <PanelHeader

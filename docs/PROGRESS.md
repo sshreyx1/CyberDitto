@@ -368,6 +368,14 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Time to alert (VECTR-style):** first alert source and seconds from the test's start for blocked and detected attacks; median and "caught by" on the run page. Missing timestamps are said, not estimated.
 - **Agent:** events now carry the fields the rules need (`EventRecord.fields`, ≤ 8 KiB each, no account names); older evidence falls back to the summaries, flagged as possibly truncated.
 - **Verified:** Go build/vet/test (api, lab; lab also with `GOOS=windows vet`), real SigmaHQ rules against synthetic twin-shaped events, web typecheck, lint, build and the smoke suite including axe. **Not verified:** on a real twin (the new agent fields, Defender EventData names, and which rules fire on the real scenario tests). Rebuild the golden image's agent to get the full fields.
+### Session 2026-12-11: continuous validation (roadmap item 6, ADR 0026)
+
+- **Scheduled scans:** a per-machine daily or weekly schedule (machine page) queues the same read-only scan as "Scan this PC". A machine scanned only by upload says it can't be scheduled. Each scheduled scan is compared with the one before. A worker tick runs once a minute, in the worker role.
+- **Standing authorisations:** an approver signs one per machine, with their password (one twin, server-pinned proving tests of chosen fixes, ≤ 10 runs a day or week, ≤ 90 days, optional keep-validating interval). It is audited and revocable. Under it the server re-tests an undone fix through the normal preflight and kill switch. Without one, the machine page alerts and offers an approver "Re-test now".
+- **Trend:** posture score and prevention, alerting and visibility rates across runs, and "last validated" per proven fix.
+- Migration 0022.
+- **Verified:** Go unit tests; the Postgres integration suite on a throwaway container (migrate up, down one, up); web typecheck, lint, build and smoke tests (axe, both themes).
+- **Not verified:** a scheduled scan through the real helper and its elevation prompt; a server-started re-test on a real twin.
 
 ## Next action
 
@@ -378,3 +386,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
 6. Attack-validation roadmap items 3 to 7 in `docs/research-attack-validation.md` (8 to 10 are done), starting with replaying detection rules against the twin's own events. Relink CD-AV-001, CD-FW-001 and CD-PSV-001 to the ATT&CK 20.1 IDs (T1685, T1686, T1689).
 6. Attack-validation roadmap items 4 to 10 in `docs/research-attack-validation.md` (item 3, detection-rule replay, is done; check which rules fire on a real twin run).
+6. Attack-validation roadmap items 3 to 5 and 7 to 10 in `docs/research-attack-validation.md` (item 6 is done), starting with replaying detection rules against the twin's own events.

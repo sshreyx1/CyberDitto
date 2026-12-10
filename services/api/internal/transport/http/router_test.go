@@ -15,6 +15,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/webauthn"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	appcontinuous "github.com/sshreyx1/cyberditto/services/api/internal/app/continuous"
 	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
@@ -62,17 +63,24 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 	if err != nil {
 		panic(err)
 	}
+	iamSvc := appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(apiTokens).WithPasskeys(fake.NewPasskeyRepo(), rp)
+	scanQueue := fake.NewScanQueue()
+	scansSvc := &appscans.Service{Queue: scanQueue, Assets: assetsSvc, Assessments: assessmentsSvc}
 	return Deps{
-		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(apiTokens).WithPasskeys(fake.NewPasskeyRepo(), rp),
-		Assets:         assetsSvc,
-		Twins:          twinsSvc,
-		Assessments:    assessmentsSvc,
-		Emulation:      emulationSvc,
-		Gaps:           gaps,
-		Remediation:    remediationSvc,
-		Reports:        appreports.NewService(gaps, assetRepo, audit),
-		Copilot:        copilotSvc,
-		Scans:          &appscans.Service{Queue: fake.NewScanQueue(), Assets: assetsSvc, Assessments: assessmentsSvc},
+		IAM:         iamSvc,
+		Assets:      assetsSvc,
+		Twins:       twinsSvc,
+		Assessments: assessmentsSvc,
+		Emulation:   emulationSvc,
+		Gaps:        gaps,
+		Remediation: remediationSvc,
+		Reports:     appreports.NewService(gaps, assetRepo, audit),
+		Copilot:     copilotSvc,
+		Scans:       scansSvc,
+		Continuous: &appcontinuous.Service{
+			Repo: fake.NewContinuousRepo(scanQueue), Scans: scansSvc, Assets: assetRepo, Assessments: assessmentsSvc,
+			Twins: twinRepo, Runs: runRepo, Starter: emulationSvc, Members: iamSvc, Audit: audit,
+		},
 		Secure:         false,
 		AllowedOrigins: []string{"http://localhost:3000"},
 	}, iamRepo

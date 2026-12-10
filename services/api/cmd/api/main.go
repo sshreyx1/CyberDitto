@@ -38,6 +38,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/webauthn"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	appcontinuous "github.com/sshreyx1/cyberditto/services/api/internal/app/continuous"
 	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
 	appemulation "github.com/sshreyx1/cyberditto/services/api/internal/app/emulation"
 	appgaps "github.com/sshreyx1/cyberditto/services/api/internal/app/gaps"
@@ -190,6 +191,12 @@ func main() {
 		Logger:        logger,
 	}
 
+	// Scan schedules and standing re-test authorisations (docs/adr/0026).
+	continuousSvc := &appcontinuous.Service{
+		Repo: postgres.NewContinuousRepo(pool), Scans: scansSvc, Assets: assetRepo, Assessments: assessmentsSvc,
+		Twins: twinRepo, Runs: runRepo, Starter: emulationSvc, Members: iamSvc, Audit: auditRepo, Logger: logger,
+	}
+
 	router := transporthttp.NewRouter(transporthttp.Deps{
 		IAM:            iamSvc,
 		Assets:         assetsSvc,
@@ -209,6 +216,7 @@ func main() {
 		ThisPCURL:      strings.TrimRight(os.Getenv("CD_THIS_PC_URL"), "/"),
 		Ready:          pool.Ping,
 		LoginThrottle:  postgres.NewLoginThrottle(pool),
+		Continuous:     continuousSvc,
 	})
 
 	if !runHTTP {
@@ -249,7 +257,12 @@ func main() {
 			Grace:       time.Duration(envInt("CD_WORKER_GRACE_SECONDS", 30)) * time.Second,
 			Logger:      logger,
 		}
-		go func() { w.Run(stop); close(workerDone) }()
+		// Scheduled scans, their checks and "keep validating" re-runs. Due
+		// rows are claimed in the database, so every worker can tick.
+		scheduler := &appjobs.Periodic{Name: "continuous-validation", Every: time.Minute, Tick: continuousSvc.Tick, Logger: logger}
+		schedulerDone := make(chan struct{})
+		go func() { scheduler.Run(stop); close(schedulerDone) }()
+		go func() { w.Run(stop); <-schedulerDone; close(workerDone) }()
 	} else {
 		close(workerDone)
 	}
