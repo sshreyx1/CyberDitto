@@ -9,6 +9,8 @@ import { buildFixPlan, VERDICT_TEXT, type AttackRow, type Counter, type Verdict 
 import { OutcomePill } from "@/lib/status";
 import { saveBlob, plural } from "@/lib/format";
 import { DetectionHint } from "@/components/detection-hint";
+import { D3fendLabel } from "@/components/d3fend-label";
+import { ProofExportButtons } from "@/components/proof-export";
 
 const VERDICT_TONE: Record<Verdict, string> = {
   fixed: "border-blocked/40",
@@ -21,7 +23,7 @@ const VERDICT_TONE: Record<Verdict, string> = {
   no_fix: "border-missed/30",
 };
 
-function CounterChip({ c, credited }: { c: Counter; credited: boolean }) {
+function CounterChip({ c, credited, attack }: { c: Counter; credited: boolean; attack: string }) {
   const state =
     c.after === "pass" && c.before === "fail"
       ? { text: "turned on by this run", cls: "text-blocked" }
@@ -43,6 +45,7 @@ function CounterChip({ c, credited }: { c: Counter; credited: boolean }) {
           credited
         </Badge>
       )}
+      <D3fendLabel controlId={c.controlId} attack={attack} className="basis-full" />
     </li>
   );
 }
@@ -74,7 +77,7 @@ function Row({ r, controls }: { r: AttackRow; controls?: EmulationRun["verificat
               <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-faint">Settings that aim to stop it</p>
               <ul className="space-y-1">
                 {prevent.map((c) => (
-                  <CounterChip key={c.controlId} c={c} credited={r.creditedTo.includes(c.controlId)} />
+                  <CounterChip key={c.controlId} c={c} credited={r.creditedTo.includes(c.controlId)} attack={r.techniqueId} />
                 ))}
               </ul>
             </div>
@@ -84,7 +87,7 @@ function Row({ r, controls }: { r: AttackRow; controls?: EmulationRun["verificat
               <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-faint">Log sources that record it</p>
               <ul className="space-y-1">
                 {see.map((c) => (
-                  <CounterChip key={c.controlId} c={c} credited={r.creditedTo.includes(c.controlId)} />
+                  <CounterChip key={c.controlId} c={c} credited={r.creditedTo.includes(c.controlId)} attack={r.techniqueId} />
                 ))}
               </ul>
             </div>
@@ -207,6 +210,7 @@ export function RunFixPlan({ run }: { run: EmulationRun }) {
           </Link>
         </p>
       </div>
+      <ProofExportButtons run={run} assessment={assessment} plan={plan} fixPlan={fp} onlyProven={fp.verified} className="border-t border-line px-4 py-2.5" />
     </Panel>
   );
 }

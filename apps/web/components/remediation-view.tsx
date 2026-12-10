@@ -7,6 +7,8 @@ import { Badge, Button, Callout, cn, EmptyState, ErrorNotice, Segmented, Skeleto
 import { api, ApiError, type FixProof, type RemediationFix, type RemediationPlan } from "@/lib/api";
 import { formatDateTime, saveBlob } from "@/lib/format";
 import { OutcomePill } from "@/lib/status";
+import { D3fendLabel } from "@/components/d3fend-label";
+import { FixProofButton, RemediationExportButtons } from "@/components/proof-export";
 
 type Scope = "proven" | "all";
 
@@ -47,7 +49,7 @@ function ProofTag({ proof }: { proof: FixProof }) {
   );
 }
 
-function FixItem({ f, muted }: { f: RemediationFix; muted?: boolean }) {
+function FixItem({ f, muted, action }: { f: RemediationFix; muted?: boolean; action?: ReactNode }) {
   return (
     <li className={cn("px-4 py-3", muted && "opacity-70")}>
       <div className="flex flex-wrap items-center gap-2">
@@ -58,8 +60,10 @@ function FixItem({ f, muted }: { f: RemediationFix; muted?: boolean }) {
             reboot required
           </Badge>
         )}
+        {action && <span className="ml-auto">{action}</span>}
       </div>
       <p className="mt-0.5 font-mono text-2xs text-subtle">{f.control_id}</p>
+      <D3fendLabel controlId={f.control_id} attack={f.attacks.length ? f.attacks.map((a) => a.technique_id) : undefined} className="mt-0.5" />
       {f.attacks.length > 0 && (
         <ul className="mt-2 space-y-1">
           {f.attacks.map((a) => (
@@ -167,6 +171,7 @@ export function RemediationView({ assessmentId }: { assessmentId: string }) {
           {busy ? "Preparing..." : `Download ${plan.filename}`}
         </Button>
       </div>
+      <RemediationExportButtons assessmentId={assessmentId} plan={plan} onlyProven={scope === "proven"} />
       {error && <ErrorNotice>{error}</ErrorNotice>}
 
       <section aria-labelledby="auto-h">
@@ -181,7 +186,11 @@ export function RemediationView({ assessmentId }: { assessmentId: string }) {
         ) : (
           <ul className="divide-y divide-line rounded-lg border border-line">
             {plan.automated.map((f) => (
-              <FixItem key={f.control_id} f={f} />
+              <FixItem
+                key={f.control_id}
+                f={f}
+                action={f.proof === "attack" || f.proof === "twin" ? <FixProofButton assessmentId={assessmentId} plan={plan} controlId={f.control_id} /> : undefined}
+              />
             ))}
           </ul>
         )}
@@ -217,6 +226,7 @@ export function RemediationView({ assessmentId }: { assessmentId: string }) {
                   <span className="text-sm text-fg">{m.title}</span>
                 </div>
                 <p className="mt-1 text-xs text-subtle">{m.remediation}</p>
+                <D3fendLabel controlId={m.control_id} className="mt-1" />
               </li>
             ))}
           </ul>
