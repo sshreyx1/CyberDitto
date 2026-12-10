@@ -17,6 +17,7 @@ import {
   ErrorNotice,
   Field,
   Input,
+  Label,
   NativeSelect,
   Panel,
   PanelHeader,
@@ -668,22 +669,45 @@ function Tokens() {
           title="New read-only token"
           description="For the MCP server and scripts: it can read posture data and nothing else. It can't start runs, change settings or ask Ditto."
         />
-        <form onSubmit={onCreate} className="grid gap-3 p-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
-          <Field label="Name" hint="What it's for, e.g. claude-desktop-mcp">
-            {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />}
-          </Field>
-          <Field label="Expires after">
-            {(ids) => (
-              <NativeSelect id={ids.id} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                {EXPIRY.map((x) => (
-                  <option key={x.days} value={x.days}>
-                    {x.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </Field>
-          <Button type="submit" variant="primary" loading={busy} leadingIcon={<KeyRound />}>
+        {/* Labels, controls and the name's hint each share a grid row, so
+            the input, the select and the button sit on one line with the
+            hint beneath the input. Below sm it stacks in reading order. */}
+        <form
+          onSubmit={onCreate}
+          className="grid grid-cols-1 gap-y-1.5 p-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:grid-rows-[auto_auto_auto] sm:gap-x-3"
+        >
+          <Label htmlFor="newtok-name" className="sm:col-start-1 sm:row-start-1">
+            Name
+          </Label>
+          <Input
+            id="newtok-name"
+            aria-describedby="newtok-name-hint"
+            className="sm:col-start-1 sm:row-start-2"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={80}
+          />
+          <p id="newtok-name-hint" className="text-xs text-subtle sm:col-start-1 sm:row-start-3">
+            What it&apos;s for, e.g. claude-desktop-mcp
+          </p>
+          <Label htmlFor="newtok-expiry" className="mt-2 sm:col-start-2 sm:row-start-1 sm:mt-0">
+            Expires after
+          </Label>
+          <NativeSelect id="newtok-expiry" className="sm:col-start-2 sm:row-start-2" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            {EXPIRY.map((x) => (
+              <option key={x.days} value={x.days}>
+                {x.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            leadingIcon={<KeyRound />}
+            className="mt-3 w-full sm:col-start-3 sm:row-start-2 sm:mt-0 sm:w-auto"
+          >
             Create token
           </Button>
         </form>
