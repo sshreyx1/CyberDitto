@@ -355,6 +355,15 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
 - **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
+### Session 2026-12-11: continuous validation (roadmap item 6, ADR 0024)
+
+- **Scheduled scans:** a per-machine daily or weekly schedule (machine page) queues the same read-only scan as "Scan this PC". A machine scanned only by upload says it can't be scheduled. Each scheduled scan is compared with the one before. A worker tick runs once a minute, in the worker role.
+- **Standing authorisations:** an approver signs one per machine, with their password (one twin, server-pinned proving tests of chosen fixes, ≤ 10 runs a day or week, ≤ 90 days, optional keep-validating interval). It is audited and revocable. Under it the server re-tests an undone fix through the normal preflight and kill switch. Without one, the machine page alerts and offers an approver "Re-test now".
+- **Trend:** posture score and prevention, alerting and visibility rates across runs, and "last validated" per proven fix.
+- Migration 0022.
+- **Verified:** Go unit tests; the Postgres integration suite on a throwaway container (migrate up, down one, up); web typecheck, lint, build and smoke tests (axe, both themes).
+- **Not verified:** a scheduled scan through the real helper and its elevation prompt; a server-started re-test on a real twin.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -362,4 +371,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
+6. Attack-validation roadmap items 3 to 5 and 7 to 10 in `docs/research-attack-validation.md` (item 6 is done), starting with replaying detection rules against the twin's own events.

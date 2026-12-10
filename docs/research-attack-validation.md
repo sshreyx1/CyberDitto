@@ -30,7 +30,12 @@ LLM agents that write and run free-form commands, credential brute force, extern
 3. **Replay detection rules against the twin's own events** (medium). Evaluate pinned SigmaHQ rules (check the Detection Rule License first) on the events captured for each test, to say "this rule would have fired on your twin".
 4. **Kill-chain campaigns** (large). Ordered chains in the pinned catalog where each step declares the facts it needs and produces (typed, validated, never free text in a command); the report shows where the chain broke and which control broke it.
 5. **Attack-path view and fix ranking by chains closed** (medium, after 4).
-6. **Partly done (2026-12-10): drift and undone proven fixes.** The machine page compares each scan with the one before and flags a fix the twin proved that has been undone, naming the attacks it had stopped; Home and a notification raise it. Still to do: scheduled re-collection and an automatic re-run of the fix's proving tests. Read-only re-collection on a schedule, diff against the last snapshot, and re-run a fix's proving tests under an approver-signed standing schedule when its setting regresses.
+6. **Done (2026-12-11): drift, scheduled scans and standing re-tests** (ADR 0024).
+   - **Drift (2026-12-10).** The machine page compares each scan with the one before and flags a fix the twin proved that has been undone, naming the attacks it had stopped. Home and a notification raise it too.
+   - **Scheduled scans.** A machine scanned with "Scan this PC" can be re-scanned daily or weekly. The read-only collector runs and the person at the PC approves its prompt. A machine whose scans were uploaded says it can't be scheduled.
+   - **Standing authorisations.** An approver can sign one per machine: one twin, the proving tests of chosen proven fixes (pinned by the server), at most 10 runs a day or week, at most 90 days, password re-checked, audited and revocable. Under it, when a scheduled scan undoes a covered fix, the server re-runs exactly those tests on the twin through the normal preflight and kill switch. It can also re-run them on a timer ("keep validating").
+   - **Without one,** an undone fix is flagged and an approver gets "Re-test now".
+   - **Trend.** The machine page charts posture score and prevention, alerting and visibility rates across runs, with a "last validated" time per proven fix.
 7. **Validate a proposed baseline in the twin before rollout** (medium).
 8. **Threat-actor coverage views** (small to medium), labelled as technique overlap, not actor emulation, from a pinned ATT&CK release.
 9. **"Next best test" from the catalog** (medium), rule-based first; output is test IDs only, started by an approver.

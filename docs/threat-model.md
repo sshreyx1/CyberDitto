@@ -26,6 +26,12 @@ CyberDitto holds configuration data about real machines and can execute attack t
 - Catalog pinned to a verified commit SHA; twin agent only executes signed catalog entries or signed remediation plans — no arbitrary-exec RPC.
 - Append-only, hash-chained audit log for every mutating action.
 - Collector snapshots are signed with a per-machine Ed25519 key that only administrators on that machine can read. A snapshot whose signature does not verify is refused. The first signed snapshot pins the machine's key, and a snapshot signed by a different key is flagged in the console (`docs/adr/0023`).
+- Server-started re-tests exist only under an approver-signed standing authorisation (`docs/adr/0024`):
+  - Scope: one machine's twin and the proving tests the server pinned, at most 10 runs a day or week, at most 90 days.
+  - Signing re-checks the password; the scope can't be widened after signing (column-level grants).
+  - Each run re-checks that the signer is still an approver, then goes through the ordinary preflight and kill switch.
+  - Signing, revoking and every start or refusal are audited. The copilot has no path to any of it.
+  - Scheduled scans reuse the read-only collector, and the person at the PC still approves each prompt.
 - LLM tool results treated as untrusted data; mutating tools always produce a human-gated `ApprovalRequest`; redaction/pseudonymisation before anything leaves the host; AI off by default.
 
 ## Known gaps at this stage (Phase 0)
