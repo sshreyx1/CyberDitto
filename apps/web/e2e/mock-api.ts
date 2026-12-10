@@ -37,6 +37,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
 
     if (path === "/auth/setup-status") return json(route, { initialized: true });
     if (path === "/me") return json(route, data.me);
+    if (path === "/me/passkeys" && method === "GET") return json(route, { passkeys: [] });
     if (path === "/invites/lookup") return problem(route, 404, "Not Found");
     if (opts.failing) return problem(route, 500, "Internal Server Error");
 

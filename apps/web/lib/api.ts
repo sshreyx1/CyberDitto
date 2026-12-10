@@ -545,6 +545,29 @@ export interface ApiToken {
   revoked_at: string | null;
 }
 
+export interface Passkey {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+// WebAuthn options and credentials as JSON: binary fields are base64url
+// strings (lib/passkeys.ts converts them for navigator.credentials).
+export interface PasskeyOptionsJSON {
+  publicKey: Record<string, unknown>;
+  mediation?: string;
+}
+
+export interface PasskeyCredentialJSON {
+  id: string;
+  rawId: string;
+  type: string;
+  authenticatorAttachment?: string | null;
+  clientExtensionResults: Record<string, unknown>;
+  response: Record<string, unknown>;
+}
+
 // Parses a text/event-stream body into events. Every data line the API
 // sends is a single JSON value.
 async function readSSE(body: ReadableStream<Uint8Array>, onEvent: (e: CopilotEvent) => void): Promise<void> {
@@ -836,4 +859,20 @@ export const api = {
 
   acceptInvite: (token: string, password: string) =>
     request<unknown>("/api/v1/invites/accept", { method: "POST", body: JSON.stringify({ token, password }) }),
+
+  // Passkeys (WebAuthn, docs/adr/0021-passkeys.md). lib/passkeys.ts runs
+  // the browser side; these are the raw calls.
+  listPasskeys: () => request<{ passkeys: Passkey[] }>("/api/v1/me/passkeys"),
+
+  passkeyRegisterBegin: () => request<PasskeyOptionsJSON>("/api/v1/me/passkeys/register/begin", { method: "POST" }),
+
+  passkeyRegisterFinish: (name: string, credential: PasskeyCredentialJSON) =>
+    request<Passkey>("/api/v1/me/passkeys/register/finish", { method: "POST", body: JSON.stringify({ name, credential }) }),
+
+  deletePasskey: (id: string) => request<void>(`/api/v1/me/passkeys/${id}`, { method: "DELETE" }),
+
+  passkeyLoginBegin: () => request<PasskeyOptionsJSON>("/api/v1/auth/passkey/begin", { method: "POST" }),
+
+  passkeyLoginFinish: (credential: PasskeyCredentialJSON) =>
+    request<LoginResult>("/api/v1/auth/passkey/finish", { method: "POST", body: JSON.stringify({ credential }) }),
 };

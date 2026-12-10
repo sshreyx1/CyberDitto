@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { KeyRound, Link2, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { Fingerprint, KeyRound, Link2, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
 import {
   Badge,
   Button,
@@ -34,8 +34,9 @@ import {
   TR,
   toast,
 } from "@cyberditto/ui";
-import { api, ApiError, type ApiToken, type Invite, type Member, type Role } from "@/lib/api";
+import { api, ApiError, type ApiToken, type Invite, type Member, type Passkey, type Role } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
+import { passkeyCancelled, passkeysSupported, registerPasskey } from "@/lib/passkeys";
 import { Page, PageHeader } from "@/components/page";
 import { useShell } from "@/components/shell/shell-context";
 
@@ -155,7 +156,160 @@ function Account() {
           </Button>
         </form>
       </Panel>
+      <Passkeys />
     </div>
+  );
+}
+
+// ---- passkeys --------------------------------------------------------------
+
+const noSubscribe = () => () => {};
+
+function Passkeys() {
+  const supported = useSyncExternalStore(noSubscribe, passkeysSupported, () => false);
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Passkey | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setPasskeys((await api.listPasskeys()).passkeys);
+    } catch (err) {
+      setPasskeys([]);
+      setError(message(err, "Could not load your passkeys."));
+    }
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount; state is set after the request resolves
+    void load();
+  }, [load]);
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const pk = await registerPasskey(name.trim());
+      setName("");
+      toast.success("Passkey added", { description: `You can now sign in with “${pk.name}” instead of your password.` });
+      void load();
+    } catch (err) {
+      if (!passkeyCancelled(err)) setError(message(err, "Could not add the passkey."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel aria-labelledby="pk-h" className="lg:col-span-2">
+      <PanelHeader
+        id="pk-h"
+        title="Passkeys"
+        description="Sign in with your device's fingerprint, face, PIN or a security key instead of your password. Your password keeps working."
+      />
+      <form onSubmit={onAdd} className="grid gap-3 px-4 pb-4 sm:grid-cols-[1fr_auto] sm:items-end">
+        <Field label="Name" hint="Which device or key it is, e.g. Work laptop">
+          {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" />}
+        </Field>
+        <Button type="submit" variant="primary" loading={busy} disabled={!supported} leadingIcon={<Fingerprint />}>
+          Add passkey
+        </Button>
+      </form>
+      {!supported && (
+        <div className="px-4 pb-4">
+          <Callout>This browser can&apos;t create passkeys. Use a current browser on a device with a screen lock, or a security key.</Callout>
+        </div>
+      )}
+      {error && (
+        <div className="px-4 pb-4">
+          <ErrorNotice>{error}</ErrorNotice>
+        </div>
+      )}
+      {passkeys === null ? (
+        <SkeletonRows rows={2} />
+      ) : passkeys.length === 0 ? (
+        <EmptyState icon={<Fingerprint />} title="No passkeys yet" description="Add one above to sign in without typing your password." />
+      ) : (
+        <TableContainer>
+          <Table>
+            <THead>
+              <TR>
+                <TH>Name</TH>
+                <TH className="w-32">Added</TH>
+                <TH className="w-32">Last used</TH>
+                <TH className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TH>
+              </TR>
+            </THead>
+            <TBody>
+              {passkeys.map((p) => (
+                <TR key={p.id}>
+                  <TD className="text-fg">{p.name}</TD>
+                  <TD className="text-muted" title={formatDateTime(p.created_at)}>
+                    {formatRelative(p.created_at)}
+                  </TD>
+                  <TD className="text-muted" title={p.last_used_at ? formatDateTime(p.last_used_at) : undefined}>
+                    {p.last_used_at ? formatRelative(p.last_used_at) : "never"}
+                  </TD>
+                  <TD className="text-right">
+                    <Button size="sm" variant="ghost" aria-label={`Remove passkey ${p.name}`} onClick={() => setRemoving(p)}>
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </TableContainer>
+      )}
+      <RemovePasskeyDialog passkey={removing} onClose={() => setRemoving(null)} onRemoved={load} />
+    </Panel>
+  );
+}
+
+function RemovePasskeyDialog({ passkey, onClose, onRemoved }: { passkey: Passkey | null; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function onRemove() {
+    if (!passkey) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deletePasskey(passkey.id);
+      toast.success(`Passkey “${passkey.name}” removed`);
+      onRemoved();
+      onClose();
+    } catch (err) {
+      setError(message(err, "Could not remove the passkey."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={passkey !== null} onOpenChange={(o) => !o && !busy && (setError(null), onClose())}>
+      <DialogContent>
+        <DialogHeader
+          title={`Remove passkey “${passkey?.name ?? ""}”?`}
+          description="You can no longer sign in with it here. Your password and your other passkeys keep working. Also delete it from the device or password manager that holds it."
+        />
+        {error && (
+          <div className="px-5 pb-2">
+            <ErrorNotice>{error}</ErrorNotice>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={onRemove} loading={busy} leadingIcon={<Trash2 />}>
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
