@@ -68,6 +68,14 @@ var authzRoutes = []routeCase{
 	{http.MethodPost, "/api/v1/copilot/threads/{id}/messages", iam.CapUseCopilot},
 	{http.MethodPost, "/api/v1/copilot/approvals/{id}/approve", iam.CapRunEmulation},
 	{http.MethodPost, "/api/v1/copilot/approvals/{id}/deny", iam.CapRunEmulation},
+	{http.MethodGet, "/api/v1/baselines/templates", iam.CapViewEmulation},
+	{http.MethodGet, "/api/v1/baselines", iam.CapViewEmulation},
+	{http.MethodPost, "/api/v1/baselines", iam.CapManageTwins},
+	{http.MethodGet, "/api/v1/baselines/{id}", iam.CapViewEmulation},
+	{http.MethodPost, "/api/v1/baselines/{id}/approve", iam.CapRunEmulation},
+	{http.MethodPost, "/api/v1/baselines/{id}/validations", iam.CapRunEmulation},
+	{http.MethodGet, "/api/v1/baselines/validations", iam.CapViewEmulation},
+	{http.MethodGet, "/api/v1/baselines/validations/{id}", iam.CapViewEmulation},
 }
 
 // TestAuthZMatrix is the HTTP-level "every route × every role" matrix

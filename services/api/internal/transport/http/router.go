@@ -202,6 +202,20 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/copilot/approvals/{id}/approve", decideRun(cp.approve))
 	mux.Handle("POST /api/v1/copilot/approvals/{id}/deny", decideRun(cp.deny))
 
+	// "Test a baseline" (docs/adr/0024). Proposing one (templates or an
+	// upload, parsed and checked, never executed) needs twins:manage;
+	// approving an upload and applying a baseline to a twin need the same
+	// approver-gated emulation:run as any other run.
+	bl := &baselineHandlers{svc: deps.Emulation}
+	mux.Handle("GET /api/v1/baselines/templates", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(bl.templates)))
+	mux.Handle("GET /api/v1/baselines", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(bl.list)))
+	mux.Handle("POST /api/v1/baselines", requireCapability(iam.CapManageTwins)(http.HandlerFunc(bl.create)))
+	mux.Handle("GET /api/v1/baselines/{id}", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(bl.get)))
+	mux.Handle("POST /api/v1/baselines/{id}/approve", requireCapability(iam.CapRunEmulation)(http.HandlerFunc(bl.approve)))
+	mux.Handle("POST /api/v1/baselines/{id}/validations", requireCapability(iam.CapRunEmulation)(http.HandlerFunc(bl.validate)))
+	mux.Handle("GET /api/v1/baselines/validations", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(bl.listValidations)))
+	mux.Handle("GET /api/v1/baselines/validations/{run_id}", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(bl.getValidation)))
+
 	var handler http.Handler = mux
 	handler = sessionAuth(deps.IAM, deps.Secure)(handler)
 	handler = csrfOriginCheck(deps.AllowedOrigins)(handler)

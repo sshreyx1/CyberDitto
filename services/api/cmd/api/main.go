@@ -150,7 +150,7 @@ func main() {
 		slog.Error("attack catalog failed verification; emulation runs will be refused", "detail", detail)
 	}
 	runRepo := postgres.NewRunRepo(pool)
-	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, labProvider, auditRepo).WithJobs(jobQueue)
+	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, labProvider, auditRepo).WithJobs(jobQueue).WithBaselines(postgres.NewBaselineRepo(pool))
 	assessmentRepo := postgres.NewAssessmentRepo(pool)
 	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, auditRepo)
 	gapsSvc := appgaps.NewService(assessmentRepo, twinRepo, runRepo)

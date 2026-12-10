@@ -47,7 +47,7 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 	assetsSvc := appassets.NewService(assetRepo, audit).WithSignatures(fake.NewSignatureRepo())
 	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, "fake", audit)
 	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, audit)
-	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, "fake", audit)
+	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, "fake", audit).WithBaselines(fake.NewBaselineRepo())
 	remediationSvc := appremediation.NewService(assessmentRepo, audit).WithEvidence(twinRepo, runRepo)
 	// The Copilot is enabled with no LLM (template narrator), so its
 	// routes are exercised end to end without a model.
