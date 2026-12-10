@@ -13,17 +13,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/sshreyx1/cyberditto/services/collector/internal/collect"
+	"github.com/sshreyx1/cyberditto/services/collector/internal/elevation"
 	"github.com/sshreyx1/cyberditto/services/collector/internal/pseudonymise"
 )
 
@@ -42,11 +45,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	uploadURL := fs.String("upload", "", "after collecting, send the snapshot to this CyberDitto server (e.g. https://cyberditto.example)")
 	assetID := fs.String("asset", "", "with --upload: the asset ID the snapshot belongs to")
 	token := fs.String("token", "", "with --upload: an upload-only token (or set CD_UPLOAD_TOKEN)")
+	elevate := fs.Bool("elevate", false, "if not already elevated, relaunch through Windows' administrator (UAC) prompt with the same arguments and wait for it; needs --output or --upload, since the elevated run has its own window")
+	sign := fs.Bool("sign", true, "sign the snapshot with this machine's Ed25519 key (kept in --key-dir; an elevated run creates it on first use)")
+	keyDir := fs.String("key-dir", "", `where the machine signing key is kept (default %ProgramData%\CyberDitto\collector-key on Windows, /var/lib/cyberditto/collector-key elsewhere; the default needs an elevated run)`)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	tokenFromEnv := false
 	if *token == "" {
 		*token = os.Getenv("CD_UPLOAD_TOKEN")
+		tokenFromEnv = *token != ""
 	}
 	if *uploadURL != "" {
 		if err := checkUpload(*uploadURL, *assetID, *token); err != nil {
@@ -69,7 +77,54 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	snap := collect.Run(context.Background(), collectors, time.Now)
+	elevated, elevErr := isElevated()
+	var elevatedOpt *bool
+	if elevErr != nil {
+		fmt.Fprintf(stderr, "collector: could not tell whether this run is elevated (%v); trying every category\n", elevErr)
+		elevated = false
+	} else {
+		elevatedOpt = &elevated
+	}
+	if !elevated && elevErr == nil {
+		if *elevate {
+			if *output == "" && *uploadURL == "" {
+				fmt.Fprintln(stderr, "collector: --elevate needs --output or --upload: the elevated run opens its own window, so its standard output is not shown here")
+				return 2
+			}
+			cwd, err := os.Getwd()
+			if err != nil {
+				fmt.Fprintf(stderr, "collector: %v\n", err)
+				return 1
+			}
+			fmt.Fprintln(stderr, "collector: asking Windows for administrator rights (answer the prompt to continue)")
+			relaunchArgs := elevation.RelaunchArgs(args, cwd)
+			// An elevated process may start in System32: pin the default
+			// map path here, as RelaunchArgs does for paths given.
+			given := map[string]bool{}
+			fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+			if *pseudonymiseFlag && !given["pseudonymise-map"] && !filepath.IsAbs(*mapPath) {
+				relaunchArgs = append([]string{"--pseudonymise-map", filepath.Join(cwd, *mapPath)}, relaunchArgs...)
+			}
+			// The elevated process does not inherit this one's environment.
+			if *uploadURL != "" && tokenFromEnv {
+				relaunchArgs = append([]string{"--token", *token}, relaunchArgs...)
+			}
+			code, err := relaunch(relaunchArgs)
+			if errors.Is(err, elevation.ErrDeclined) {
+				fmt.Fprintln(stderr, "collector: the administrator prompt was declined; nothing was collected")
+				return 1
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "collector: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stderr, "collector: the elevated run finished with exit code %d\n", code)
+			return code
+		}
+		fmt.Fprintln(stderr, "collector: not elevated: security.policy and audit.policy will be reported as needing an elevated run (run as Administrator or add --elevate)")
+	}
+
+	snap := collect.RunWith(context.Background(), collectors, time.Now, collect.Options{Elevated: elevatedOpt})
 
 	if *pseudonymiseFlag {
 		mapper, err := pseudonymise.LoadMapper(*mapPath)
@@ -84,6 +139,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if err := mapper.Save(*mapPath); err != nil {
 			fmt.Fprintf(stderr, "collector: %v\n", err)
 			return 1
+		}
+	}
+
+	// Signing comes last, over the document exactly as it will be written
+	// (after pseudonymisation).
+	if *sign {
+		if key := machineKey(*keyDir, elevated, stderr); key != nil {
+			if err := signSnapshot(&snap, key); err != nil {
+				fmt.Fprintf(stderr, "collector: sign snapshot: %v\n", err)
+				return 1
+			}
 		}
 	}
 

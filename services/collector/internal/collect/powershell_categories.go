@@ -17,10 +17,14 @@ type psJSONCollector[T any] struct {
 	CategoryID string
 	Summary    string
 	Script     string
+	// Elevated marks a category Windows only reveals to an elevated
+	// process (see RunWith).
+	Elevated bool
 }
 
-func (c psJSONCollector[T]) ID() string          { return c.CategoryID }
-func (c psJSONCollector[T]) Description() string { return c.Summary }
+func (c psJSONCollector[T]) ID() string              { return c.CategoryID }
+func (c psJSONCollector[T]) Description() string     { return c.Summary }
+func (c psJSONCollector[T]) RequiresElevation() bool { return c.Elevated }
 
 func (c psJSONCollector[T]) Collect(ctx context.Context) (any, error) {
 	var v T

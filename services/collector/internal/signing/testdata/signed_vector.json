@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "hostname": "WS-<01>&\"q\"",
+  "collected_at": "2026-01-02T03:04:05Z",
+  "elevated": true,
+  "fields": {
+    "os.version": {
+      "source": "os.version",
+      "collected_at": "2026-01-02T03:04:05Z",
+      "value": {"product_name": "Windows 11 Pro é☃", "n": 1.50, "big": 12345678901234567890, "exp": 1e3, "tab": "a\tb", "empty": {}, "list": [true, false, null]}
+    },
+    "firewall.profiles": {
+      "source": "firewall.profiles",
+      "collected_at": "2026-01-02T03:04:05Z",
+      "error": "registry unavailable"
+    }
+  },
+  "signature": {"alg":"ed25519","public_key":"A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=","signature":"KRMmPml6ryXbpgeUd1oIentIv3hx/vxg96n5cdXFLuADFmf9KlaZwrq/yTLopmXiX/LMxgGE4Jkx/+4VW8qrCw=="}
+}

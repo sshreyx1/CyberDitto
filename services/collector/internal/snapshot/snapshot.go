@@ -29,8 +29,27 @@ type Field struct {
 
 // Snapshot is the collector's entire output for one run.
 type Snapshot struct {
-	SchemaVersion string           `json:"schema_version"`
-	Hostname      string           `json:"hostname"`
-	CollectedAt   time.Time        `json:"collected_at"`
-	Fields        map[string]Field `json:"fields"`
+	SchemaVersion string    `json:"schema_version"`
+	Hostname      string    `json:"hostname"`
+	CollectedAt   time.Time `json:"collected_at"`
+	// Elevated says whether the collector ran with administrator rights
+	// (an elevated Windows token, or root elsewhere). Omitted when it could
+	// not be determined. Categories that need elevation are reported
+	// unknown with a specific reason on a run that was not elevated.
+	Elevated *bool            `json:"elevated,omitempty"`
+	Fields   map[string]Field `json:"fields"`
+	// Signature is the machine's Ed25519 signature over the rest of the
+	// document (internal/signing, docs/adr/0021). Omitted on an unsigned
+	// run (no usable machine key, or --sign=false).
+	Signature *Signature `json:"signature,omitempty"`
+}
+
+// Signature is embedded in the document it signs. It covers the SHA-256
+// of the document's canonical form with this member removed, so it
+// travels with the snapshot on every path (a file, --upload, the scan
+// helper) without a second file to lose.
+type Signature struct {
+	Alg       string `json:"alg"`        // always "ed25519"
+	PublicKey string `json:"public_key"` // standard base64, 32 bytes
+	Value     string `json:"signature"`  // standard base64, 64 bytes
 }
