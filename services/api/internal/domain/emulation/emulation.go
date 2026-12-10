@@ -135,8 +135,12 @@ type Run struct {
 	VerifyFixes  bool
 	Verification *Verification
 	Executions   []Execution
-	CreatedAt    time.Time
-	FinishedAt   *time.Time
+	// Chain is the computed attack-path for a campaign run (nil for an
+	// ordinary scenario run). It is derived from the campaign definition and
+	// the executions on read, never stored (docs/adr/0024).
+	Chain      *ChainReport
+	CreatedAt  time.Time
+	FinishedAt *time.Time
 }
 
 // VerificationStatus is how far proving the fixes got.

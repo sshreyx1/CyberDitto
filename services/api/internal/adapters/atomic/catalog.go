@@ -19,7 +19,7 @@ import (
 // Produced by `go run ./cmd/catalog-import` from curation.json.
 const (
 	PinnedCommit  = "a0e3f9bc69fed2fd711bd1f1aa87a40c33482fe6"
-	CatalogSHA256 = "a2824d036c0c48de64548d74b430deaaa6dafeb87c662e3e0a44e8d12099858e"
+	CatalogSHA256 = "7407f50657e992daa57d0aa6c1b98d07a9405d7edd6b065babf31f0a619069f4"
 )
 
 //go:embed catalog.json
@@ -34,6 +34,7 @@ type file struct {
 	Files      map[string]string    `json:"files"`
 	Tests      []emulation.Test     `json:"tests"`
 	Scenarios  []emulation.Scenario `json:"scenarios"`
+	Campaigns  []emulation.Campaign `json:"campaigns"`
 }
 
 // Catalog is the loaded, verified-or-not catalog. A catalog that fails
@@ -44,13 +45,14 @@ type Catalog struct {
 	verifyErr error
 	tests     map[string]emulation.Test
 	scenarios map[string]emulation.Scenario
+	campaigns map[string]emulation.Campaign
 }
 
 // Load parses and verifies the embedded catalog.
 func Load() *Catalog { return load(embedded, CatalogSHA256, PinnedCommit) }
 
 func load(data []byte, wantSHA, wantCommit string) *Catalog {
-	c := &Catalog{tests: map[string]emulation.Test{}, scenarios: map[string]emulation.Scenario{}}
+	c := &Catalog{tests: map[string]emulation.Test{}, scenarios: map[string]emulation.Scenario{}, campaigns: map[string]emulation.Campaign{}}
 	sum := sha256.Sum256(data)
 	got := hex.EncodeToString(sum[:])
 	if got != wantSHA {
@@ -79,6 +81,18 @@ func load(data []byte, wantSHA, wantCommit string) *Catalog {
 	}
 	for _, s := range c.f.Scenarios {
 		c.scenarios[s.ID] = s
+	}
+	for _, cp := range c.f.Campaigns {
+		// Defence in depth: a campaign is only trusted if it still compiles
+		// against today's catalog (every step a curated test, facts typed and
+		// bound to real inputs). An invalid chain makes the catalog
+		// unverified, which preflight refuses to run.
+		if c.verifyErr == nil {
+			if err := emulation.CompileCampaign(cp, func(g string) (emulation.Test, bool) { t, ok := c.tests[g]; return t, ok }); err != nil {
+				c.verifyErr = err
+			}
+		}
+		c.campaigns[cp.ID] = cp
 	}
 	return c
 }
@@ -109,4 +123,11 @@ func (c *Catalog) Scenarios() []emulation.Scenario { return c.f.Scenarios }
 func (c *Catalog) Scenario(id string) (emulation.Scenario, bool) {
 	s, ok := c.scenarios[id]
 	return s, ok
+}
+
+func (c *Catalog) Campaigns() []emulation.Campaign { return c.f.Campaigns }
+
+func (c *Catalog) Campaign(id string) (emulation.Campaign, bool) {
+	cp, ok := c.campaigns[id]
+	return cp, ok
 }

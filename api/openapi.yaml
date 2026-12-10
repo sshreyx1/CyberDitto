@@ -894,7 +894,8 @@ paths:
       summary: >
         The pinned Atomic Red Team catalog (source commit, verification
         status, curated tests with their commands and risk tiers, scenarios,
-        run limits, and the authorisation statement) (requires
+        kill-chain campaigns, the native controls with the techniques they
+        cover, run limits, and the authorisation statement) (requires
         emulation:view).
       responses:
         "200":
@@ -921,6 +922,13 @@ paths:
                   format: uuid
                 scenario_id:
                   type: string
+                campaign_id:
+                  type: string
+                  description: >
+                    Run a kill-chain campaign instead of loose tests: its
+                    ordered steps are run as a chain, passing typed facts
+                    between them (docs/lab.md, ADR 0024). Exclusive with
+                    scenario_id and test_guids.
                 test_guids:
                   type: array
                   items:
@@ -1690,6 +1698,56 @@ components:
               finished_at: {type: string, format: date-time}
         created_at: {type: string, format: date-time}
         finished_at: {type: string, format: date-time, nullable: true}
+        chain:
+          type: object
+          nullable: true
+          description: >
+            Present only for a kill-chain campaign run: the attack-path,
+            derived on read from the campaign and the executions (never
+            stored). Lists the steps in order with their tactic and outcome,
+            the typed facts consumed and produced at each, where the chain
+            broke and the control credited (ADR 0024).
+          properties:
+            campaign_id: {type: string}
+            name: {type: string}
+            description: {type: string}
+            completed: {type: boolean}
+            broke_at_step: {type: integer, description: "1-based; 0 when the chain did not break"}
+            broke_reason: {type: string}
+            steps:
+              type: array
+              items:
+                type: object
+                properties:
+                  index: {type: integer}
+                  test_guid: {type: string}
+                  test_name: {type: string}
+                  technique_id: {type: string}
+                  tactic: {type: string}
+                  outcome: {type: string}
+                  after_outcome: {type: string, description: "the outcome when the fixes were in place (verify runs)"}
+                  reached: {type: boolean}
+                  broke_here: {type: boolean}
+                  credited_controls:
+                    type: array
+                    items: {type: string}
+                  consumed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        type: {type: string, enum: [path, account, task, service, hostname]}
+                        value: {type: string}
+                        input: {type: string}
+                  produced:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        type: {type: string, enum: [path, account, task, service, hostname]}
+                        value: {type: string}
     LabEvent:
       type: object
       properties:
