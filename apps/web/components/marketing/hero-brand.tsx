@@ -57,9 +57,14 @@ export function HeroBrand() {
       const s = 1 + (slot.height / nat.height - 1) * e;
       const dx = (slot.left - nat.left) * e;
       const dy = (slot.top - (nat.top - y)) * e;
-      el.style.transform = p === 0 ? "" : `translate3d(${dx}px, ${dy}px, 0) scale(${s})`;
+      // Only promote the lockup to its own layer while it is in flight. A
+      // layer that stays promoted keeps the bitmap it had at its smallest
+      // size, and back at full size the lockup looks blurred.
+      const flying = p > 0 && p < 1;
+      el.style.willChange = flying ? "transform" : "auto";
+      el.style.transform = p === 0 ? "" : `translate(${dx}px, ${dy}px) scale(${s})`;
       // Hand over to the header's lockup over the last stretch of the flight.
-      const hand = clamp01((p - 0.92) / 0.08);
+      const hand = p >= 1 ? 1 : clamp01((p - 0.92) / 0.08);
       el.style.opacity = String(1 - hand);
       el.style.visibility = hand >= 1 ? "hidden" : "";
       root.style.setProperty("--cd-dock-in", String(hand));
@@ -98,8 +103,8 @@ export function HeroBrand() {
         aria-hidden
         className="pointer-events-none absolute inset-x-[-12%] inset-y-[-45%] -z-10 bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--cd-accent)_22%,transparent),transparent)] blur-2xl"
       />
-      <div ref={ref} aria-hidden className="relative z-[45] flex origin-top-left will-change-transform">
-        <Wordmark motion="loop" className="text-[clamp(40px,7.4vw,100px)]" />
+      <div ref={ref} aria-hidden className="relative z-[45] flex origin-top-left">
+        <Wordmark motion="intro" className="text-[clamp(40px,min(7.4vw,11vh),100px)]" />
       </div>
     </div>
   );

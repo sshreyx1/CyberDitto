@@ -71,7 +71,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-6 sm:px-10">
         <Link href="/" aria-label="CyberDitto home" className="rounded-md">
           <span data-dock-target className="flex" style={home ? { opacity: "var(--cd-dock-in, 0)" } : undefined}>
-            <Wordmark className="text-[16px]" motion="loop" />
+            <Wordmark className="text-[16px]" motion="intro" />
           </span>
         </Link>
         <nav aria-label="Main" className="hidden md:block">

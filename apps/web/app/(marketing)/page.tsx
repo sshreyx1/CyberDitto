@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Cpu, HardDrive, KeyRound, ShieldCheck } from "lucide-react";
-import { ArchitectureLive } from "@/components/marketing/architecture-live";
 import { HeroBrand } from "@/components/marketing/hero-brand";
-import { BeforeAfter } from "@/components/marketing/before-after";
-import { CopilotLoop } from "@/components/marketing/copilot-loop";
+// Below the fold: hydrated only when scrolled near.
+import { ArchitectureLive, BeforeAfter, CopilotLoop, LoopStepper } from "@/components/marketing/deferred";
 import { HeroVisual } from "@/components/marketing/hero-visual";
-import { LoopStepper } from "@/components/marketing/loop-stepper";
 import { LOOP_STEPS } from "@/components/marketing/loop-steps";
 import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
 import { Bento, InvariantList, Transparency } from "@/components/marketing/sections";
@@ -21,7 +19,7 @@ export const metadata: Metadata = {
 
 const [taglineHead, taglineTail] = TAGLINE.split(", ");
 
-const BUILT_ON = ["MITRE ATT&CK", "Atomic Red Team", "QEMU/KVM", "Ollama", "Go", "PostgreSQL", "Next.js"];
+const BUILT_ON = ["MITRE ATT&CK", "Atomic Red Team", "QEMU/KVM", "Ollama", "Go", "PostgreSQL", "Kubernetes", "Docker", "Next.js", "Tailwind CSS", "Playwright"];
 
 export default function LandingPage() {
   return (
@@ -32,20 +30,12 @@ export default function LandingPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 [background-image:linear-gradient(var(--cd-line)_1px,transparent_1px),linear-gradient(90deg,var(--cd-line)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:linear-gradient(to_bottom,black,transparent_70%)] opacity-50"
         />
-        <div className="relative mx-auto flex max-w-[1200px] flex-col items-center border-x border-line px-6 pb-16 pt-32 text-center sm:px-10 sm:pt-36">
-          <Link
-            href="/changelog"
-            className="cd-hero-rise group inline-flex items-center gap-2 rounded-full border border-line-strong bg-surface/80 py-1 pl-1 pr-3 text-xs text-muted backdrop-blur hover:text-fg"
-          >
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-active px-2 py-0.5 font-mono text-2xs text-fg">Dec 2026</span>
-            Real twins on QEMU/KVM and Ditto, a local-only assistant
-            <ArrowRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-          </Link>
-          <h1 className="mt-12 flex flex-col items-center">
+        <div className="relative mx-auto flex max-w-[1200px] flex-col items-center border-x border-line px-6 pb-16 pt-28 text-center sm:px-10 sm:pt-[min(8rem,15vh)]">
+          <h1 className="flex flex-col items-center">
             <span className="sr-only">CyberDitto: {TAGLINE}</span>
             {/* The brand, large; scrolling flies it into the header. */}
             <HeroBrand />
-            <span aria-hidden className="cd-hero-rise mt-8 block text-balance text-[clamp(26px,3.6vw,46px)] font-semibold leading-[1.08] tracking-[-0.035em] [animation-delay:520ms]">
+            <span aria-hidden className="cd-hero-rise mt-8 block text-balance text-[clamp(26px,min(3.6vw,5.4vh),46px)] font-semibold leading-[1.08] tracking-[-0.035em] [animation-delay:520ms]">
               <span className="text-fg">{taglineHead},</span> <span className="text-subtle">{taglineTail}</span>
             </span>
           </h1>
@@ -67,17 +57,25 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Built on (text only, no logos, no endorsement implied) */}
+      {/* Built on: text only, no logos, no endorsement implied. A slow
+          marquee; it pauses on hover and stands still for reduced motion. */}
       <section aria-label="Built on">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-4 border-x border-t border-line px-6 py-7 sm:px-10 md:flex-row md:items-center md:gap-10">
           <p className="shrink-0 text-xs text-subtle">Built on public frameworks and tools</p>
-          <ul className="flex flex-wrap items-center gap-x-8 gap-y-3">
-            {BUILT_ON.map((b) => (
-              <li key={b} className="text-[13px] font-medium tracking-tight text-muted">
-                {b}
-              </li>
-            ))}
-          </ul>
+          <div className="cd-marquee relative min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
+            <div className="cd-marquee-track flex w-max">
+              {[0, 1].map((copy) => (
+                <ul key={copy} aria-hidden={copy === 1 || undefined} className="flex shrink-0 items-center">
+                  {BUILT_ON.map((b) => (
+                    <li key={b} className="flex items-center whitespace-nowrap text-[13px] font-medium tracking-tight text-muted">
+                      {b}
+                      <span aria-hidden className="mx-7 size-1 rounded-full bg-line-strong" />
+                    </li>
+                  ))}
+                </ul>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 

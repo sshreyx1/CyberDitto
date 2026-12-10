@@ -335,9 +335,18 @@ html.cd-theme-fading *::after {
 .cd-hero-rise { animation: cd-hero-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes cd-hero-rise { from { transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .cd-hero-rise { animation: none; } }
-/* The landing page's header lockup waits, paused, until the hero's lockup
-   lands on it; a lockup that has flown away pauses too. */
-html[data-brand-undocked] [data-dock-target] *,
+/* "Built on" marquee: two copies of the list slide left by one copy's
+   width, so the loop is seamless. */
+.cd-marquee-track { animation: cd-marquee 38s linear infinite; }
+.cd-marquee:hover .cd-marquee-track { animation-play-state: paused; }
+@keyframes cd-marquee { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .cd-marquee { mask-image: none; }
+  .cd-marquee-track { animation: none; width: auto; }
+  .cd-marquee-track > ul { flex-wrap: wrap; row-gap: 0.75rem; }
+  .cd-marquee-track > ul[aria-hidden] { display: none; }
+}
+/* A lockup that has flown away into the header stops animating. */
 [data-brand-away] * { animation-play-state: paused !important; }
 .cd-indeterminate { animation: cd-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes cd-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
