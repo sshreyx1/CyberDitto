@@ -122,3 +122,33 @@ func TestAuthZMatrix_ReadScopedToken(t *testing.T) {
 		}
 	}
 }
+
+// sessionRoutes are open to every role but only from a signed-in browser
+// session: a user's own credentials (password, passkeys). An API token
+// gets 403 whatever its owner's role, no session gets 401.
+var sessionRoutes = []struct{ method, path string }{
+	{http.MethodPost, "/api/v1/me/password"},
+	{http.MethodGet, "/api/v1/me/passkeys"},
+	{http.MethodPost, "/api/v1/me/passkeys/register/begin"},
+	{http.MethodPost, "/api/v1/me/passkeys/register/finish"},
+	{http.MethodDelete, "/api/v1/me/passkeys/{id}"},
+}
+
+func TestAuthZMatrix_SessionOnlyRoutes(t *testing.T) {
+	for _, role := range []iam.Role{iam.RoleOwner, iam.RoleAdmin, iam.RoleAnalyst, iam.RoleViewer} {
+		router, cookies := setupAs(t, role, false)
+		tok := createAPIToken(t, router, cookies)
+		for _, rc := range sessionRoutes {
+			path := strings.ReplaceAll(rc.path, "{id}", uuid.NewString())
+			if rec := doRaw(t, router, rc.method, path, []byte(`{}`), nil, cookies); rec.Code == http.StatusForbidden || problemTitle(t, rec.Body.String()) == "authentication required" {
+				t.Errorf("role=%s session %s %s: status %d, want allowed", role, rc.method, rc.path, rec.Code)
+			}
+			if rec := doRaw(t, router, rc.method, path, []byte(`{}`), map[string]string{"Authorization": "Bearer " + tok}, nil); rec.Code != http.StatusForbidden {
+				t.Errorf("role=%s token %s %s: status %d, want 403", role, rc.method, rc.path, rec.Code)
+			}
+			if rec := doRaw(t, router, rc.method, path, []byte(`{}`), nil, nil); rec.Code != http.StatusUnauthorized {
+				t.Errorf("no session %s %s: status %d, want 401", rc.method, rc.path, rec.Code)
+			}
+		}
+	}
+}

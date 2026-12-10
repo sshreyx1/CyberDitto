@@ -34,6 +34,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/qemulab"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/token"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/webauthn"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
 	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
@@ -107,7 +108,8 @@ func main() {
 	hasher := appiam.NewBoundedHasher(argon2.New(), envInt("CD_HASH_SLOTS", 4), 3*time.Second)
 	iamSvc := appiam.NewService(postgres.NewIAMRepo(pool), auditRepo, hasher, token.New()).
 		WithAPITokens(postgres.NewAPITokenRepo(pool)).
-		WithSetupCode(setupCode(ctx, secure, role, pool))
+		WithSetupCode(setupCode(ctx, secure, role, pool)).
+		WithPasskeys(postgres.NewPasskeyRepo(pool), passkeyRP(allowedOrigins))
 
 	assetRepo := postgres.NewAssetRepo(pool)
 	assetsSvc := appassets.NewService(assetRepo, auditRepo)
@@ -276,6 +278,31 @@ func main() {
 	// their revert before the process exits.
 	emulationSvc.Wait()
 	slog.Info("stopped")
+}
+
+// passkeyRP is the WebAuthn relying party (ADR 0021). Its id is
+// CD_WEBAUTHN_RP_ID, by default the host of the console's origin (the
+// first of CD_ALLOWED_ORIGINS); passkeys work from every allowed origin on
+// that host or its subdomains. Invalid configuration stops the API.
+func passkeyRP(origins []string) *webauthn.RP {
+	rpID := strings.ToLower(strings.TrimSpace(os.Getenv("CD_WEBAUTHN_RP_ID")))
+	if rpID == "" {
+		var err error
+		if rpID, err = webauthn.DefaultRPID(origins); err != nil {
+			slog.Error("cannot derive the passkey relying party id; set CD_WEBAUTHN_RP_ID", "error", err)
+			os.Exit(1)
+		}
+	}
+	rp, err := webauthn.New(webauthn.Config{RPID: rpID, RPName: "CyberDitto", Origins: origins, Timeout: appiam.PasskeyCeremonyTTL})
+	if err != nil {
+		slog.Error("invalid passkey configuration (CD_WEBAUTHN_RP_ID, CD_ALLOWED_ORIGINS)", "error", err)
+		os.Exit(1)
+	}
+	if outside := webauthn.OriginsOutside(rpID, origins); len(outside) > 0 {
+		slog.Warn("passkeys cannot be used from these allowed origins: they are not on the relying party id",
+			"rp_id", rpID, "origins", outside)
+	}
+	return rp
 }
 
 // setupCode is the one-time code first-run setup requires, so whoever
