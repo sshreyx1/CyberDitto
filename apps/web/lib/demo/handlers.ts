@@ -3,7 +3,7 @@
 // paths under DEMO_API_BASE are handled; everything else passes through.
 import { http, HttpResponse } from "msw";
 import * as seed from "@/fixtures/demo-data";
-import type { CopilotApproval, CopilotEvidence, CopilotMessage, CopilotStatus, CopilotToolCall } from "@/lib/api";
+import type { Baseline, BaselineValidation, CopilotApproval, CopilotEvidence, CopilotMessage, CopilotStatus, CopilotToolCall } from "@/lib/api";
 import { DEMO_API_BASE } from "./mode";
 import { buildEvents, currentTwin, demoState, saveDemoState, startDemoRun, type DemoTwin } from "./store";
 
@@ -561,4 +561,67 @@ async function route(request: Request): Promise<Response> {
   }
 }
 
-export const handlers = [http.all(`${DEMO_API_BASE}/api/v1/*`, ({ request }) => route(request))];
+// ---- Test a baseline (docs/adr/0024-baseline-validation.md) ----------------
+// Proposed baselines live in this tab only. Uploads and test runs need a
+// real install: the demo shows two finished tests instead.
+
+const demoBaselines: Baseline[] = structuredClone(seed.baselines);
+
+async function baselineRoute(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  const seg = url.pathname.slice(`${DEMO_API_BASE}/api/v1`.length).split("/").filter(Boolean);
+  const method = request.method;
+
+  // A baseline test's attack run opens like any other run.
+  if (seg[0] === "runs" && seg.length === 2 && method === "GET") {
+    const run = seed.baselineRuns.find((r) => r.id === seg[1]);
+    return run ? json(run) : null;
+  }
+  if (seg[0] !== "baselines") return null;
+
+  if (seg[1] === "templates") return json(seed.baselineTemplates);
+  if (seg[1] === "validations") {
+    const withName = (v: BaselineValidation) => ({ ...v, baseline_name: demoBaselines.find((b) => b.id === v.baseline_id)?.name ?? "" });
+    if (seg.length === 2) return json({ validations: seed.baselineValidations.map(withName) });
+    const v = seed.baselineValidations.find((x) => x.run_id === seg[2]);
+    if (!v) return problem(404, "Not Found");
+    return json({ ...v, baseline: demoBaselines.find((b) => b.id === v.baseline_id), run: seed.baselineRuns.find((r) => r.id === v.run_id) });
+  }
+  if (seg.length === 1 && method === "GET") return json({ baselines: demoBaselines });
+  if (seg.length === 1 && method === "POST") {
+    const body = await readJson<{ source?: string; name?: string; control_ids?: string[] }>(request);
+    if (body.source !== "templates") return problem(422, NOT_IN_DEMO, "Uploaded baselines need a real install: the demo doesn't read files.");
+    const name = body.name?.trim() ?? "";
+    if (!name) return problem(400, "invalid baseline", "a name is required");
+    const ids = new Set(body.control_ids ?? []);
+    if (ids.size === 0) return problem(400, "invalid baseline", "pick at least one fix");
+    const known = seed.baselines.flatMap((b) => (b.source === "upload" ? b.items.filter((it) => it.setting.value !== "0") : b.items));
+    const items = [...ids].flatMap((c) => known.filter((it) => it.controls.includes(c)).slice(0, 1).map((it) => ({ ...it, origin: c })));
+    const created: Baseline = {
+      ...seed.baselines[1]!,
+      id: crypto.randomUUID(),
+      name,
+      description: `CyberDitto's reviewed fixes for ${ids.size} checks.`,
+      items,
+      created_at: new Date().toISOString(),
+    };
+    demoBaselines.unshift(created);
+    return json(created, 201);
+  }
+  const b = demoBaselines.find((x) => x.id === seg[1]);
+  if (!b) return problem(404, "Not Found");
+  if (seg.length === 2) return json(b);
+  if (seg[2] === "approve" && method === "POST") {
+    if (b.status !== "pending_approval") return problem(409, "the baseline is not waiting for approval");
+    b.status = "approved";
+    b.approved_by = seed.me.user_id;
+    b.approved_at = new Date().toISOString();
+    return json(b);
+  }
+  if (seg[2] === "validations" && method === "POST") {
+    return problem(422, NOT_IN_DEMO, "Testing a baseline needs a real twin. The finished tests below show what the result looks like.");
+  }
+  return problem(404, "Not Found");
+}
+
+export const handlers = [http.all(`${DEMO_API_BASE}/api/v1/*`, async ({ request }) => (await baselineRoute(request)) ?? route(request))];
