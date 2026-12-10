@@ -111,6 +111,20 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
       case "twins":
         if (seg.length === 1) return json(route, { twins: empty ? [] : data.twins });
         return json(route, data.twins.find((t) => t.id === seg[1]) ?? data.twins[0]);
+      case "baselines": {
+        // Test a baseline (docs/adr/0028-baseline-validation.md).
+        if (seg[1] === "templates") return json(route, data.baselineTemplates);
+        if (seg[1] === "validations" && seg.length === 2) {
+          const named = data.baselineValidations.map((v) => ({ ...v, baseline_name: data.baselines.find((b) => b.id === v.baseline_id)?.name ?? "" }));
+          return json(route, { validations: empty ? [] : named });
+        }
+        if (seg[1] === "validations") {
+          const v = data.baselineValidations.find((x) => x.run_id === seg[2]) ?? data.baselineValidations[0]!;
+          return json(route, { ...v, baseline: data.baselines.find((b) => b.id === v.baseline_id), run: data.baselineRuns.find((r) => r.id === v.run_id) });
+        }
+        if (seg.length === 1) return json(route, { baselines: empty ? [] : data.baselines });
+        return json(route, data.baselines.find((b) => b.id === seg[1]) ?? data.baselines[0]);
+      }
       default:
         return problem(route, 404, "Not Found");
     }

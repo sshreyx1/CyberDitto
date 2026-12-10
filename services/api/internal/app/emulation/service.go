@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/app/jobs"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/baseline"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/emulation"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/remediation"
@@ -43,6 +44,10 @@ type Request struct {
 	// VerifyFixes: after the tests, apply the reviewed fixes for the
 	// twin's failed controls and run the same tests again.
 	VerifyFixes bool
+
+	// baseline makes the run a baseline validation (StartBaseline): the
+	// fix set is the baseline instead of the twin's own fixes.
+	baseline *pendingBaseline
 }
 
 type activeRun struct {
@@ -71,6 +76,9 @@ type Service struct {
 	// jobs, when set, makes runs durable queue jobs that any worker can
 	// pick up (docs/adr/0019); without it a run executes in this process.
 	jobs ports.JobQueue
+
+	// baselines, when set, enables baseline validation (docs/adr/0028).
+	baselines ports.BaselineRepository
 
 	mu     sync.Mutex
 	active map[uuid.UUID]*activeRun
@@ -133,6 +141,9 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		guids = dedupe(append(guids, req.TestGUIDs...))
 		scenarioID = strings.Join(slices.DeleteFunc(slices.Clone(scenarioIDs), func(id string) bool { return id == "" }), "+")
 	}
+	if req.baseline != nil {
+		scenarioID = strings.TrimSuffix("baseline+"+scenarioID, "+")
+	}
 
 	var tests []emulation.Test
 	var unknown []string
@@ -183,10 +194,26 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		stored.FinishedAt = &now
 		_ = s.runs.Finish(ctx, workspaceID, stored.ID, emulation.RunPreflightFailed, run.Detail, now)
 	}
+	if req.baseline != nil {
+		rep := req.baseline.report
+		if !ok {
+			rep = baseline.Evaluate(baseline.Input{
+				Verification: emulation.Verification{Status: emulation.VerifyFailed, Detail: run.Detail},
+				Proven:       rep.Proven, Regression: rep.RegressionTests, Scenarios: rep.ScenarioIDs,
+			})
+		}
+		if err := s.baselines.CreateValidation(ctx, ports.BaselineValidation{RunID: stored.ID, WorkspaceID: workspaceID, BaselineID: req.baseline.id, Report: rep}); err != nil {
+			if ok {
+				_ = s.runs.Finish(ctx, workspaceID, stored.ID, emulation.RunFailed, "the baseline validation could not be recorded; nothing was executed", s.now())
+			}
+			return emulation.Run{}, fmt.Errorf("emulation: record baseline validation: %w", err)
+		}
+	}
 
 	if _, err := s.audit.Record(ctx, workspaceID, &actorID, "emulation.run.create", "emulation_run", stored.ID.String(), map[string]any{
 		"twin_id": tw.ID.String(), "scenario_id": scenarioID, "tests": len(guids),
 		"status": string(stored.Status), "acknowledged": req.Acknowledged, "catalog_commit": s.catalog.Commit(),
+		"baseline_id": baselineID(req),
 	}); err != nil {
 		return emulation.Run{}, err
 	}
@@ -315,6 +342,7 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 
 	var v *emulation.Verification
 	var before []compliance.Finding
+	bl := s.baselineFor(bg, run)
 	if run.VerifyFixes {
 		v = &emulation.Verification{Status: emulation.VerifyRunning, Detail: "reading the twin's configuration before any change"}
 		before = s.assessTwin(ctx, run, v, true)
@@ -327,7 +355,11 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 		if ctx.Err() != nil {
 			v.Status, v.Detail = emulation.VerifyFailed, "the run stopped before the fixes could be tried"
 		} else {
-			execs = append(execs, s.verifyFixes(ctx, run, tests, before, v)...)
+			if bl != nil {
+				execs = append(execs, s.verifyBaseline(ctx, run, tests, before, v, bl)...)
+			} else {
+				execs = append(execs, s.verifyFixes(ctx, run, tests, before, v)...)
+			}
 			v.Tests = emulation.CompareTests(execs)
 			techniques := map[string][]string{}
 			for _, f := range before {
@@ -336,6 +368,9 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 			emulation.LinkFixes(v.Tests, v.Controls, techniques)
 		}
 		s.saveVerification(bg, run, v)
+	}
+	if bl != nil {
+		s.finishBaseline(bg, run, v, before, bl)
 	}
 
 	// Every run ends with a revert to the clean snapshot, whatever happened.
@@ -617,6 +652,13 @@ func backfillFixes(run *emulation.Run) {
 		techniques[c.ID] = c.Techniques
 	}
 	emulation.LinkFixes(v.Tests, v.Controls, techniques)
+}
+
+func baselineID(req Request) string {
+	if req.baseline == nil {
+		return ""
+	}
+	return req.baseline.id.String()
 }
 
 func dedupe(in []string) []string {

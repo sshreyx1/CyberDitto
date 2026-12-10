@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { assessments, assets, copilotThreads, NOW, runs } from "./fixtures/data";
+import { assessments, assets, baselineValidations, copilotThreads, NOW, runs } from "./fixtures/data";
 import { mockApi, presetTheme } from "./mock-api";
 import { PAGES } from "./pages";
 
@@ -299,7 +299,7 @@ test.describe("console interactions", () => {
 
     const trend = page.getByRole("region", { name: "Trend" });
     await expect(trend.getByText("Posture score")).toBeVisible();
-    await expect(trend.getByRole("img", { name: /^Prevented: 0%, 0%/ })).toBeVisible();
+    await expect(trend.getByRole("img", { name: /^Prevented: \d+%(, \d+%)+, oldest first$/ })).toBeVisible();
     await expectNoSeriousViolations(page, "continuous validation panels");
 
     // Re-test now runs exactly the undone fixes' proving attacks, once the statement is acknowledged.
@@ -440,5 +440,42 @@ test.describe("threat groups, tests to run next, D3FEND and exports", () => {
     await expect(page.getByRole("button", { name: "Proof pack for CD-LSA-001" })).toBeVisible();
     await expect(page.getByText(/Implements D3FEND/).first()).toBeVisible();
     await expectNoSeriousViolations(page, "remediation with D3FEND and exports");
+  });
+});
+
+test.describe("test a baseline", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApi(page);
+  });
+
+  test("Attack & verify links to baseline testing", async ({ page }) => {
+    await page.goto("/emulation");
+    await page.getByRole("link", { name: "Test a baseline" }).click();
+    await expect(page.getByRole("heading", { name: "Test a baseline", level: 1 })).toBeVisible();
+  });
+
+  test("an uploaded baseline needs approval before it can be tested", async ({ page }) => {
+    await page.goto("/emulation/baselines");
+    await page.getByRole("button", { name: "Domain GPO export" }).click();
+    await expect(page.getByText("Not applied (2): never sent to the twin")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve for twin testing" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Test the baseline" })).toBeDisabled();
+    await page.getByRole("button", { name: "Workstation baseline v4" }).click();
+    await expect(page.getByRole("note", { name: "Warnings" })).toContainText("Goes against CyberDitto's reviewed fix for CD-LSA-001");
+    await page.getByRole("button", { name: 'What "1 · Propose a baseline" shows' }).click();
+    await expect(page.getByText("Scripts, programs and archives are refused.")).toBeVisible();
+    await expectNoSeriousViolations(page, "baseline review");
+  });
+
+  test("a no-go result names the proven fix the baseline undoes", async ({ page }) => {
+    const noGo = baselineValidations.find((v) => v.report.verdict === "no_go")!;
+    await page.goto(`/emulation/baselines/${noGo.run_id}`);
+    await expect(page.getByRole("region", { name: "Roll-out verdict" })).toContainText("No-go");
+    const broke = page.getByRole("region", { name: "What the baseline broke or weakened" });
+    await expect(broke.getByText("Goes against a proven fix: LSA runs as a protected process")).toBeVisible();
+    await page.getByRole("button", { name: 'What "Attack outcomes before and after" shows' }).click();
+    await expect(page.getByText("The regression pack is the attacks that proved").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "baseline result");
   });
 });

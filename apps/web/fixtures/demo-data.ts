@@ -8,6 +8,9 @@ import type {
   Assessment,
   AssessmentDiff,
   AttackCatalog,
+  Baseline,
+  BaselineTemplates,
+  BaselineValidation,
   CopilotApproval,
   CopilotMessage,
   CopilotStatus,
@@ -1507,3 +1510,209 @@ export const standingAuthorisations: StandingAuthorisations = {
     },
   ],
 };
+// ---- Test a baseline (docs/adr/0028-baseline-validation.md) ----------------
+// Synthetic baselines and two finished baseline tests: one no-go (the
+// baseline turned LSA protection back off, undoing a proven fix) and one go.
+
+export const baselineTemplates: BaselineTemplates = {
+  fixes: [
+    { control_id: "CD-LSA-001", title: "LSA runs as a protected process", category: "credential protection", severity: "high", summary: "Turn on LSA protection (RunAsPPL) so other processes can't read LSASS memory.", settings: 1, reboot_required: true },
+    { control_id: "CD-UAC-001", title: "User Account Control is on", severity: "high", category: "privilege", summary: "Turn on UAC (EnableLUA).", settings: 1, reboot_required: true },
+    { control_id: "CD-LOG-001", title: "PowerShell script block logging is on", severity: "medium", category: "logging", summary: "Record the PowerShell code that runs (event 4104).", settings: 1, reboot_required: false },
+    { control_id: "CD-AUD-001", title: "Process creation is audited", severity: "medium", category: "logging", summary: "Audit Process Creation (success), so new processes appear as event 4688.", settings: 1, reboot_required: false },
+    { control_id: "CD-SMB-002", title: "The SMB server requires signing", severity: "medium", category: "network", summary: "Require SMB signing on the server side.", settings: 1, reboot_required: false, risk: "Very old SMB clients that can't sign will fail to connect." },
+  ],
+  presets: [
+    { id: "high", name: "High-severity fixes", description: "Every automated fix for a high-severity check.", control_ids: ["CD-LSA-001", "CD-UAC-001"] },
+    { id: "logging", name: "Logging fixes", description: "Fixes that make attacks leave evidence.", control_ids: ["CD-LOG-001", "CD-AUD-001"] },
+    { id: "all", name: "All automated fixes", description: "Every reviewed automated fix.", control_ids: ["CD-LSA-001", "CD-UAC-001", "CD-LOG-001", "CD-AUD-001", "CD-SMB-002"] },
+  ],
+  limits: { max_upload_bytes: 262144, max_settings: 500 },
+};
+
+const reg = (path: string, name: string, value: string) => ({ op: "registry_set", path, name, type: "DWORD", value });
+const LSA = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa";
+const SBL = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell\\ScriptBlockLogging";
+
+export const baselines: Baseline[] = [
+  {
+    id: id("bl", 2),
+    name: "Workstation baseline v4",
+    source: "upload",
+    format: "cyberditto",
+    filename: "workstation-v4.yaml",
+    sha256: "4be1d0c2a9f37e65b8d4c1a0f9e2d3c4b5a69788f1e2d3c4b5a6978801f2e3d4",
+    status: "approved",
+    description: "Proposed for every workstation in Q1.",
+    items: [
+      { setting: reg(LSA, "RunAsPPL", "0"), label: `Set ${LSA}\\RunAsPPL to 0 (DWORD)`, origin: "settings[1]", controls: ["CD-LSA-001"] },
+      { setting: reg(SBL, "EnableScriptBlockLogging", "1"), label: `Set ${SBL}\\EnableScriptBlockLogging to 1 (DWORD)`, origin: "settings[2]", controls: ["CD-LOG-001"] },
+      { setting: { op: "audit_policy", name: "{0cce922b-69ae-11d9-bed3-505054503030}", value: "success" }, label: "Audit Process Creation: success", origin: "settings[3]", controls: ["CD-AUD-001"] },
+      { setting: { op: "defender_set", name: "PUAProtection", value: "1" }, label: "Set Defender PUAProtection to 1", origin: "settings[4]", controls: [] },
+    ],
+    not_applied: [{ origin: "settings[5]", description: "applocker: Default rules", reason: "AppLocker policies are not accepted in an uploaded baseline." }],
+    notes: [{ level: "warning", origin: "settings[1]", message: "Goes against CyberDitto's reviewed fix for CD-LSA-001 (LSA runs as a protected process), which sets RunAsPPL to 1." }],
+    created_by: me.user_id,
+    created_at: "2026-12-07T09:10:00Z",
+    approved_by: me.user_id,
+    approved_at: "2026-12-07T09:12:00Z",
+  },
+  {
+    id: id("bl", 1),
+    name: "High-severity fixes",
+    source: "templates",
+    format: "templates",
+    filename: "",
+    sha256: "0c7d5e3f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d",
+    status: "ready",
+    description: "CyberDitto's reviewed fixes for 2 checks.",
+    items: [
+      { setting: reg(LSA, "RunAsPPL", "1"), label: `Set ${LSA}\\RunAsPPL to 1 (DWORD)`, origin: "CD-LSA-001", controls: ["CD-LSA-001"] },
+      { setting: reg("HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "EnableLUA", "1"), label: "Set HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\EnableLUA to 1 (DWORD)", origin: "CD-UAC-001", controls: ["CD-UAC-001"] },
+    ],
+    not_applied: [],
+    notes: [],
+    created_by: me.user_id,
+    created_at: "2026-12-07T08:30:00Z",
+    approved_by: null,
+    approved_at: null,
+  },
+  {
+    id: id("bl", 3),
+    name: "Domain GPO export",
+    source: "upload",
+    format: "registry_pol",
+    filename: "Registry.pol",
+    sha256: "e3a1c5b7d9f0e2a4c6b8d0f1e3a5c7b9d1f2e4a6c8b0d2f3e5a7c9b1d3f4e6a8",
+    status: "pending_approval",
+    description: "",
+    items: [
+      { setting: reg(SBL, "EnableScriptBlockLogging", "1"), label: `Set ${SBL}\\EnableScriptBlockLogging to 1 (DWORD)`, origin: "entry 1", controls: ["CD-LOG-001"] },
+      { setting: reg("HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters", "RequireSecuritySignature", "1"), label: "Set HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters\\RequireSecuritySignature to 1 (DWORD)", origin: "entry 2", controls: ["CD-SMB-002"] },
+    ],
+    not_applied: [
+      { origin: "entry 3", description: "HKCU\\Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop\\ScreenSaveActive", reason: "Only machine (HKLM) settings are applied; this is a per-user setting." },
+      { origin: "entry 4", description: "HKLM\\SOFTWARE\\Policies\\Example\\Paths (REG_MULTI_SZ)", reason: "Multi-string values are not supported." },
+    ],
+    notes: [],
+    created_by: me.user_id,
+    created_at: "2026-12-07T09:40:00Z",
+    approved_by: null,
+    approved_at: null,
+  },
+];
+
+const blRun = (n: number, scenario_id: string, guids: string[], before: Ex["outcome"][], after: Ex["outcome"][], at: string): EmulationRun => ({
+  ...runBase,
+  id: id("br", n),
+  twin_id: twins[0]!.id,
+  scenario_id,
+  test_guids: guids,
+  status: "completed",
+  detail: "all tests attempted; twin reverted",
+  preflight: preflight(true),
+  provider: "qemu",
+  verify_fixes: true,
+  executions: [
+    ...guids.map((g, i) => ({ ...exec(tests.find((t) => t.guid === g)!, before[i]!, at), phase: "before" as const })),
+    ...guids.map((g, i) => ({ ...exec(tests.find((t) => t.guid === g)!, after[i]!, at), phase: "after" as const })),
+  ],
+  created_at: at,
+  finished_at: new Date(new Date(at).getTime() + 11 * 60000).toISOString(),
+});
+
+export const baselineRuns: EmulationRun[] = [
+  blRun(1, "baseline+credential-access", [tests[0]!.guid, tests[2]!.guid, tests[5]!.guid, tests[1]!.guid], ["missed", "detected", "logged", "detected"], ["missed", "detected", "logged", "detected"], "2026-12-07T09:20:00Z"),
+  blRun(2, "baseline", [tests[0]!.guid, tests[2]!.guid, tests[5]!.guid], ["missed", "missed", "missed"], ["blocked", "detected", "missed"], "2026-12-07T08:40:00Z"),
+];
+
+export const baselineValidations: BaselineValidation[] = [
+  {
+    run_id: baselineRuns[0]!.id,
+    baseline_id: baselines[0]!.id,
+    created_at: baselineRuns[0]!.created_at,
+    report: {
+      verdict: "no_go",
+      summary: "No-go: the baseline broke or weakened 1 thing the twin could measure.",
+      reasons: ["Goes against a proven fix: LSA runs as a protected process"],
+      status: "completed",
+      detail: "4 of 4 settings applied",
+      score_before: 48.3,
+      score_after: 51.7,
+      settings_planned: 4,
+      settings_applied: 4,
+      settings_refused: 0,
+      refused_errors: [],
+      not_applied: 1,
+      controls: [
+        { control_id: "CD-LSA-001", title: "LSA runs as a protected process", severity: "high", before: "fail", after: "fail", observed_before: "RunAsPPL: 0", observed_after: "RunAsPPL: 0", expected: "RunAsPPL: 1", targeted: true, effect: "unchanged", proven: true },
+        { control_id: "CD-LOG-001", title: "PowerShell script block logging is on", severity: "medium", before: "fail", after: "pass", observed_before: "EnableScriptBlockLogging: 0", observed_after: "EnableScriptBlockLogging: 1", expected: "EnableScriptBlockLogging: 1", targeted: true, effect: "improved", proven: true },
+        { control_id: "CD-AUD-001", title: "Process creation is audited", severity: "medium", before: "fail", after: "pass", observed_before: "Process Creation: No Auditing", observed_after: "Process Creation: Success", expected: "Success", targeted: true, effect: "improved", proven: false },
+        { control_id: "CD-UAC-001", title: "User Account Control is on", severity: "high", before: "fail", after: "fail", observed_before: "EnableLUA: 0", observed_after: "EnableLUA: 0", expected: "EnableLUA: 1", targeted: false, effect: "unchanged", proven: true },
+      ],
+      attacks: [
+        { test_guid: tests[0]!.guid, technique_id: "T1003.001", test_name: tests[0]!.name, before: "missed", after: "missed", effect: "same", regression: true, proven_by: ["CD-LSA-001"], proven_outcome: "blocked" },
+        { test_guid: tests[2]!.guid, technique_id: "T1548.002", test_name: tests[2]!.name, before: "detected", after: "detected", effect: "same", regression: true, proven_by: ["CD-UAC-001", "CD-UAC-002"], proven_outcome: "detected" },
+        { test_guid: tests[5]!.guid, technique_id: "T1087.001", test_name: tests[5]!.name, before: "logged", after: "logged", effect: "same", regression: true, proven_by: ["CD-LOG-001"], proven_outcome: "logged" },
+        { test_guid: tests[1]!.guid, technique_id: "T1003.002", test_name: tests[1]!.name, before: "detected", after: "detected", effect: "same", regression: false },
+      ],
+      problems: [
+        {
+          kind: "proven_fix_undone",
+          severity: "blocker",
+          title: "Goes against a proven fix: LSA runs as a protected process",
+          detail: "An earlier run proved this fix blocks \"Dump LSASS with a signed helper\". The baseline sets RunAsPPL to 0, and with it applied the attack was missed.",
+          control_id: "CD-LSA-001",
+          test_guid: tests[0]!.guid,
+        },
+      ],
+      proven: [
+        { control_id: "CD-LSA-001", test_guid: tests[0]!.guid, test_name: tests[0]!.name, technique_id: "T1003.001", outcome: "blocked", run_id: runs[runs.length - 1]!.id },
+        { control_id: "CD-UAC-001", test_guid: tests[2]!.guid, test_name: tests[2]!.name, technique_id: "T1548.002", outcome: "detected", run_id: runs[runs.length - 1]!.id },
+        { control_id: "CD-LOG-001", test_guid: tests[5]!.guid, test_name: tests[5]!.name, technique_id: "T1087.001", outcome: "logged", run_id: runs[runs.length - 1]!.id },
+      ],
+      regression_tests: [tests[0]!.guid, tests[2]!.guid, tests[5]!.guid],
+      scenario_ids: ["credential-access"],
+    },
+  },
+  {
+    run_id: baselineRuns[1]!.id,
+    baseline_id: baselines[1]!.id,
+    created_at: baselineRuns[1]!.created_at,
+    report: {
+      verdict: "go",
+      summary: "Go: nothing the twin measured got worse with the baseline applied.",
+      reasons: ["Leaves a proven protection out: T1087.001 Enumerate local users"],
+      status: "completed",
+      detail: "2 of 2 settings applied",
+      score_before: 48.3,
+      score_after: 58.6,
+      settings_planned: 2,
+      settings_applied: 2,
+      settings_refused: 0,
+      refused_errors: [],
+      not_applied: 0,
+      controls: [
+        { control_id: "CD-LSA-001", title: "LSA runs as a protected process", severity: "high", before: "fail", after: "pass", observed_before: "RunAsPPL: 0", observed_after: "RunAsPPL: 1", expected: "RunAsPPL: 1", targeted: true, effect: "improved", proven: true },
+        { control_id: "CD-UAC-001", title: "User Account Control is on", severity: "high", before: "fail", after: "pass", observed_before: "EnableLUA: 0", observed_after: "EnableLUA: 1", expected: "EnableLUA: 1", targeted: true, effect: "improved", proven: true },
+      ],
+      attacks: [
+        { test_guid: tests[0]!.guid, technique_id: "T1003.001", test_name: tests[0]!.name, before: "missed", after: "blocked", effect: "improved", regression: true, proven_by: ["CD-LSA-001"], proven_outcome: "blocked" },
+        { test_guid: tests[2]!.guid, technique_id: "T1548.002", test_name: tests[2]!.name, before: "missed", after: "detected", effect: "improved", regression: true, proven_by: ["CD-UAC-001", "CD-UAC-002"], proven_outcome: "detected" },
+        { test_guid: tests[5]!.guid, technique_id: "T1087.001", test_name: tests[5]!.name, before: "missed", after: "missed", effect: "same", regression: true, proven_by: ["CD-LOG-001"], proven_outcome: "logged" },
+      ],
+      problems: [
+        {
+          kind: "protection_missing",
+          severity: "warning",
+          title: "Leaves a proven protection out: T1087.001 Enumerate local users",
+          detail: "The fix CD-LOG-001 made this attack logged in an earlier run; with this baseline alone it is missed. Roll the fix out alongside the baseline.",
+          test_guid: tests[5]!.guid,
+        },
+      ],
+      proven: [],
+      regression_tests: [tests[0]!.guid, tests[2]!.guid, tests[5]!.guid],
+      scenario_ids: [],
+    },
+  },
+];

@@ -1,4 +1,4 @@
-import { assessments, assets, runs } from "./fixtures/data";
+import { assessments, assets, baselineValidations, runs } from "./fixtures/data";
 
 export interface PageCase {
   name: string;
@@ -25,6 +25,8 @@ export const PAGES: PageCase[] = [
   { name: "attack", path: "/attack", ready: "Credential Access" },
   { name: "threat-groups", path: "/attack/groups", ready: "APT28" },
   { name: "threat-group-detail", path: "/attack/groups?group=G0007", ready: "Run the tests for this group's techniques" },
+  { name: "baselines", path: "/emulation/baselines", ready: "1 · Propose a baseline" },
+  { name: "baseline-result", path: `/emulation/baselines/${baselineValidations[0]!.run_id}`, ready: "Roll-out verdict" },
   { name: "settings-members", path: "/settings?tab=members", ready: "analyst@example.test" },
   { name: "invite", path: "/invite", ready: "This invite can't be used", standalone: true },
 ];

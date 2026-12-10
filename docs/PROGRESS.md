@@ -378,6 +378,20 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Not verified:** a scheduled scan through the real helper and its elevation prompt; a server-started re-test on a real twin.
 - **Kill-chain campaigns (research roadmap 4, ADR 0027):** ordered chains in the pinned catalog where each step is an existing curated test that declares the typed facts it needs and produces. Facts are extracted from the step's output/evidence by a declared one-group regexp, validated against a strict type pattern (`path`, `account`, `task`, `service`, `hostname`: no spaces or shell metacharacters), and passed **only** as a declared `input_argument` of the next test through its own `#{input}` placeholder — never spliced into a command. `CompileCampaign` validates the whole chain in the importer and on catalog load; an invalid chain makes the catalog unverified. A step runs only if its prerequisite facts exist and no earlier step was blocked; a blocked/failed step stops the chain and the rest are `skipped`. A campaign is an ordinary run (same preflight, per-step kill switch, closing revert); verify-fixes re-runs the chain. Three Windows campaigns ship (`chain-credential-raid`, `chain-rogue-account`, `chain-evasion-execution`); the catalog SHA is re-pinned. The production fake provider still reports `not_executed` (ADR 0014); the chain report is computed on read, never persisted (no migration).
 - **Attack-path view and chain breakers (research roadmap 5):** the run page draws the chain in order (tactic labels, per-step outcome, the facts passed between steps, where it broke and the control credited) and ranks fixes by how many campaigns/steps each closes ("Turning on X breaks N of M campaigns at step K"), from the control → technique mapping and the run's verify results. Campaigns are on the Attack & verify picker with a plain explanation. Demo data (two campaign runs, one complete, one broken) and smoke tests added. Not verified on a real twin: whether the campaigns' fact-extraction patterns match real Windows output, and whether each step's outcome matches a real run.
+### Session 2026-12-11: test a baseline before roll-out
+
+- **Roadmap item 7** ([ADR 0028](adr/0028-baseline-validation.md)): **Attack & verify → Test a baseline**.
+  - A baseline is either reviewed fix templates or an uploaded declarative file (CyberDitto JSON or YAML, GPO `registry.pol`, `audit.csv`). It is parsed into the lab agent's typed settings only; anything else is listed as not applied.
+  - An approver approves an uploaded file by its SHA-256.
+  - The test is a fix-verifying run: the baseline is its fix set, and its tests are the regression pack (attacks that proved earlier fixes on the same snapshot) plus any chosen scenarios.
+  - The result page shows each check before and after, each attack before and after, what the baseline broke, and a go / no-go / inconclusive verdict.
+  - New: migration 0023 (`baselines`, `baseline_validations`, with row-level security), and the `/api/v1/baselines` routes.
+- **Verified:**
+  - API unit and handler tests (go, no-go, the fake provider giving inconclusive, refusals, approval);
+  - the Postgres integration suite on a throwaway container, with migrate up, then down and up again;
+  - web typecheck, lint and build;
+  - smoke tests, including axe in both themes.
+- **Not verified:** a baseline test on a real QEMU twin. The fake provider reports it as inconclusive by design.
 
 ## Next action
 
@@ -386,7 +400,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 7 in `docs/research-attack-validation.md` (8 to 10 are done), starting with replaying detection rules against the twin's own events. Relink CD-AV-001, CD-FW-001 and CD-PSV-001 to the ATT&CK 20.1 IDs (T1685, T1686, T1689).
-6. Attack-validation roadmap items 4 to 10 in `docs/research-attack-validation.md` (item 3, detection-rule replay, is done; check which rules fire on a real twin run).
-6. Attack-validation roadmap items 3 to 5 and 7 to 10 in `docs/research-attack-validation.md` (item 6 is done), starting with replaying detection rules against the twin's own events.
-6. Attack-validation roadmap in `docs/research-attack-validation.md`: items 1, 2, 2a, 2b, 4 and 5 are done. Remaining: 3 (replay SigmaHQ detection rules against the twin's own events), 6 (scheduled re-collection), 7–10. On a real twin, verify the campaigns' fact-extraction patterns and per-step outcomes.
+6. Attack-validation roadmap in `docs/research-attack-validation.md`: items 1 to 10 are built (2026-12-11). Remaining: check them on a real Windows twin (which SigmaHQ rules fire, campaign fact patterns, baseline settings applying, scheduled scans through the helper) and rebuild the golden image's lab agent so it sends full event fields.

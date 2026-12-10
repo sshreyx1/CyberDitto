@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronRight, Circle, CircleCheck, Crosshair, History, Layers, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { ChevronRight, Circle, CircleCheck, Crosshair, FlaskConical, History, Layers, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import {
   Badge,
   Button,
+  buttonVariants,
   Checkbox,
   CodeBlock,
   cn,
@@ -186,6 +187,12 @@ export default function EmulationPage() {
     <Page wide>
       <PageHeader
         title="Attack & verify"
+        actions={
+          <Link href="/emulation/baselines" className={buttonVariants({ variant: "secondary", size: "md" })}>
+            <FlaskConical className="size-4" aria-hidden />
+            Test a baseline
+          </Link>
+        }
         meta={
           catalog.verified ? (
             <StatusPill tone="blocked" icon={<ShieldCheck />} label="Catalog verified" />

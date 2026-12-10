@@ -1268,3 +1268,190 @@ export interface ChainReport {
   broke_reason?: string;
   completed: boolean;
 }
+// ---- Test a baseline (docs/adr/0028-baseline-validation.md) ----------------
+// Kept as its own object so the additions stay in one block.
+
+export type BaselineSource = "templates" | "upload";
+export type BaselineFormat = "templates" | "cyberditto" | "registry_pol" | "audit_csv";
+export type BaselineStatus = "ready" | "pending_approval" | "approved";
+
+/** One typed twin setting (services/lab/protocol Setting). */
+export interface BaselineSetting {
+  op: string;
+  path?: string;
+  name?: string;
+  type?: string;
+  value?: string;
+  profile?: string;
+  enabled?: boolean;
+  default_inbound?: string;
+  default_outbound?: string;
+  section?: string;
+  builtin?: string;
+}
+
+export interface BaselineItem {
+  setting: BaselineSetting;
+  label: string;
+  origin: string;
+  controls: string[];
+}
+
+export interface BaselineSkipped {
+  origin: string;
+  description: string;
+  reason: string;
+}
+
+export interface BaselineNote {
+  level: "warning" | "info";
+  origin: string;
+  message: string;
+}
+
+export interface Baseline {
+  id: string;
+  name: string;
+  source: BaselineSource;
+  format: BaselineFormat;
+  filename: string;
+  sha256: string;
+  status: BaselineStatus;
+  description: string;
+  items: BaselineItem[];
+  not_applied: BaselineSkipped[];
+  notes: BaselineNote[];
+  created_by: string;
+  created_at: string;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+export interface BaselineTemplateFix {
+  control_id: string;
+  title: string;
+  category: string;
+  severity: Severity;
+  summary: string;
+  risk?: string;
+  settings: number;
+  reboot_required: boolean;
+}
+
+export interface BaselinePreset {
+  id: string;
+  name: string;
+  description: string;
+  control_ids: string[];
+}
+
+export interface BaselineTemplates {
+  fixes: BaselineTemplateFix[];
+  presets: BaselinePreset[];
+  limits: { max_upload_bytes: number; max_settings: number };
+}
+
+export type BaselineVerdict = "pending" | "go" | "no_go" | "inconclusive";
+
+export interface BaselineProblem {
+  kind: "proven_fix_undone" | "check_now_fails" | "attack_worse" | "protection_missing" | "settings_refused";
+  severity: "blocker" | "warning";
+  title: string;
+  detail: string;
+  control_id?: string;
+  test_guid?: string;
+}
+
+export interface BaselineControlDelta {
+  control_id: string;
+  title: string;
+  severity: Severity;
+  before: FindingStatus | "";
+  after: FindingStatus | "";
+  observed_before: string;
+  observed_after: string;
+  expected: string;
+  targeted: boolean;
+  effect: "improved" | "weakened" | "changed" | "unchanged";
+  proven: boolean;
+}
+
+export interface BaselineAttackDelta {
+  test_guid: string;
+  technique_id: string;
+  test_name: string;
+  before: Outcome;
+  after: Outcome;
+  effect: "improved" | "worse" | "same" | "unclear";
+  regression: boolean;
+  proven_by?: string[] | null;
+  proven_outcome?: Outcome | "";
+}
+
+export interface BaselineProvenFix {
+  control_id: string;
+  test_guid: string;
+  test_name: string;
+  technique_id: string;
+  outcome: Outcome;
+  run_id: string;
+}
+
+export interface BaselineReport {
+  verdict: BaselineVerdict;
+  summary: string;
+  reasons: string[];
+  status: Verification["status"];
+  detail: string;
+  score_before: number | null;
+  score_after: number | null;
+  settings_planned: number;
+  settings_applied: number;
+  settings_refused: number;
+  refused_errors: string[];
+  not_applied: number;
+  controls: BaselineControlDelta[];
+  attacks: BaselineAttackDelta[];
+  problems: BaselineProblem[];
+  proven: BaselineProvenFix[];
+  regression_tests: string[];
+  scenario_ids: string[];
+}
+
+export interface BaselineValidation {
+  run_id: string;
+  baseline_id: string;
+  report: BaselineReport;
+  created_at: string;
+  baseline?: Baseline;
+  baseline_name?: string;
+  run?: EmulationRun;
+}
+
+export const baselinesApi = {
+  templates: () => request<BaselineTemplates>("/api/v1/baselines/templates"),
+
+  list: () => request<{ baselines: Baseline[] }>("/api/v1/baselines"),
+
+  get: (id: string) => request<Baseline>(`/api/v1/baselines/${id}`),
+
+  fromTemplates: (name: string, controlIds: string[]) =>
+    request<Baseline>("/api/v1/baselines", { method: "POST", body: JSON.stringify({ source: "templates", name, control_ids: controlIds }) }),
+
+  /** The file is sent as base64 in JSON; the server parses it and never runs it. */
+  upload: (name: string, filename: string, contentBase64: string) =>
+    request<Baseline>("/api/v1/baselines", {
+      method: "POST",
+      body: JSON.stringify({ source: "upload", name, filename, content_base64: contentBase64 }),
+    }),
+
+  approve: (id: string, sha256: string) =>
+    request<Baseline>(`/api/v1/baselines/${id}/approve`, { method: "POST", body: JSON.stringify({ sha256 }) }),
+
+  validate: (id: string, body: { twin_id: string; scenario_ids: string[]; authorisation_acknowledged: boolean }) =>
+    request<EmulationRun>(`/api/v1/baselines/${id}/validations`, { method: "POST", body: JSON.stringify(body) }),
+
+  listValidations: () => request<{ validations: BaselineValidation[] }>("/api/v1/baselines/validations"),
+
+  getValidation: (runId: string) => request<BaselineValidation>(`/api/v1/baselines/validations/${runId}`),
+};

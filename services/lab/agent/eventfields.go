@@ -8,7 +8,7 @@ import (
 )
 
 // keptFields are the EventData values sent with each event, by log, so the
-// control plane can replay detection rules on them (docs/adr/0024). Only
+// control plane can replay detection rules on them (docs/adr/0025). Only
 // what the rules for that log need: no account names or SIDs.
 var keptFields = map[string][]string{
 	"Security": {"NewProcessName", "ParentProcessName", "CommandLine", "NewProcessId", "ProcessId"},
