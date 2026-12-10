@@ -33,6 +33,9 @@ x-api-env: &api-env
   # The first-run setup code; generate one (openssl rand -hex 24). Without
   # it a random code is printed in the API's log at start.
   CD_SETUP_TOKEN: ${CD_SETUP_TOKEN:-}
+  # Snapshot encryption at rest (docs/adr/0021); the API refuses to start
+  # without it.
+  CD_SNAPSHOT_KEYS: ${CD_SNAPSHOT_KEYS:?set CD_SNAPSHOT_KEYS}
   CD_LAB_PROVIDER: ${CD_LAB_PROVIDER:-fake}
   CD_LAB_URL: http://lab:7070
   CD_LAB_TOKEN: ${CD_LAB_TOKEN:-}
@@ -61,16 +64,18 @@ services:
       timeout: 5s
       retries: 20
 
-  # One-shot: apply migrations, then give the app role its login. Runs on
-  # every `up`, so an upgrade migrates before the new API starts.
+  # One-shot: apply migrations, give the app role its login, and encrypt
+  # any snapshot still in plaintext. Runs on every `up`, so an upgrade
+  # migrates before the new API starts.
   migrate:
     <<: *hardened
     image: ${CD_IMAGE_PREFIX:-ghcr.io/sshreyx1/cyberditto}-api:${CD_VERSION:?set CD_VERSION to a release tag}
     build: { context: ../.., dockerfile: deploy/docker/api.Dockerfile }
-    entrypoint: ["/bin/sh", "-c", "cyberditto-migrate up && cyberditto-migrate grant-app-login"]
+    entrypoint: ["/bin/sh", "-c", "cyberditto-migrate up && cyberditto-migrate grant-app-login && cyberditto-migrate encrypt-snapshots"]
     environment:
       CD_DATABASE_URL: postgres://cyberditto:${CD_DB_ADMIN_PASSWORD}@postgres:5432/cyberditto?sslmode=disable
       CD_APP_DB_PASSWORD: ${CD_APP_DB_PASSWORD}
+      CD_SNAPSHOT_KEYS: ${CD_SNAPSHOT_KEYS:?set CD_SNAPSHOT_KEYS}
     networks: [internal]
     depends_on:
       postgres: { condition: service_healthy }

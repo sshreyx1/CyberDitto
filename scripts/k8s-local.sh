@@ -91,6 +91,8 @@ EOF
   fi
   # Added later: the key the scan helper on this PC uses.
   grep -q '^CD_SCAN_HELPER_KEY=' "$SECRETS" || echo "CD_SCAN_HELPER_KEY=$(rand)" >> "$SECRETS"
+  # And the snapshot encryption key (docs/adr/0021).
+  grep -q '^CD_SNAPSHOT_KEYS=' "$SECRETS" || echo "CD_SNAPSHOT_KEYS=k1:$(openssl rand -base64 32)" >> "$SECRETS"
 }
 
 on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }

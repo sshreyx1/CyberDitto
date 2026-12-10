@@ -57,6 +57,10 @@ spec:
             # The scan helper on the PC claims "Scan this PC" work with it.
             - name: CD_SCAN_HELPER_KEY
               valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_SCAN_HELPER_KEY, optional: true } }
+            # Snapshot encryption keys (docs/adr/0021). Optional here so the
+            # pod starts and logs a clear error when it is missing.
+            - name: CD_SNAPSHOT_KEYS
+              valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_SNAPSHOT_KEYS, optional: true } }
             - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
