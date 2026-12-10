@@ -644,3 +644,15 @@ export const copilotApprovals: CopilotApproval[] = [
     authorisation_statement: catalog.authorisation_statement,
   },
 ];
+
+// --- Threat groups, tests to run next, D3FEND and exports (synthetic) ---
+// More catalog tests, none of them run yet, so the console's "Tests to run
+// next" has a variant of a blocked technique, an untested gap technique and
+// follow-on tactics to suggest, and threat groups show partial coverage.
+catalog.tests.push(
+  test(9, "T1003.001", "OS Credential Dumping: LSASS Memory", "Dump LSASS with comsvcs MiniDump", "intrusive", true),
+  test(10, "T1110.001", "Brute Force: Password Guessing", "Guess a local account password", "intrusive"),
+  test(11, "T1547.001", "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder", "Add a Run key", "benign"),
+  test(12, "T1021.001", "Remote Services: Remote Desktop Protocol", "Change the RDP port", "intrusive", true),
+  test(13, "T1113", "Screen Capture", "Capture the screen", "benign"),
+);

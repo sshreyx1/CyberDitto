@@ -26,6 +26,7 @@ import { RunStages } from "@/components/run-stages";
 import { EfficacyPanel } from "@/components/efficacy-panel";
 import { DetectionHint } from "@/components/detection-hint";
 import { RunFixPlan } from "@/components/run-fix-plan";
+import { NextTests } from "@/components/next-tests";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -245,6 +246,7 @@ export default function RunDetailPage() {
       <VerificationView run={run} />
 
       <RunFixPlan run={run} />
+      <NextTests run={run} />
 
       {(run.provider === "fake" || allNotExecuted) && run.status !== "preflight_failed" && (
         <Callout icon={<Info />} className="mb-4">
