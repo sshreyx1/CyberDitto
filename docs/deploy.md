@@ -64,6 +64,7 @@ There is no call to run a command on the host, read host files, or touch any oth
 ## Security checklist for any deployment
 
 - **`CD_ENV=prod`.** It is the default when unset. You get `__Host-` Secure cookies, HSTS, and a setup code for the first account.
+- **`CD_SNAPSHOT_KEYS`.** Required outside `CD_ENV=dev`/`test`: the API and worker refuse to start without it. See [Snapshot encryption key](#snapshot-encryption-key).
 - **`CD_SETUP_TOKEN`.** Set it to a long random value whenever more than one API replica runs. It stops whoever reaches a fresh install first from claiming the owner account. With one replica and no token, a one-time code is printed to the API log.
 - **The app connects as `cyberditto_app`, never as the database owner.** The API refuses to start if its role is a superuser, has `BYPASSRLS`, or owns the tables, because row-level security would not apply.
 - **Database TLS.** Use `sslmode=verify-full` with a managed Postgres; `require` at the least.
@@ -72,6 +73,24 @@ There is no call to run a command on the host, read host files, or touch any oth
 - **Pin the job-signing key on labd.** Set `LABD_JOB_PUBLIC_KEY`, so a stolen lab token cannot create twins that trust a different key.
 - **Secrets.** Every value marked `CHANGE_ME` must be replaced. The binaries refuse the placeholders.
 - **Images.** Pin images by version or digest, and verify releases ([releases.md](releases.md)).
+
+## Snapshot encryption key
+
+Snapshots are encrypted at rest ([ADR 0021](adr/0021-snapshot-encryption-at-rest.md)). Each one has its own data key, wrapped by a key-encryption key that you supply.
+
+- **Make a key:** `echo "k1:$(openssl rand -base64 32)"`. Set it as `CD_SNAPSHOT_KEYS` on the API, the worker and the migrate step. Or put the same text in a file, a mounted secret, and set `CD_SNAPSHOT_KEYS_FILE` to its path. `scripts/k8s-local.sh` generates one for minikube.
+- **Format:** comma-separated `id:base64` entries, each 32 random bytes. The **first** entry encrypts new snapshots; every entry can decrypt.
+- **Without a key** the API stops at start unless `CD_ENV` is `dev` or `test`. In dev and test, new snapshots are stored unencrypted and a warning is logged once at start.
+- **Existing snapshots** are encrypted by `cyberditto-migrate encrypt-snapshots`. `selfhost.yml`, the Kubernetes migrate Job and Render's pre-deploy step run it after every migration. It only touches plaintext rows, in batches (`CD_SNAPSHOT_BATCH`, default 100), so it is safe to run again. During a rolling upgrade from a release without encryption, old pods still running read encrypted rows as empty until they are replaced, so upgrade during a quiet moment.
+- **Rotate:**
+  1. Put a new key first and keep the old one after it: `CD_SNAPSHOT_KEYS=k2:<new>,k1:<old>`.
+  2. Roll out the API and worker. New snapshots now use `k2`.
+  3. Run `cyberditto-migrate rewrap-snapshots` with the same keys, as the database owner (`CD_DATABASE_URL`). It re-wraps every data key under `k2`; the documents themselves are not re-encrypted.
+  4. Remove `k1` and roll out again.
+
+  If a key may have leaked, rotate at once, and treat old backups as readable by whoever holds it.
+- **Back the key up separately from the database.** Keep it in your password manager or secret store, not next to the dumps. A dump without the key cannot be read, which is the point. **If you lose every copy of the key, the encrypted snapshots are gone.** Restoring a backup needs every key id that its rows still use.
+- **Migrating down** past migration 0017 refuses while encrypted rows exist. Run `cyberditto-migrate decrypt-snapshots` with the keys first.
 
 ## Free hosting
 
@@ -118,6 +137,7 @@ The console and the API must be **the same site**. The session cookie is `__Host
 3. Set `CD_ALLOWED_ORIGINS=https://app.example.com` on the API.
 4. Add the custom domain `api.example.com` to `cyberditto-api`.
 5. Read the generated `CD_SETUP_TOKEN` from the API's environment. You will type it once, on the setup page.
+   Enter `CD_SNAPSHOT_KEYS` when the Blueprint asks (`k1:` followed by the output of `openssl rand -base64 32`). The worker reads it from the API. Keep a copy outside Render ([snapshot encryption key](#snapshot-encryption-key)).
 6. For real twins, see [step 4](#4-the-lab-host).
 
 ### 3. Vercel: the console
@@ -177,7 +197,7 @@ task lab:up        # the lab, as for compose (needs the golden image from task l
 ```
 
 Then `task k8s:up` (`scripts/k8s-local.sh up`). It:
-1. creates the lab signing key and `deploy/k8s/base/secrets.env` with random passwords (both gitignored);
+1. creates the lab signing key and `deploy/k8s/base/secrets.env` with random passwords and a snapshot encryption key (both gitignored);
 2. restarts labd pinned to that key, and attaches labd (192.168.49.50) and Ollama (192.168.49.51) to minikube's network;
 3. builds and loads the images, applies the overlay, waits for the migrate Job and the rollouts;
 4. port-forwards the ingress to `https://cyberditto.localhost` (self-signed: accept it once) and prints the one-time setup code.

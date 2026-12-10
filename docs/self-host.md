@@ -54,6 +54,10 @@ Edit `deploy/compose/selfhost.env`:
   before you can claim it. If you leave it empty, the API prints a
   one-time code to its log (`docker compose logs api`) until the first
   account exists.
+- `CD_SNAPSHOT_KEYS`: the key that encrypts snapshots in the database,
+  `k1:` followed by the output of `openssl rand -base64 32`. It is
+  required. Keep a copy somewhere other than your backups: without it the
+  snapshots cannot be read ([deploy.md](deploy.md#snapshot-encryption-key)).
 
 Generate each secret with `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`.
 The file holds secrets: keep it readable only by the account that runs

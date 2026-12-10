@@ -330,11 +330,12 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Team management (part of next action 2):** password change, members (roles, approver mark, removal that revokes sessions and tokens) and invite links (`/invite#<token>`, 7 days, single use), migration 0015. Console: Settings → Account / Members / API tokens.
 - **Copilot (next action 4):** citation ranges and lists (`[E2-E7]`, `[E2, E5]`) are expanded and checked one by one; API tokens have a console page.
 - **Console and site:** Focused/Broad depth inside one attack scenario; the coverage map filters by machine; a large brand-led landing hero; the architecture walkthrough holds a clicked step for 12 s; the README banner is drawn in the site's own fonts with a looping mark.
+- **Snapshots encrypted at rest (A2 closed, next action 3):** AES-256-GCM per-snapshot data keys wrapped by `CD_SNAPSHOT_KEYS`, row-bound associated data, migration 0017, `migrate encrypt-/rewrap-/decrypt-snapshots`; required outside dev/test (ADR 0021).
 
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
 2. Passkeys (WebAuthn) for owners and admins (security assessment A1). Password change and member management are done.
-3. Envelope encryption for snapshots at rest (A2). (A3 is closed.)
+3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector: output signing; read `security.policy`, `audit.policy` and `applocker.policy` on hosts where they come back unknown (they need an elevated run).
 5. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.

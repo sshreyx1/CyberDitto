@@ -26,7 +26,7 @@ stack running behind Caddy over HTTPS.
 | V4 Access control | Pass | One policy check on every route (`requireCapability` → `CanScoped`); approver gating in RBAC and again in preflight; Postgres row-level security on every workspace table, with the API connecting as a non-owner role. |
 | V5 Validation and injection | Pass | All SQL through sqlc with bind parameters; 1 MiB body limit (5 MiB for snapshots); strict JSON decoding; `exec.Command` only with fixed programs and argument lists; PowerShell literals escaped, including typographic quotes. |
 | V7 Errors and logging | Pass, with an accepted gap | Problem+json errors with no internals; hash-chained, append-only audit log; failed sign-ins audited; refusals and server errors logged with a request id and client address. Handlers do not yet log the underlying error of a 500 (A3). |
-| V8 Data protection | Partial | API tokens and sessions stored hashed; `Cache-Control: no-store` on every API response. Snapshots are stored unencrypted in Postgres (A2). |
+| V8 Data protection | Partial | API tokens and sessions stored hashed; `Cache-Control: no-store` on every API response. Snapshots are encrypted at rest with per-snapshot AES-256-GCM data keys wrapped by an operator-held key ([ADR 0021](adr/0021-snapshot-encryption-at-rest.md)); A2 closed. |
 | V9 Communications | Pass | TLS at the proxy with HSTS; mTLS (TLS 1.3, pinned server certificate, per-twin client certificates) between labd and each twin's agent; the API-to-labd and API-to-Postgres links are private (loopback or an internal Docker network with no route out). |
 | V13/V14 API and configuration | Pass | CSRF: SameSite plus an Origin allow-list, plus JSON-only bodies and `Sec-Fetch-Site` checks for cookie requests; CSP, HSTS, `frame-ancestors 'none'`, nosniff on the API and the console; pinned dependencies and images; non-root containers. |
 | LLM (Copilot) | Pass | Model output never selects tools, builds proposals or starts runs; answers must cite evidence or are replaced by the template; read-scoped API tokens cannot reach the Copilot or start runs. |
@@ -48,7 +48,7 @@ No high-severity issue was found.
 | F8 | Sign-in returned faster for unknown emails, and emails were case-sensitive. | Low | V2.2 | **Fixed.** Unknown emails are verified against a dummy Argon2id hash; emails are trimmed and lower-cased and matched case-insensitively. |
 | F9 | labd listened on all interfaces by default; only the compose file restricted it. | Low | V9.2.2 | **Fixed.** The binary defaults to `127.0.0.1:7070`; the container image sets `:7070` and compose publishes it to loopback only (no published port at all in the self-hosted stack). The channel stays plain HTTP with a bearer token on that private link (A4). |
 | F10 | `psQuote` did not escape the typographic quotes PowerShell also treats as string delimiters. | Low | V5.3 | **Fixed** and tested. Only reviewed constants reach remediation scripts, so it was not exploitable. |
-| F11 | `.env.example` listed settings nothing reads, including `CD_REQUIRE_PASSKEY_FOR_ADMIN` and `CD_ENVELOPE_KEY_FILE`, which suggested protections that do not exist. | Low | V14.1 | **Fixed.** Removed. |
+| F11 | `.env.example` listed settings nothing reads, including `CD_REQUIRE_PASSKEY_FOR_ADMIN` and `CD_ENVELOPE_KEY_FILE`, which suggested protections that do not exist. | Low | V14.1 | **Fixed.** Removed. Snapshot encryption now exists for real, configured with `CD_SNAPSHOT_KEYS` (ADR 0021). |
 | F12 | No read or idle timeout on the API's HTTP server. | Info | V14 | **Fixed.** 60 s read, 120 s idle (no write timeout, because of server-sent event streams). |
 
 The Copilot work in the same release also tightened model output: an
@@ -88,13 +88,19 @@ Scale-out also closed a safety bug: with two replicas, the kill switch on one co
   Argon2id. Passkeys (WebAuthn) for owners and admins are the planned
   next step. Mitigation now: deploy on a private network or behind an
   identity-aware proxy.
-- **A2. Snapshots unencrypted at rest.** A snapshot holds configuration,
-  never passwords; with `-pseudonymise` the collector also replaces the
-  hostname and non-built-in account names with placeholders (the map stays
-  on the collected machine). Snapshots live in Postgres on the operator's
-  own machine and are reachable only through the RLS-scoped app role. Run
-  the collector with `-pseudonymise`, use full-disk encryption on the host,
-  and encrypt backups ([backup-restore.md](backup-restore.md)).
+- **A2. Snapshots unencrypted at rest.** *Closed* ([ADR 0021](adr/0021-snapshot-encryption-at-rest.md)):
+  each snapshot is sealed with AES-256-GCM under its own random data key,
+  which is wrapped by a key-encryption key from `CD_SNAPSHOT_KEYS` (or a
+  mounted key file). Associated data binds every ciphertext to its
+  workspace and snapshot id, so rows cannot be swapped. The API refuses to
+  start outside `CD_ENV=dev`/`test` without a key; `migrate
+  encrypt-snapshots` seals older rows and runs on every deploy;
+  `rewrap-snapshots` rotates keys without re-encrypting documents. What
+  remains: a process that holds the key (the running API and worker) can
+  read snapshots, so RLS, the app role and host hardening still matter. The
+  key must be backed up apart from the database
+  ([deploy.md](deploy.md#snapshot-encryption-key)). Running the collector
+  with `-pseudonymise` is still recommended.
 - **A3. 500s don't log their cause.** *Closed:* every 500 now logs the
   underlying error with the request id.
 - **A4. API-to-labd is HTTP with a bearer token.** *Closed for remote

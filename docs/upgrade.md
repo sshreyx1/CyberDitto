@@ -33,6 +33,13 @@ dc() { docker compose -f deploy/compose/selfhost.yml --env-file deploy/compose/s
    dc ps                # api, web, caddy healthy
    ```
 
+**Upgrading from a release without snapshot encryption:** add
+`CD_SNAPSHOT_KEYS` to `selfhost.env` first (see
+[deploy.md](deploy.md#snapshot-encryption-key)); the API will not start
+without it. The `migrate` service then encrypts the existing snapshots
+(`encrypt-snapshots`). Rolling back past that release needs
+`cyberditto-migrate decrypt-snapshots` before `down`.
+
 Sessions survive an upgrade. Plan upgrades between emulation runs: a run
 that was in progress when the API stopped still shows as running
 afterwards. Press **Abort** on it; that reverts its twin and records it as
