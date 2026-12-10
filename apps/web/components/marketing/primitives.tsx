@@ -16,7 +16,10 @@ export function Section({
   ...props
 }: ComponentProps<"section"> & { inner?: string; bleed?: boolean }) {
   return (
-    <section id={id} className={cn("relative", className)} {...props}>
+    // Below-the-fold sections skip layout and paint until they near the
+    // viewport (content-visibility), which keeps the first render cheap. It
+    // clips at the section's box, so 6px of padding keeps the corner marks.
+    <section id={id} className={cn("relative -mt-[6px] pt-[6px] [contain-intrinsic-size:auto_900px] [content-visibility:auto]", className)} {...props}>
       <div className={cn("relative mx-auto max-w-[1200px] border-x border-t border-line", !bleed && "px-6 py-20 sm:px-10 lg:py-24", inner)}>
         <Cross className="-left-[5px] -top-[5px]" />
         <Cross className="-right-[5px] -top-[5px]" />
