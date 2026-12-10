@@ -165,11 +165,13 @@ function InventoryPanel({ assets, twins, runs }: { assets: Asset[] | null; twins
 
 function EmulationPanel({ runs }: { runs: EmulationRun[] | null }) {
   if (runs === null) return <Skeleton className="h-full min-h-56 rounded-lg" />;
-  const executions = runs.flatMap((r) => r.executions);
+  // The machines as they are: the after-fix pass of a verifying run is
+  // shown on its run page, not counted here.
+  const executions = runs.flatMap((r) => r.executions.filter((e) => e.phase !== "after"));
   const c = countOutcomes(executions);
   return (
     <Panel className="h-full" aria-labelledby="emu-h">
-      <PanelHeader id="emu-h" title="Attack evidence" description={`${plural(runs.length, "run")} · ${plural(executions.length, "test result")}`} />
+      <PanelHeader id="emu-h" title="Attack evidence" description={`${plural(runs.length, "run")} · ${plural(executions.length, "attack result")} on twins as copied`} />
       {executions.length === 0 ? (
         <EmptyState compact icon={<Crosshair />} title="No test results yet" description="Outcomes appear once a run reports them." />
       ) : (

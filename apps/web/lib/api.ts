@@ -312,8 +312,33 @@ export interface Verification {
   fixes_applied: number;
   fixes_failed: number;
   fix_errors?: string[];
-  controls: { control_id: string; title: string; severity: Severity; automated: boolean; before: FindingStatus | ""; after: FindingStatus | "" }[];
-  tests: { test_guid: string; technique_id: string; test_name: string; before: Outcome; after: Outcome; improved: boolean; regressed: boolean }[];
+  controls: VerifiedControl[];
+  tests: VerifiedTest[];
+}
+
+export interface VerifiedControl {
+  control_id: string;
+  title: string;
+  severity: Severity;
+  automated: boolean;
+  before: FindingStatus | "";
+  after: FindingStatus | "";
+}
+
+export interface VerifiedTest {
+  test_guid: string;
+  technique_id: string;
+  test_name: string;
+  before: Outcome;
+  after: Outcome;
+  /** Got through before (missed or logged), blocked or detected after. */
+  improved: boolean;
+  regressed: boolean;
+  /** Missed before; the twin's own logs recorded it after. */
+  now_logged?: boolean;
+  logged_by?: ("process_creation" | "script_block")[];
+  /** Automated fixes applied in the run that target this attack (absent on older runs). */
+  fixes?: string[];
 }
 
 export interface ScanStatus {
@@ -369,10 +394,26 @@ export interface Gap {
   }[];
 }
 
+/** What a twin showed about a fix: proven against an attack, confirmed by its check, not effective, or not tried. */
+export type FixProof = "attack" | "twin" | "not_effective" | "untested";
+
+export interface RemediationFix {
+  control_id: string;
+  summary: string;
+  reboot_required: boolean;
+  risk: string;
+  proof: FixProof;
+  attacks: { technique_id: string; test_name: string; before: Outcome; after: Outcome }[];
+}
+
 export interface RemediationPlan {
   filename: string;
-  automated: { control_id: string; summary: string; reboot_required: boolean; risk: string }[];
+  automated: RemediationFix[];
   manual: { control_id: string; title: string; remediation: string }[];
+  /** Fixes left out because the twin didn't confirm them (only=proven). */
+  skipped: RemediationFix[];
+  /** The fix-verifying run the proof comes from, if any. */
+  verified: { run_id: string; twin_id: string; at: string; score_before: number | null; score_after: number | null } | null;
 }
 
 export interface GapsResult {
@@ -672,13 +713,13 @@ export const api = {
 
   getGaps: (assessmentId: string) => request<GapsResult>(`/api/v1/assessments/${assessmentId}/gaps`),
 
-  getRemediationPlan: (assessmentId: string) =>
-    request<RemediationPlan>(`/api/v1/assessments/${assessmentId}/remediation`),
+  getRemediationPlan: (assessmentId: string, onlyProven = false) =>
+    request<RemediationPlan>(`/api/v1/assessments/${assessmentId}/remediation${onlyProven ? "?only=proven" : ""}`),
 
   // Fetched (not a plain link) so the session cookie comes along on any
   // deployment layout; returns the script text for the caller to save.
-  downloadRemediationScript: async (assessmentId: string): Promise<Blob> => {
-    const res = await apiFetch(`/api/v1/assessments/${assessmentId}/remediation.ps1`, { credentials: "include" });
+  downloadRemediationScript: async (assessmentId: string, onlyProven = false): Promise<Blob> => {
+    const res = await apiFetch(`/api/v1/assessments/${assessmentId}/remediation.ps1${onlyProven ? "?only=proven" : ""}`, { credentials: "include" });
     if (!res.ok) throw new ApiError(res.status, res.statusText || "download failed");
     return res.blob();
   },

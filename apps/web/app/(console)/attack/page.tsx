@@ -83,8 +83,12 @@ function buildCells(catalog: AttackCatalog | null, runs: EmulationRun[], gaps: G
     return c;
   };
   catalog?.tests.forEach((t) => get(t.technique_id, t.technique_name).tests.push(t));
+  // Only the twin as copied: a fix-verifying run's second pass attacked the
+  // twin with fixes the real machine doesn't have yet.
   runs.forEach((r) =>
-    r.executions.forEach((e) => get(e.technique_id).observations.push({ runId: r.id, testName: e.test_name, outcome: e.outcome, at: e.started_at })),
+    r.executions
+      .filter((e) => e.phase !== "after")
+      .forEach((e) => get(e.technique_id).observations.push({ runId: r.id, testName: e.test_name, outcome: e.outcome, at: e.started_at })),
   );
   gaps?.gaps.forEach((g) => g.techniques.forEach((t) => get(t.technique_id).gaps.push({ control_id: g.control_id, title: g.title, severity: g.severity })));
   cells.forEach((c) => {

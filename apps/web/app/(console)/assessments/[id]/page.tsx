@@ -41,6 +41,13 @@ export default function AssessmentDetailPage() {
       .catch((err) => setError(err instanceof ApiError && err.status === 404 ? "Assessment not found." : "Could not load it."));
   }, [id]);
 
+  // Links such as Home's "Fix script" open a tab directly (#remediation).
+  useEffect(() => {
+    const tab = window.location.hash.slice(1);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL hash once on mount
+    if (tab === "gaps" || tab === "remediation") setView(tab);
+  }, []);
+
   if (error) {
     return (
       <Page>

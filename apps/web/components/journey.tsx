@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { Button, cn, ErrorNotice } from "@cyberditto/ui";
 import { api, ApiError, type Assessment, type EmulationRun, type GapsResult, type Twin } from "@/lib/api";
 import { formatScore, newestFirst } from "@/lib/format";
 import { TWIN_BUILD_STATES } from "@/lib/status";
 import { AddMachineChoices, useScanStatus } from "./scan-actions";
 import { announceWork } from "@/lib/background";
+import { summarize } from "@/lib/verification";
 
 type StepState = "done" | "current" | "waiting" | "working";
 
@@ -87,15 +88,21 @@ export function Journey({
   const ready = live.find((t) => READY.includes(t.state));
   const inProgress = live.find((t) => TWIN_BUILD_STATES.includes(t.state));
   const verified = newestFirst(runs).find((r) => r.verification?.status === "completed");
-  const verifying = runs.find((r) => r.status === "running");
+  const liveRun = runs.find((r) => r.status === "running");
+  // Only a fix-verifying run goes on to the Fix and Re-test stages.
+  const verifying = liveRun?.verify_fixes ? liveRun : undefined;
 
   const s1: StepState = latest ? "done" : "current";
   const s2: StepState = ready ? "done" : inProgress ? "working" : latest ? "current" : "waiting";
   const s3: StepState = latest ? "done" : "waiting";
   const attacked = runs.some((r) => r.status === "completed");
-  const s4: StepState = attacked || verified ? "done" : verifying ? "working" : ready ? "current" : "waiting";
+  const s4: StepState = attacked || verified ? "done" : liveRun ? "working" : ready ? "current" : "waiting";
   const s5: StepState = verified ? "done" : verifying ? "working" : "waiting";
-  const s6: StepState = verified ? "current" : verifying ? "working" : "waiting";
+  const s6: StepState = verified ? "done" : verifying ? "working" : "waiting";
+  const summary = verified?.verification ? summarize(verified.verification) : null;
+  // Once a cycle is under way the full guide becomes a one-line strip.
+  const [expanded, setExpanded] = useState(false);
+  const compact = (attacked || !!verified || !!liveRun) && !expanded;
 
   async function buildTwin() {
     if (!latest) return;
@@ -113,6 +120,91 @@ export function Journey({
   }
 
   const topGaps = gaps?.gaps.slice(0, 3) ?? [];
+
+  if (compact) {
+    const stages: [string, StepState][] = [
+      ["Collect", s1],
+      ["Twin", s2],
+      ["Assess", s3],
+      ["Attack", s4],
+      ["Fix", s5],
+      ["Re-test", s6],
+    ];
+    const run = liveRun ?? verified;
+    return (
+      <section aria-labelledby="journey-h" className="mb-6 rounded-xl border border-line bg-surface px-5 py-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h2 id="journey-h" className="font-display text-base font-semibold tracking-tight text-fg">
+              {liveRun ? (verifying ? "A cycle is running" : "An attack is running") : verified ? "Latest cycle" : "Cycle in progress"}
+            </h2>
+            <ol className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Stages">
+              {stages.map(([name, st], i) => (
+                <li key={name} className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs",
+                      st === "done" && "border-accent/40 bg-accent-soft text-fg",
+                      st === "working" && "border-accent text-accent",
+                      st === "current" && "border-accent/60 text-fg",
+                      st === "waiting" && "border-line text-faint",
+                    )}
+                  >
+                    {st === "done" ? (
+                      <Check className="size-3 text-accent" strokeWidth={3} aria-hidden />
+                    ) : st === "working" ? (
+                      <LoaderCircle className="size-3 animate-spin" aria-hidden />
+                    ) : (
+                      <span className="font-mono text-2xs">{i + 1}</span>
+                    )}
+                    {name}
+                    <span className="sr-only">: {st === "done" ? "done" : st === "working" ? "in progress" : st === "current" ? "next" : "not yet"}</span>
+                  </span>
+                  {i < stages.length - 1 && <span className="h-px w-2 bg-line-strong" aria-hidden />}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="min-w-[16rem] flex-1 text-sm text-subtle">
+            {liveRun
+              ? verifying
+                ? "Attacks, fixes and the re-test run inside the twin. Nothing touches the real machine."
+                : "Attacks are running inside the twin. Nothing touches the real machine."
+              : summary
+                ? (
+                  <>
+                    <span className="text-fg">{summary.attackSentence}</span> {summary.settingsSentence}
+                  </>
+                )
+                : "The twin was attacked. Start a run with \u201cverify the fixes\u201d on to prove which fixes work."}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {run && (
+              <Button asChild size="sm" variant={liveRun ? "primary" : "secondary"}>
+                <Link href={`/emulation/runs/${run.id}`}>{liveRun ? "Watch it live" : "Before and after"}</Link>
+              </Button>
+            )}
+            {verified && !liveRun && latest && (
+              <Button asChild size="sm" variant="primary">
+                <Link href={`/assessments/${latest.id}#remediation`}>
+                  Fix script <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            )}
+            {!verified && !liveRun && ready && (
+              <Button size="sm" variant="primary" onClick={() => router.push(`/emulation?twin=${ready.id}`)}>
+                Attack and verify <ArrowRight aria-hidden />
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setExpanded(true)} aria-expanded={false}>
+              Steps <ChevronDown aria-hidden />
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="journey-h" className="mb-6 rounded-xl border border-line bg-surface p-5 lg:p-6">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
@@ -122,6 +214,11 @@ export function Journey({
           </h2>
           <p className="mt-0.5 text-sm text-subtle">Six steps. Attacks only ever run on a sealed copy, never on the real machine.</p>
         </div>
+        {expanded && (
+          <Button size="sm" variant="ghost" onClick={() => setExpanded(false)} aria-expanded>
+            Hide the steps
+          </Button>
+        )}
       </div>
       <ol>
         <Step
@@ -209,7 +306,7 @@ export function Journey({
           title="Attack the twin"
           state={s4}
           summary={
-            verifying && !attacked ? (
+            liveRun && !attacked ? (
               "Running real attacker techniques inside the twin."
             ) : attacked || verified ? (
               "Attacked. Each technique was judged blocked, detected, logged or missed from the twin's own logs."
@@ -218,9 +315,9 @@ export function Journey({
             )
           }
         >
-          {verifying ? (
+          {liveRun ? (
             <Button asChild size="sm">
-              <Link href={`/emulation/runs/${verifying.id}`}>Watch it live</Link>
+              <Link href={`/emulation/runs/${liveRun.id}`}>Watch it live</Link>
             </Button>
           ) : (
             ready &&
@@ -249,12 +346,9 @@ export function Journey({
           state={s6}
           last
           summary={
-            verified?.verification ? (
+            summary ? (
               <>
-                The same attacks ran again: the twin&apos;s score went from{" "}
-                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_before)}</span> to{" "}
-                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_after)}</span>, and{" "}
-                {verified.verification.tests.filter((t) => t.improved).length} attacks that got through before were stopped or caught.
+                The same attacks ran again. <span className="text-fg">{summary.attackSentence}</span> {summary.settingsSentence}
               </>
             ) : verifying ? (
               "Then the same attacks run again on the fixed twin, to show which fixes worked."

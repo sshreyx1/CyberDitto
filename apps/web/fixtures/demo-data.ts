@@ -234,15 +234,49 @@ export const gaps: GapsResult = {
   ],
 };
 
+// Proof comes from the fix-verifying run r5 below (twin 1, as the API
+// finds it: the latest completed verification on a twin of this snapshot).
 export const remediation: RemediationPlan = {
   filename: "cyberditto-remediation-lab-ws-01.ps1",
   automated: [
-    { control_id: "CD-LSA-001", summary: "Set RunAsPPL to 1", reboot_required: true, risk: "Unsigned LSA plug-ins stop loading." },
-    { control_id: "CD-UAC-001", summary: "Set EnableLUA to 1", reboot_required: true, risk: "" },
-    { control_id: "CD-UAC-002", summary: "Set PromptOnSecureDesktop to 1", reboot_required: false, risk: "" },
-    { control_id: "CD-LOG-001", summary: "Enable PowerShell script block logging", reboot_required: false, risk: "Larger event log volume." },
+    {
+      control_id: "CD-LSA-001",
+      summary: "Set RunAsPPL to 1",
+      reboot_required: true,
+      risk: "Unsigned LSA plug-ins stop loading.",
+      proof: "attack",
+      attacks: [{ technique_id: "T1003.001", test_name: "Dump LSASS with a signed helper", before: "missed", after: "blocked" }],
+    },
+    {
+      control_id: "CD-UAC-001",
+      summary: "Set EnableLUA to 1",
+      reboot_required: true,
+      risk: "",
+      proof: "attack",
+      attacks: [{ technique_id: "T1548.002", test_name: "Registry hijack auto-elevation", before: "missed", after: "detected" }],
+    },
+    {
+      control_id: "CD-LOG-001",
+      summary: "Enable PowerShell script block logging",
+      reboot_required: false,
+      risk: "Larger event log volume.",
+      proof: "attack",
+      attacks: [{ technique_id: "T1087.001", test_name: "Enumerate local users", before: "missed", after: "logged" }],
+    },
+    {
+      control_id: "CD-UAC-002",
+      summary: "Set PromptOnSecureDesktop to 1",
+      reboot_required: false,
+      risk: "",
+      proof: "attack",
+      attacks: [{ technique_id: "T1548.002", test_name: "Registry hijack auto-elevation", before: "missed", after: "detected" }],
+    },
+    { control_id: "CD-SMB-002", summary: "Require SMB signing on the server", reboot_required: false, risk: "Very old SMB clients can't connect.", proof: "twin", attacks: [] },
+    { control_id: "CD-FW-001", summary: "Turn the firewall on for the public profile", reboot_required: false, risk: "", proof: "untested", attacks: [] },
   ],
   manual: [{ control_id: "CD-ACC-003", title: "Minimum password length is at least 14", remediation: "Change the domain or local password policy." }],
+  skipped: [],
+  verified: { run_id: "", twin_id: "", at: "2026-12-07T08:12:00Z", score_before: 48.3, score_after: 76.7 },
 };
 
 export const diff: AssessmentDiff = {
@@ -438,7 +472,70 @@ export const runs: EmulationRun[] = [
     created_at: "2026-12-04T15:00:00Z",
     finished_at: "2026-12-04T15:00:00Z",
   },
+  {
+    ...runBase,
+    id: id("r", 5),
+    twin_id: twins[0]!.id,
+    scenario_id: "credential-access",
+    test_guids: [tests[0]!.guid, tests[1]!.guid, tests[2]!.guid, tests[5]!.guid, tests[7]!.guid],
+    status: "completed",
+    detail: "all tests attempted; twin reverted",
+    preflight: preflight(true),
+    provider: "qemu",
+    verify_fixes: true,
+    executions: [
+      { ...exec(tests[0]!, "missed", "2026-12-07T08:00:05Z", "missed: the command completed and no alert or log entry was produced"), phase: "before" },
+      { ...exec(tests[1]!, "detected", "2026-12-07T08:00:15Z", "detected: Microsoft Defender raised an alert, but the command completed"), phase: "before" },
+      { ...exec(tests[2]!, "missed", "2026-12-07T08:00:25Z", "missed: the command completed and no alert or log entry was produced"), phase: "before" },
+      { ...exec(tests[5]!, "missed", "2026-12-07T08:00:35Z", "missed: the command completed and no alert or log entry was produced"), phase: "before" },
+      { ...exec(tests[7]!, "missed", "2026-12-07T08:00:45Z", "missed: the command completed and no alert or log entry was produced"), phase: "before" },
+      { ...exec(tests[0]!, "blocked", "2026-12-07T08:10:05Z", "blocked: Windows denied the operation (\"Access is denied\") with no antivirus alert"), phase: "after" },
+      { ...exec(tests[1]!, "detected", "2026-12-07T08:10:15Z", "detected: Microsoft Defender raised an alert, but the command completed"), phase: "after" },
+      { ...exec(tests[2]!, "detected", "2026-12-07T08:10:25Z", "detected: Microsoft Defender raised an alert, but the command completed"), phase: "after" },
+      { ...exec(tests[5]!, "logged", "2026-12-07T08:10:35Z", "logged: no alert, but the twin's event logs recorded it (0 process / 3 script-block events)"), phase: "after" },
+      { ...exec(tests[7]!, "missed", "2026-12-07T08:10:45Z", "missed: the command completed and no alert or log entry was produced"), phase: "after" },
+    ],
+    verification: {
+      status: "completed",
+      detail: "5 of 7 failed controls pass after the fixes",
+      score_before: 48.3,
+      score_after: 76.7,
+      fixes_applied: 6,
+      fixes_failed: 0,
+      controls: [
+        { control_id: "CD-LSA-001", title: "LSA runs as a protected process", severity: "high", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-UAC-001", title: "User Account Control is on", severity: "high", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-LOG-001", title: "PowerShell script block logging is on", severity: "medium", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-UAC-002", title: "Elevation prompts use the secure desktop", severity: "medium", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-SMB-002", title: "The SMB server requires signing", severity: "medium", automated: true, before: "fail", after: "pass" },
+        { control_id: "CD-ACC-003", title: "Minimum password length is at least 14", severity: "medium", automated: false, before: "fail", after: "fail" },
+        { control_id: "CD-VBS-001", title: "Credential Guard is running", severity: "medium", automated: false, before: "fail", after: "fail" },
+      ],
+      tests: [
+        { test_guid: tests[0]!.guid, technique_id: "T1003.001", test_name: tests[0]!.name, before: "missed", after: "blocked", improved: true, regressed: false, fixes: ["CD-LSA-001"] },
+        { test_guid: tests[1]!.guid, technique_id: "T1003.002", test_name: tests[1]!.name, before: "detected", after: "detected", improved: false, regressed: false, fixes: [] },
+        { test_guid: tests[2]!.guid, technique_id: "T1548.002", test_name: tests[2]!.name, before: "missed", after: "detected", improved: true, regressed: false, fixes: ["CD-UAC-001", "CD-UAC-002"] },
+        {
+          test_guid: tests[5]!.guid,
+          technique_id: "T1087.001",
+          test_name: tests[5]!.name,
+          before: "missed",
+          after: "logged",
+          improved: false,
+          regressed: false,
+          now_logged: true,
+          logged_by: ["script_block"],
+          fixes: ["CD-LOG-001"],
+        },
+        { test_guid: tests[7]!.guid, technique_id: "T1053.005", test_name: tests[7]!.name, before: "missed", after: "missed", improved: false, regressed: false, fixes: [] },
+      ],
+    },
+    created_at: "2026-12-07T08:00:00Z",
+    finished_at: "2026-12-07T08:12:00Z",
+  },
 ];
+
+remediation.verified = { ...remediation.verified!, run_id: runs[runs.length - 1]!.id, twin_id: runs[runs.length - 1]!.twin_id };
 
 export const twinEvents = [
   { sequence: 1, state: "requested", message: "build requested" },

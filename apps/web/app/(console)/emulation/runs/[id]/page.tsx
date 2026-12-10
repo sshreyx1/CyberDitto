@@ -22,6 +22,7 @@ import { ExecutionEvidenceSheet } from "@/components/execution-evidence";
 import { IdText, Page } from "@/components/page";
 import { useCrumb } from "@/components/shell/shell-context";
 import { VerificationView } from "@/components/verification-view";
+import { RunStages } from "@/components/run-stages";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -235,6 +236,8 @@ export default function RunDetailPage() {
       </div>
 
       {error && <ErrorNotice className="mb-4">{error}</ErrorNotice>}
+
+      <RunStages run={run} />
 
       <VerificationView run={run} />
 
