@@ -340,10 +340,17 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
   - **Verified:** collector tests on Windows (Linux build and vet only); API unit tests; the Postgres integration suite on a throwaway container, with migrate up, then down to 0.
   - **Not verified:** the UAC relaunch and key creation in the real ProgramData folder (both need a person at the prompt); web typecheck and lint (no `node_modules` in the worktree).
 
+- **Landing and brand (owner feedback):** the hero is centred and in proportion; scrolling flies the lockup into the header slot (pixel-exact hand-over). "Ditto" is built as in the brand study: outline, then fill, on a loop; the README banner traces each letter's outline. Below-the-fold sections use `content-visibility: auto`.
+- **Lighthouse, mobile, `/`** (Lighthouse 12.6.1 with Playwright's headless shell, on this busy laptop, so absolute numbers run low; main measured 65–76 the same way): performance 72–80, accessibility, best practices and SEO 100. Style and layout work halved; observed LCP is now first paint (0.44–0.63 s, the hero text). The simulated LCP and TBT are held up by client JavaScript: the remaining step to ≥ 95 is server-rendering the animated marketing sections.
+- **Machines:** rename any machine (pencil on its page, `PATCH /assets/{id}`); a machine created by "Scan this PC" takes the computer name from its first scan unless someone renamed it.
+- **minikube:** port-forwards restart themselves and `up`/`open` start a stopped cluster, so a Docker restart no longer leaves https://cyberditto.localhost down. (The twin build that was running during the outage finished: builds run in the cluster.)
+- **Passkeys hardening:** adding a passkey needs the current password, so a stolen session can't add a way back in.
+- **Scorecard:** `.github/workflows/scorecard.yml` and a README badge.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
 2. Security assessment A1: passkeys, password change and member management are done. Next: try passkeys with a real browser authenticator on minikube, then require a second factor for owners and admins and add a breached-password check.
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
-5. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
+5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
