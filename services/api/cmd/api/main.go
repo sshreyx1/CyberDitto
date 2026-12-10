@@ -110,7 +110,7 @@ func main() {
 		WithSetupCode(setupCode(ctx, secure, role, pool))
 
 	assetRepo := postgres.NewAssetRepo(pool)
-	assetsSvc := appassets.NewService(assetRepo, auditRepo)
+	assetsSvc := appassets.NewService(assetRepo, auditRepo).WithSignatures(postgres.NewSignatureRepo(pool))
 
 	// CD_LAB_PROVIDER: "fake" (default; CI, demo mode, no VMs) or "qemu"
 	// (real twins on QEMU/KVM through labd, docs/lab.md).

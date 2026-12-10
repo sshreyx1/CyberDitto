@@ -43,7 +43,7 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 	runRepo := fake.NewRunRepo()
 	gaps := appgaps.NewService(assessmentRepo, twinRepo, runRepo)
 	catalog := atomic.Load()
-	assetsSvc := appassets.NewService(assetRepo, audit)
+	assetsSvc := appassets.NewService(assetRepo, audit).WithSignatures(fake.NewSignatureRepo())
 	twinsSvc := apptwins.NewService(twinRepo, assetRepo, provider, "fake", audit)
 	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, audit)
 	emulationSvc := appemulation.NewService(catalog, runRepo, twinRepo, provider, "fake", audit)
