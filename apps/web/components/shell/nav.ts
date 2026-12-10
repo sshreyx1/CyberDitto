@@ -1,4 +1,4 @@
-import { ClipboardCheck, Crosshair, Grid3x3, LayoutDashboard, Layers, MessagesSquare, Server, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, Crosshair, Grid3x3, LayoutDashboard, Layers, MessagesSquare, Server, Settings, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -46,6 +46,18 @@ export const NAV: NavSection[] = [
   {
     label: "Assist",
     items: [{ href: "/copilot", label: "Ditto", icon: MessagesSquare, goKey: "c", keywords: ["ask", "chat", "assistant", "explain"], feature: "copilot" }],
+  },
+  {
+    label: "Workspace",
+    items: [
+      {
+        href: "/settings",
+        label: "Settings",
+        icon: Settings,
+        goKey: "x",
+        keywords: ["account", "password", "members", "team", "invite", "roles", "api tokens", "mcp"],
+      },
+    ],
   },
 ];
 

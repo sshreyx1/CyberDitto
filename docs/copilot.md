@@ -60,7 +60,7 @@ Training is deterministic: the same data always produces the same `model.json`, 
 
 ### 1. Create a token
 
-Signed in to the console, create a token:
+In the console, open **Settings → API tokens** and create a read-only token (it is shown once). Or, signed in, with the API:
 
 ```sh
 curl -s -b cookies.txt -X POST http://localhost:8080/api/v1/tokens \

@@ -509,6 +509,32 @@ export type CopilotEvent =
     }
   | { type: "error"; data: { message: string } };
 
+export interface Member {
+  user_id: string;
+  email: string;
+  role: Role;
+  approver: boolean;
+  joined_at: string;
+  /** The signed-in user. */
+  you: boolean;
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: Role;
+  approver: boolean;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface InviteLookup {
+  email: string;
+  role: Role;
+  workspace_name: string;
+  expires_at: string;
+}
+
 export interface ApiToken {
   id: string;
   name: string;
@@ -781,4 +807,33 @@ export const api = {
   listApiTokens: () => request<{ tokens: ApiToken[] }>("/api/v1/tokens"),
 
   revokeApiToken: (id: string) => request<void>(`/api/v1/tokens/${id}`, { method: "DELETE" }),
+
+  // Account and members. There is no email: an invite is a link the
+  // inviter copies (/invite#<token>, so the token never reaches a log).
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>("/api/v1/me/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+
+  listMembers: () => request<{ members: Member[]; invites: Invite[] }>("/api/v1/members"),
+
+  updateMember: (userId: string, patch: { role?: Role; approver?: boolean }) =>
+    request<Member>(`/api/v1/members/${userId}`, { method: "PATCH", body: JSON.stringify(patch) }),
+
+  removeMember: (userId: string) => request<void>(`/api/v1/members/${userId}`, { method: "DELETE" }),
+
+  createInvite: (email: string, role: Role, approver: boolean) =>
+    request<{ invite: Invite; token: string }>("/api/v1/invites", {
+      method: "POST",
+      body: JSON.stringify({ email, role, approver }),
+    }),
+
+  revokeInvite: (id: string) => request<void>(`/api/v1/invites/${id}`, { method: "DELETE" }),
+
+  lookupInvite: (token: string) =>
+    request<InviteLookup>("/api/v1/invites/lookup", { method: "POST", body: JSON.stringify({ token }) }),
+
+  acceptInvite: (token: string, password: string) =>
+    request<unknown>("/api/v1/invites/accept", { method: "POST", body: JSON.stringify({ token, password }) }),
 };

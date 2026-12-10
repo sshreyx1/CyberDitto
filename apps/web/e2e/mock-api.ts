@@ -37,6 +37,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
 
     if (path === "/auth/setup-status") return json(route, { initialized: true });
     if (path === "/me") return json(route, data.me);
+    if (path === "/invites/lookup") return problem(route, 404, "Not Found");
     if (opts.failing) return problem(route, 500, "Internal Server Error");
 
     if (method === "POST") {
@@ -55,6 +56,18 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
         return json(route, { local_scan: true, local_scan_reason: "", collector_available: true });
       case "scans":
         return json(route, { scans: [] });
+      case "members":
+        return json(route, {
+          members: [
+            { user_id: data.me.user_id, email: data.me.email, role: data.me.role, approver: data.me.approver, joined_at: "2026-11-01T09:00:00Z", you: true },
+            { user_id: "00000000-0000-4000-8000-0000000000a2", email: "analyst@example.test", role: "analyst", approver: false, joined_at: "2026-11-20T09:00:00Z", you: false },
+          ],
+          invites: [
+            { id: "00000000-0000-4000-8000-0000000000b1", email: "new@example.test", role: "viewer", approver: false, created_at: "2026-12-08T09:00:00Z", expires_at: "2026-12-15T09:00:00Z" },
+          ],
+        });
+      case "tokens":
+        return json(route, { tokens: [] });
       case "copilot":
         if (!opts.copilot) return path === "/copilot/status" ? json(route, { enabled: false }) : problem(route, 404, "Not Found");
         if (seg[1] === "status") return json(route, data.copilotStatus);

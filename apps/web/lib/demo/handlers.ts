@@ -214,6 +214,7 @@ async function route(request: Request): Promise<Response> {
   // auth
   if (path === "/auth/setup-status") return json({ initialized: true });
   if (path === "/me") return json(seed.me);
+  if (path === "/me/password") return problem(422, NOT_IN_DEMO, "The demo account's password can't be changed.");
   if (path === "/auth/login" && method === "POST") return json({ user_id: seed.me.user_id, email: seed.me.email, role: seed.me.role });
   if (path === "/auth/logout" && method === "POST") return new HttpResponse(null, { status: 204 });
   if (path === "/auth/setup") return problem(409, NOT_IN_DEMO, "The demo workspace is already set up.");
@@ -397,7 +398,20 @@ async function route(request: Request): Promise<Response> {
       return problem(404, "Not Found");
     }
     case "tokens":
+      if (method === "GET") return json({ tokens: [] });
       return problem(422, NOT_IN_DEMO, "API tokens can't be created in the demo.");
+    case "members":
+      if (method !== "GET") return problem(422, NOT_IN_DEMO, "Members can't be changed in the demo.");
+      return json({
+        members: [
+          { user_id: seed.me.user_id, email: seed.me.email, role: seed.me.role, approver: seed.me.approver, joined_at: "2026-11-01T09:00:00Z", you: true },
+          { user_id: "00000000-0000-4000-8000-0000000000a2", email: "analyst@example.test", role: "analyst", approver: true, joined_at: "2026-11-20T09:00:00Z", you: false },
+          { user_id: "00000000-0000-4000-8000-0000000000a3", email: "auditor@example.test", role: "viewer", approver: false, joined_at: "2026-12-02T09:00:00Z", you: false },
+        ],
+        invites: [],
+      });
+    case "invites":
+      return problem(422, NOT_IN_DEMO, "Invites need a real install: the demo has no other accounts to join.");
     case "scan":
       return json({ local_scan: false, local_scan_reason: "the demo can't scan your PC", collector_available: false });
     case "scans":

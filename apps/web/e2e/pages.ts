@@ -23,6 +23,8 @@ export const PAGES: PageCase[] = [
   { name: "run-detail", path: `/emulation/runs/${runs[1]!.id}`, ready: "Run console" },
   { name: "run-live", path: `/emulation/runs/${runs[0]!.id}`, ready: "waiting for results" },
   { name: "attack", path: "/attack", ready: "Credential Access" },
+  { name: "settings-members", path: "/settings?tab=members", ready: "analyst@example.test" },
+  { name: "invite", path: "/invite", ready: "This invite can't be used", standalone: true },
 ];
 
 /** Public site pages: path and the text of their h1. */

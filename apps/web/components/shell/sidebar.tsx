@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ChevronsUpDown, Keyboard, LogOut, Monitor, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronsUpDown, Keyboard, LogOut, Monitor, Moon, PanelLeft, Search, Settings, Sun } from "lucide-react";
 import {
   cn,
   DropdownMenu,
@@ -45,6 +45,7 @@ export function Sidebar({
   onLogout: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { preference, setPreference } = useTheme();
 
   return (
@@ -105,6 +106,9 @@ export function Sidebar({
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem icon={<Settings />} onSelect={() => router.push("/settings")}>
+              Settings and members
+            </DropdownMenuItem>
             <DropdownMenuItem icon={<Keyboard />} shortcut="?" onSelect={onOpenShortcuts}>
               Keyboard shortcuts
             </DropdownMenuItem>
