@@ -114,7 +114,7 @@ func main() {
 		WithPasskeys(postgres.NewPasskeyRepo(pool), passkeyRP(allowedOrigins))
 
 	assetRepo := postgres.NewAssetRepo(pool).WithSnapshotKeys(snapshotKeys)
-	assetsSvc := appassets.NewService(assetRepo, auditRepo)
+	assetsSvc := appassets.NewService(assetRepo, auditRepo).WithSignatures(postgres.NewSignatureRepo(pool))
 
 	// CD_LAB_PROVIDER: "fake" (default; CI, demo mode, no VMs) or "qemu"
 	// (real twins on QEMU/KVM through labd, docs/lab.md).

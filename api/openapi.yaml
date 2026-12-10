@@ -651,7 +651,7 @@ paths:
         "413":
           description: Larger than 5 MiB.
         "422":
-          description: Body does not match X-Snapshot-SHA256.
+          description: Body does not match X-Snapshot-SHA256, or its embedded signature does not verify.
     get:
       operationId: getAssetSnapshots
       summary: List an asset's snapshot versions, newest first, without bodies (requires assets:view).
@@ -1467,6 +1467,13 @@ components:
         created_at:
           type: string
           format: date-time
+        signature:
+          type: string
+          enum: [verified, key_changed, unsigned]
+          description: >
+            The collector's embedded signature (docs/adr/0023): signed by
+            the key pinned for this asset on its first signed upload, signed
+            by a different key than that, or not signed.
     CollectorDocument:
       description: >
         services/collector output, schema version 1. Each field has exactly
@@ -1484,6 +1491,27 @@ components:
         collected_at:
           type: string
           format: date-time
+        elevated:
+          type: boolean
+          description: Whether the collector ran with administrator rights (absent when unknown).
+        signature:
+          type: object
+          additionalProperties: false
+          required: [alg, public_key, signature]
+          description: >
+            Ed25519 over "cyberditto.snapshot.v1:" + SHA-256 of the document's
+            canonical form without this member (docs/adr/0023). A signature
+            that does not verify is refused with 422.
+          properties:
+            alg:
+              type: string
+              enum: [ed25519]
+            public_key:
+              type: string
+              description: Standard base64, 32 bytes.
+            signature:
+              type: string
+              description: Standard base64, 64 bytes.
         fields:
           type: object
           minProperties: 1

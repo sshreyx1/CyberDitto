@@ -108,9 +108,23 @@ type GroupMember struct {
 	SID    string `json:"sid"` // well-known SIDs only
 }
 
+// AppLockerPolicy is the effective AppLocker policy. Configured false is a
+// real reading ("no policy configured"), not an unknown: either
+// Get-AppLockerPolicy -Effective returned a policy with no rules, or,
+// where that cmdlet is missing (Windows Home) or fails, the policy
+// registry key Group Policy and local policy write to (SrpV2) holds no
+// rules. Source says which of the two was read. XML is only available
+// from the cmdlet; XMLError says why it is empty when rules exist.
+// Service is the Application Identity service's state: rules are not
+// enforced while it is stopped.
 type AppLockerPolicy struct {
+	Configured      bool   `json:"configured"`
 	XML             string `json:"xml"`
+	XMLError        string `json:"xml_error,omitempty"`
 	RuleCollections int    `json:"rule_collections"`
+	Rules           int    `json:"rules"`
+	Source          string `json:"source"`
+	Service         string `json:"service"` // Running | Stopped | ... | absent
 }
 
 // SystemMitigations are the system-wide exploit protection defaults
@@ -163,7 +177,11 @@ const (
 
 	localGroupsScript = `$me = $env:COMPUTERNAME; ConvertTo-Json -Compress -Depth 4 -InputObject @(foreach ($sid in 'S-1-5-32-544','S-1-5-32-555','S-1-5-32-580','S-1-5-32-551','S-1-5-32-578','S-1-5-32-573','S-1-5-32-562','S-1-5-32-547','S-1-5-32-556') { $g = Get-LocalGroup -SID $sid -ErrorAction SilentlyContinue; if (-not $g) { continue }; $members = @(); $err = ''; try { $members = @(Get-LocalGroupMember -SID $sid -ErrorAction Stop | ForEach-Object { $n = [string]$_.Name; $local = $n -like ($me + '\*'); [pscustomobject]@{ name=$(if ($local) { $n.Split('\')[-1] } else { '' }); local=[bool]$local; source=[string]$_.PrincipalSource; class=[string]$_.ObjectClass; sid=$(if ([string]$_.SID -match '^S-1-5-(32-\d+|4|11|18|19|20)$|^S-1-1-0$') { [string]$_.SID } else { '' }) } }) } catch { $err = $_.Exception.Message }; [pscustomobject]@{ sid=$sid; members=$members; error=$err } })`
 
-	appLockerScript = `$x = [string](Get-AppLockerPolicy -Effective -Xml); $n = @(([xml]$x).AppLockerPolicy.RuleCollection | Where-Object { $_ }).Count; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ xml=$x; rule_collections=$n })`
+	// appLockerScript: Get-AppLockerPolicy is absent on Windows Home and
+	// can fail elsewhere, which used to make the category unknown on hosts
+	// with no AppLocker policy at all. The fallback reads the registry key
+	// the policy is applied to; an absent key is "no policy configured".
+	appLockerScript = `$svc = Get-Service -Name AppIDSvc -ErrorAction SilentlyContinue; $svcState = $(if ($svc) { [string]$svc.Status } else { 'absent' }); $x = ''; $xmlErr = ''; if (Get-Command -Name Get-AppLockerPolicy -ErrorAction SilentlyContinue) { try { $x = [string](Get-AppLockerPolicy -Effective -Xml -ErrorAction Stop) } catch { $xmlErr = [string]$_.Exception.Message } } else { $xmlErr = 'Get-AppLockerPolicy is not available on this edition of Windows' }; $cols = 0; $rules = 0; if ($x) { foreach ($c in @(([xml]$x).AppLockerPolicy.RuleCollection | Where-Object { $_ })) { $cols++; $rules += @($c.ChildNodes | Where-Object { $_.LocalName -like '*Rule' }).Count }; $src = 'Get-AppLockerPolicy -Effective' } else { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2'; if (Test-Path -LiteralPath $k) { foreach ($c in @(Get-ChildItem -LiteralPath $k)) { $n = @(Get-ChildItem -LiteralPath $c.PSPath).Count; if ($n -gt 0) { $cols++; $rules += $n } } }; $src = 'registry: HKLM\SOFTWARE\Policies\Microsoft\Windows\SrpV2' }; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ configured=[bool]($rules -gt 0); xml=$x; xml_error=$(if ($rules -gt 0 -and -not $x) { $xmlErr } else { '' }); rule_collections=$cols; rules=$rules; source=$src; service=$svcState })`
 
 	mitigationsScript = `$m = Get-ProcessMitigation -System; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ dep=[string]$m.DEP.Enable; sehop=[string]$m.SEHOP.Enable; aslr_force_relocate_images=[string]$m.ASLR.ForceRelocateImages; aslr_bottom_up=[string]$m.ASLR.BottomUp; aslr_high_entropy=[string]$m.ASLR.HighEntropy; cfg=[string]$m.CFG.Enable; heap_terminate_on_error=[string]$m.Heap.TerminateOnError })`
 
@@ -178,13 +196,15 @@ func extendedCollectors(ps PowerShellRunner) []Collector {
 	return []Collector{
 		psJSONCollector[SecurityPolicy]{
 			Runner: ps, CategoryID: "security.policy",
-			Summary: "Local security policy: password, lockout and account settings, and who holds each user right (secedit export; needs an elevated collector). Domain and cloud accounts are not identified.",
-			Script:  secPolScript,
+			Summary:  "Local security policy: password, lockout and account settings, and who holds each user right (secedit export; needs an elevated collector). Domain and cloud accounts are not identified.",
+			Script:   secPolScript,
+			Elevated: true,
 		},
 		psJSONCollector[[]AuditSubcategory]{
 			Runner: ps, CategoryID: "audit.policy",
-			Summary: "Advanced audit policy: whether success and failure are audited for each subcategory (auditpol; needs an elevated collector).",
-			Script:  auditScript,
+			Summary:  "Advanced audit policy: whether success and failure are audited for each subcategory (auditpol; needs an elevated collector).",
+			Script:   auditScript,
+			Elevated: true,
 		},
 		psJSONCollector[FirewallRules]{
 			Runner: ps, CategoryID: "firewall.rules",
@@ -213,7 +233,7 @@ func extendedCollectors(ps PowerShellRunner) []Collector {
 		},
 		psJSONCollector[AppLockerPolicy]{
 			Runner: ps, CategoryID: "applocker.policy",
-			Summary: "The effective AppLocker application control policy (not available on Windows Home).",
+			Summary: "The effective AppLocker application control policy: its rules, or that none is configured, and whether the Application Identity service that enforces it is running.",
 			Script:  appLockerScript,
 		},
 		psJSONCollector[SystemMitigations]{

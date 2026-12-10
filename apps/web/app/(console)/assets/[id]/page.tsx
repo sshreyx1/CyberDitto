@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { Check, ClipboardCheck, FileCode, GitCompareArrows, History, Layers, MonitorSmartphone, Pencil, Trash2, Upload, X } from "lucide-react";
 import {
   Badge,
+  type BadgeTone,
   Button,
   CodeBlock,
   Dialog,
@@ -31,7 +32,7 @@ import {
   TR,
   toast,
 } from "@cyberditto/ui";
-import { api, ApiError, type Asset, type Assessment, type SnapshotSummary } from "@/lib/api";
+import { api, ApiError, type Asset, type Assessment, type SnapshotSignature, type SnapshotSummary } from "@/lib/api";
 import { formatDateTime, formatRelative, formatScore, plural } from "@/lib/format";
 import { IdText, Page, PageHeader } from "@/components/page";
 import { EnrolPanel, ScanProgress, ScanThisPC, useScanStatus } from "@/components/scan-actions";
@@ -40,6 +41,26 @@ import { useCrumb } from "@/components/shell/shell-context";
 import { announceWork } from "@/lib/background";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
+
+const SIGNATURE_BADGE: Record<SnapshotSignature, { label: string; tone: BadgeTone; title: string }> = {
+  verified: { label: "verified", tone: "blocked", title: "Signed by the key this machine's first signed snapshot pinned." },
+  key_changed: {
+    label: "key changed",
+    tone: "danger",
+    title: "Signed by a different key than before: the machine was reinstalled, or this snapshot came from somewhere else.",
+  },
+  unsigned: { label: "unsigned", tone: "outline", title: "Not signed (an older collector, or a run without administrator rights)." },
+};
+
+function SignatureBadge({ signature }: { signature?: SnapshotSignature }) {
+  if (!signature) return null;
+  const b = SIGNATURE_BADGE[signature];
+  return (
+    <Badge size="sm" tone={b.tone} className="ml-2" title={b.title}>
+      {b.label}
+    </Badge>
+  );
+}
 
 export default function AssetDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -261,6 +282,7 @@ export default function AssetDetailPage() {
                             latest
                           </Badge>
                         )}
+                        <SignatureBadge signature={s.signature} />
                       </TD>
                       <TD className="text-muted" title={formatDateTime(s.created_at)}>
                         {formatRelative(s.created_at)}

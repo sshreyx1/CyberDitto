@@ -64,6 +64,9 @@ func snapshotResponse(s asset.Snapshot) map[string]any {
 	if s.Data != nil {
 		out["data"] = s.Data
 	}
+	if s.Signature != "" {
+		out["signature"] = s.Signature // verified | key_changed | unsigned
+	}
 	return out
 }
 
@@ -119,6 +122,8 @@ func writeAssetError(w http.ResponseWriter, err error) {
 		writeProblem(w, http.StatusBadRequest, "invalid snapshot", err.Error())
 	case errors.Is(err, appassets.ErrDigestMismatch):
 		writeProblem(w, http.StatusUnprocessableEntity, "snapshot digest mismatch", err.Error())
+	case errors.Is(err, asset.ErrBadSignature):
+		writeProblem(w, http.StatusUnprocessableEntity, "snapshot signature does not verify", "The snapshot was changed after the collector signed it, or the signature is malformed.")
 	default:
 		serverError(w, err, "request failed")
 	}

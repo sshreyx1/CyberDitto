@@ -48,6 +48,9 @@ type Snapshot struct {
 	SHA256      string
 	Data        json.RawMessage // nil in list/summary results
 	CreatedAt   time.Time
+	// Signature is SignatureVerified, SignatureKeyChanged or
+	// SignatureUnsigned (signature.go); empty when not looked up.
+	Signature string
 }
 
 // Document mirrors the collector's output format, schema version 1
@@ -55,10 +58,16 @@ type Snapshot struct {
 // separate deployables, so the shape is restated here rather than imported;
 // SupportedSchemaVersion is what keeps them honest with each other.
 type Document struct {
-	SchemaVersion string           `json:"schema_version"`
-	Hostname      string           `json:"hostname"`
-	CollectedAt   time.Time        `json:"collected_at"`
-	Fields        map[string]Field `json:"fields"`
+	SchemaVersion string    `json:"schema_version"`
+	Hostname      string    `json:"hostname"`
+	CollectedAt   time.Time `json:"collected_at"`
+	// Elevated: whether the collector ran with administrator rights; nil
+	// for older collectors and when it could not tell.
+	Elevated *bool            `json:"elevated,omitempty"`
+	Fields   map[string]Field `json:"fields"`
+	// Signature is the collector's embedded Ed25519 signature, checked by
+	// VerifySignature (signature.go).
+	Signature json.RawMessage `json:"signature,omitempty"`
 }
 
 // Field is one collected category. Exactly one of Value or Error is set:

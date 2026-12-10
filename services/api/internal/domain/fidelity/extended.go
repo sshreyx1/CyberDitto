@@ -639,9 +639,17 @@ func appLockerRules(xml string) int {
 
 func readAppLocker(doc asset.Document) (map[string]entry, bool) {
 	p, ok := decode[struct {
-		XML string `json:"xml"`
+		XML        string `json:"xml"`
+		Configured *bool  `json:"configured"`
+		Rules      int    `json:"rules"`
 	}](doc, "applocker.policy")
 	if !ok {
+		return nil, false
+	}
+	// Newer collectors read the policy from the registry where the
+	// AppLocker cmdlet is missing or fails: rules are counted but there is
+	// no XML to compare or copy, so the category is unknown, not "0 rules".
+	if p.XML == "" && p.Configured != nil && *p.Configured && p.Rules > 0 {
 		return nil, false
 	}
 	n := appLockerRules(p.XML)

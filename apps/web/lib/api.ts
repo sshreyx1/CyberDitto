@@ -144,7 +144,12 @@ export interface SnapshotSummary {
   version: number;
   sha256: string;
   created_at: string;
+  /** Collector signature (docs/adr/0023): signed by the machine key pinned
+   * for this asset, signed by a different key than before, or not signed. */
+  signature?: SnapshotSignature;
 }
+
+export type SnapshotSignature = "verified" | "key_changed" | "unsigned";
 
 export type FindingStatus = "pass" | "fail" | "unknown" | "not_applicable";
 export type Severity = "high" | "medium" | "low";

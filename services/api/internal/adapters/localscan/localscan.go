@@ -1,7 +1,8 @@
 // Package localscan runs the CyberDitto collector on the machine the API
 // itself runs on, for the console's "Scan this PC" button. The collector
-// needs administrator rights for the security policy, audit policy and
-// AppLocker categories, so it is started through Windows' own elevation
+// needs administrator rights for the security policy and audit policy
+// categories and to sign the snapshot with the machine key (docs/adr/0023),
+// so it is started through Windows' own elevation
 // prompt (UAC): nothing is elevated without the person at the machine
 // clicking Yes. The command line is fixed; no request data reaches it.
 package localscan
