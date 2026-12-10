@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { CircleDashed, Download, ExternalLink, Grid3x3, TriangleAlert } from "lucide-react";
+import { EfficacyPanel } from "@/components/efficacy-panel";
 import {
   Badge,
   Button,
@@ -449,6 +450,14 @@ function AttackMatrix() {
       />
 
       {errors.length > 0 && <ErrorNotice className="mb-4">{errors.join(" · ")}</ErrorNotice>}
+
+      {!loading && (
+        <EfficacyPanel
+          className="mb-4"
+          title={machine === "all" ? "How the defences did, every twin as copied" : "How the defences did on this machine's twins, as copied"}
+          executions={machineRuns.flatMap((r) => r.executions.filter((e) => e.phase !== "after"))}
+        />
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
         <label className="flex items-center gap-2 text-xs text-muted">

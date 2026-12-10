@@ -23,6 +23,8 @@ import { IdText, Page } from "@/components/page";
 import { useCrumb } from "@/components/shell/shell-context";
 import { VerificationView } from "@/components/verification-view";
 import { RunStages } from "@/components/run-stages";
+import { EfficacyPanel } from "@/components/efficacy-panel";
+import { DetectionHint } from "@/components/detection-hint";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -251,6 +253,10 @@ export default function RunDetailPage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4">
+          <EfficacyPanel
+            executions={run.executions.filter((e) => e.phase !== "after")}
+            title={run.verify_fixes ? "How the defences did, before the fixes" : "How the defences did"}
+          />
           <RunConsole run={run} />
 
           <Panel aria-labelledby="tests-h">
@@ -276,6 +282,7 @@ export default function RunDetailPage() {
                         )}
                       </div>
                       {e.detail && <p className="mt-0.5 text-xs text-subtle">{e.detail}</p>}
+                      {e.phase !== "after" && run.status !== "running" && <DetectionHint execution={e} controls={run.verification?.controls} />}
                       <p className="mt-0.5 font-mono text-2xs text-faint">
                         {time(e.started_at)} · {formatDuration(e.started_at, e.finished_at)}
                       </p>
