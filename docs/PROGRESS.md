@@ -347,6 +347,13 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Passkeys hardening:** adding a passkey needs the current password, so a stolen session can't add a way back in.
 - **Scorecard:** `.github/workflows/scorecard.yml` and a README badge.
 
+### Session 2026-12-10 (night)
+
+- **Sign-in crash fixed:** after password or passkey sign-in, Home crashed on a verification stored before attacks were linked to fixes (`fixes: null`). The console now treats a missing list as "not recorded", the API back-fills the links from the control catalog when it reads an older run, and console and site pages have on-brand error screens (`error.tsx`, `global-error.tsx`) instead of the framework's default.
+- **Landing:** the first screen holds only the lockup, tagline, description and the two buttons at any desktop size; the console frame with its breadcrumb is back just below. After the intro the hero loops a rebuild of only the twin cube and the word "Ditto".
+- **Sign-in:** the six steps are a numbered snake (1→2 across, down to 3→4 back, down to 5→6) with glowing dots running along the line.
+- **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -354,3 +361,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
+6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
