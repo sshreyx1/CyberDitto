@@ -5,12 +5,12 @@ import { Wordmark } from "@/components/shell/logo";
 
 const STEPS = [
   // The same six stages as the landing page, the README and the console.
-  { n: "01", icon: Upload, title: "Collect", body: "Read a machine's security settings, read-only, with consent." },
-  { n: "02", icon: Layers, title: "Twin", body: "Build an isolated lab copy of that machine." },
-  { n: "03", icon: ClipboardCheck, title: "Assess", body: "Check 28 controls, each backed by the value it saw." },
-  { n: "04", icon: Crosshair, title: "Attack", body: "Run ATT&CK techniques against the twin. Never against production." },
-  { n: "05", icon: Wrench, title: "Fix", body: "Rank gaps by what the attacks proved and apply the fixes in the twin." },
-  { n: "06", icon: RotateCcw, title: "Re-test", body: "Run the same attacks again, then export only the fixes that worked." },
+  { n: "01", icon: Upload, title: "Collect", body: "Read security settings, read-only, with consent." },
+  { n: "02", icon: Layers, title: "Twin", body: "Build an isolated lab copy." },
+  { n: "03", icon: ClipboardCheck, title: "Assess", body: "Check 28 controls against what was seen." },
+  { n: "04", icon: Crosshair, title: "Attack", body: "Run ATT&CK techniques on the twin only." },
+  { n: "05", icon: Wrench, title: "Fix", body: "Apply the fixes in the twin." },
+  { n: "06", icon: RotateCcw, title: "Re-test", body: "Re-run the attacks, export only proven fixes." },
 ];
 
 /** Split layout for sign-in and first-run setup. */
@@ -42,24 +42,26 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           aria-hidden
           className="absolute inset-0 opacity-60 [background-image:linear-gradient(var(--cd-line)_1px,transparent_1px),linear-gradient(90deg,var(--cd-line)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
         />
-        <div className="relative w-full max-w-md px-10">
-          <p className="font-mono text-2xs uppercase tracking-[0.12em] text-faint">Attack your twin, not your production</p>
-          <ol className="mt-6">
-            {STEPS.map((s, i) => {
+        <div className="relative w-full max-w-[640px] px-10">
+          <p className="font-mono text-2xs uppercase tracking-[0.12em] text-faint">How it works</p>
+          <p className="mt-2 font-display text-xl font-semibold tracking-tight text-fg">
+            Attack your twin, <span className="text-subtle">not your production.</span>
+          </p>
+          <ol className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line-strong bg-line-strong">
+            {STEPS.map((s) => {
               const Icon = s.icon;
               return (
-                <li key={s.n} className="relative flex gap-4 pb-5 last:pb-0">
-                  {i < STEPS.length - 1 && <span aria-hidden className="absolute left-[15px] top-9 h-[calc(100%-2.25rem)] w-px bg-line-strong" />}
-                  <span className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-line-strong bg-bg text-muted">
-                    <Icon className="size-4" aria-hidden />
+                <li key={s.n} className="flex flex-col gap-2 bg-bg/90 p-4">
+                  <span className="flex items-center justify-between">
+                    <span className="inline-flex size-7 items-center justify-center rounded-md border border-line-strong bg-sidebar text-accent">
+                      <Icon className="size-3.5" aria-hidden />
+                    </span>
+                    <span className="font-mono text-2xs tabular-nums text-faint">{s.n}</span>
                   </span>
-                  <div className="pt-1">
-                    <p className="flex items-baseline gap-2 text-sm font-medium text-fg">
-                      <span className="font-mono text-2xs text-faint">{s.n}</span>
-                      {s.title}
-                    </p>
-                    <p className="mt-1 text-sm text-subtle">{s.body}</p>
-                  </div>
+                  <span>
+                    <span className="block text-sm font-medium text-fg">{s.title}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-subtle">{s.body}</span>
+                  </span>
                 </li>
               );
             })}

@@ -6,7 +6,7 @@ import { HeroBrand } from "@/components/marketing/hero-brand";
 import { ArchitectureLive, BeforeAfter, CopilotLoop, LoopStepper } from "@/components/marketing/deferred";
 import { HeroVisual } from "@/components/marketing/hero-visual";
 import { LOOP_STEPS } from "@/components/marketing/loop-steps";
-import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
+import { CtaLink, Eyebrow, Section, SectionHeading } from "@/components/marketing/primitives";
 import { Bento, InvariantList, Transparency } from "@/components/marketing/sections";
 import { DESCRIPTION, GITHUB_URL, TAGLINE } from "@/lib/site";
 import { copilotData, heroData } from "@/lib/marketing-data";
@@ -51,9 +51,12 @@ export default function LandingPage() {
           </div>
           <p className="mt-4 text-xs text-subtle">The demo is the real console on synthetic data, running entirely in your browser.</p>
 
-          <ProductFrame path="console / twins / lab-ws-01 / run credential-access" label="Animated product view: a source machine's settings are applied to its twin, then attack techniques light up an ATT&CK grid" className="mt-14 w-full text-left">
+          <figure
+            aria-label="Animated product view on synthetic data: a source machine's settings are applied to its twin, then attack techniques light up an ATT&CK grid"
+            className="mt-14 w-full overflow-hidden rounded-lg border border-line-strong bg-bg text-left"
+          >
             <HeroVisual data={heroData} />
-          </ProductFrame>
+          </figure>
         </div>
       </section>
 

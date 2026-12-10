@@ -104,7 +104,7 @@ export function HeroBrand() {
         className="pointer-events-none absolute inset-x-[-12%] inset-y-[-45%] -z-10 bg-[radial-gradient(closest-side,color-mix(in_oklch,var(--cd-accent)_22%,transparent),transparent)] blur-2xl"
       />
       <div ref={ref} aria-hidden className="relative z-[45] flex origin-top-left">
-        <Wordmark motion="intro" className="text-[clamp(40px,min(7.4vw,11vh),100px)]" />
+        <Wordmark motion="intro" className="text-[clamp(40px,min(11vw,16vh),144px)]" />
       </div>
     </div>
   );

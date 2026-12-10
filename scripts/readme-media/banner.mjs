@@ -34,32 +34,33 @@ const RAIL_DRAW = 0.7; // share of the cycle the pulse takes to cross
 
 export function bannerSVG(theme) {
   const pal = LOGO[theme], t = TEXT[theme];
-  const W = 930, H = 300;
+  const W = 930, H = 340;
 
   // Wordmark, as the site sets it: "Cyber" 600, "Ditto" 800.
   const X = 316, WM = 96;
   const dittoX = X + width("cyber", WM) - 0.045 * WM;
 
-  // The loop as a rail: a pulse crosses it and lights each step in turn.
-  // Each label is centred under its dot; the rail is inset so the first
-  // label starts at the wordmark's left edge and the last ends at the margin.
-  const label0 = width("01", 12) + 7 + width(STEPS[0], 14);
-  const labelN = width(String(STEPS.length).padStart(2, "0"), 12) + 7 + width(STEPS.at(-1), 14);
-  const x0 = X + label0 / 2, x1 = W - 8 - labelN / 2, ry = 240;
+  // The loop as a rail under the whole lockup: a pulse crosses it and lights
+  // each step in turn. It spans the banner from the mark's left edge to the
+  // same margin on the right, so all six labels have room at README width.
+  // Each label is centred under its dot, the first and last inset to fit.
+  const M = 34, NS = 13, LS = 16, NG = 8;
+  const labelW = (i) => width(String(i + 1).padStart(2, "0"), NS) + NG + width(STEPS[i], LS);
+  const x0 = M + labelW(0) / 2, x1 = W - M - labelW(STEPS.length - 1) / 2, ry = 290;
   const gap = (x1 - x0) / (STEPS.length - 1);
   let nodes = "", keys = "";
   STEPS.forEach((k, i) => {
     const cx = x0 + i * gap;
     const n = String(i + 1).padStart(2, "0");
-    const lw = width(n, 12) + 7 + width(k, 14);
-    const lx = Math.min(Math.max(cx - lw / 2, X), W - 8 - lw);
-    const label = (fill, nfill) => `${glyphs(n, lx, ry + 30, 12, `fill="${nfill}"`)}${glyphs(k, lx + width(n, 12) + 7, ry + 30, 14, `fill="${fill}"`)}`;
+    const lw = labelW(i);
+    const lx = Math.min(Math.max(cx - lw / 2, M), W - M - lw);
+    const label = (fill, nfill) => `${glyphs(n, lx, ry + 32, NS, `fill="${nfill}"`)}${glyphs(k, lx + width(n, NS) + NG, ry + 32, LS, `fill="${fill}"`)}`;
     const on = ((RAIL_DRAW * i) / (STEPS.length - 1)) * 100;
     keys += `@keyframes n${i} { 0%, ${on.toFixed(1)}% { opacity: 0; } ${(on + 3).toFixed(1)}%, 86% { opacity: 1; } 95%, 100% { opacity: 0; } }
   .n${i} { opacity: 0; animation: n${i} ${CYCLE}s linear ${RAIL_START}s infinite; }\n  `;
     nodes += `
-  <g><circle cx="${cx}" cy="${ry}" r="4.5" fill="${pal.gap}" stroke="${t.subtle}" stroke-width="1.5"/>${label(t.subtle, t.subtle)}</g>
-  <g class="n${i}"><circle cx="${cx}" cy="${ry}" r="11" fill="${t.accent}" opacity=".18"/><circle cx="${cx}" cy="${ry}" r="5" fill="${t.accent}"/>${label(t.fg, t.accent)}</g>`;
+  <g><circle cx="${cx}" cy="${ry}" r="5" fill="${pal.gap}" stroke="${t.subtle}" stroke-width="1.5"/>${label(t.muted, t.subtle)}</g>
+  <g class="n${i}"><circle cx="${cx}" cy="${ry}" r="12" fill="${t.accent}" opacity=".18"/><circle cx="${cx}" cy="${ry}" r="5.5" fill="${t.accent}"/>${label(t.fg, t.accent)}</g>`;
   });
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack your twin, not your production. Collect, twin, assess, attack, fix, re-test.">
