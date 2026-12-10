@@ -248,7 +248,15 @@ type EventRecord struct {
 	EventID int       `json:"event_id"`
 	Time    time.Time `json:"time"`
 	Summary string    `json:"summary"` // the rendered message: first 512 chars (2048 for Defender)
+	// Fields are selected EventData values, untruncated up to
+	// MaxFieldBytes each, so detection rules can be replayed on the
+	// whole command line or script block (docs/adr/0024). Absent from
+	// older agents' evidence.
+	Fields map[string]string `json:"fields,omitempty"`
 }
+
+// MaxFieldBytes caps one EventRecord field value.
+const MaxFieldBytes = 8 << 10
 
 // ---- apply_config ----------------------------------------------------------
 
