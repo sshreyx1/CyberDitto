@@ -817,9 +817,15 @@ paths:
       summary: >
         Which failed controls the exported bundle fixes automatically (with
         reboot and risk notes) and which need manual work (requires
-        assessments:view).
+        assessments:view). Each automated fix carries its proof from the
+        latest completed fix-verifying run on a twin of the assessed
+        snapshot: "attack" (an attack it targets was then blocked, detected
+        or newly logged, listed in attacks), "twin" (its check passed in
+        the twin), "not_effective" (applied, check still failed) or
+        "untested". Fixes are ordered by proof; verified names the run.
       parameters:
         - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/OnlyProven"
       responses:
         "200":
           description: OK.
@@ -832,9 +838,11 @@ paths:
         Download the remediation bundle: a PowerShell script that dry-runs
         by default, saves previous values to a rollback file before -Apply
         changes anything, verifies each fix, and supports -Rollback.
-        CyberDitto never runs it. The export is audit-logged.
+        Each fix states its twin proof. CyberDitto never runs it. The
+        export is audit-logged.
       parameters:
         - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/OnlyProven"
       responses:
         "200":
           description: The script.
@@ -1369,6 +1377,17 @@ paths:
           description: Already decided.
 components:
   parameters:
+    OnlyProven:
+      name: only
+      in: query
+      required: false
+      description: >
+        "proven" keeps only the automated fixes a twin confirmed (proof
+        "attack" or "twin"); the rest are returned under skipped and named
+        in the script, not included in it.
+      schema:
+        type: string
+        enum: [proven]
     Id:
       name: id
       in: path

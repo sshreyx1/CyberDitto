@@ -313,6 +313,11 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 		} else {
 			execs = append(execs, s.verifyFixes(ctx, run, tests, before, v)...)
 			v.Tests = emulation.CompareTests(execs)
+			techniques := map[string][]string{}
+			for _, f := range before {
+				techniques[f.ControlID] = f.Techniques
+			}
+			emulation.LinkFixes(v.Tests, v.Controls, techniques)
 		}
 		s.saveVerification(bg, run, v)
 	}

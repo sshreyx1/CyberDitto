@@ -8,6 +8,7 @@ package emulation
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -192,6 +193,16 @@ type TestChange struct {
 	Improved bool `json:"improved"`
 	// Regressed: the opposite, which would mean a fix made things worse.
 	Regressed bool `json:"regressed"`
+	// NowLogged: missed before, and the twin's own logs recorded it after.
+	// It still worked, but it no longer goes unseen.
+	NowLogged bool `json:"now_logged"`
+	// LoggedBy names the logs that recorded it after the fixes
+	// ("process_creation", "script_block"), when NowLogged.
+	LoggedBy []string `json:"logged_by,omitempty"`
+	// Fixes are the automated fixes applied in this run that target the
+	// test's technique (and passed their check afterwards): the changes
+	// that could explain a different outcome.
+	Fixes []string `json:"fixes"`
 }
 
 // outcomeRank orders outcomes from worst (the attack went unnoticed) to
@@ -221,8 +232,78 @@ func CompareTests(execs []Execution) []TestChange {
 		if okb && oka {
 			tc.Improved = rb <= 1 && ra >= 2
 			tc.Regressed = ra < rb
+			tc.NowLogged = b.Outcome == OutcomeMissed && a.Outcome == OutcomeLogged
+			if tc.NowLogged {
+				tc.LoggedBy = loggedBy(a.Evidence)
+			}
 		}
 		out = append(out, tc)
 	}
 	return out
+}
+
+// RelatedTechnique reports whether two ATT&CK IDs name the same technique,
+// or one is the other's parent (T1003 and T1003.002).
+func RelatedTechnique(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	return strings.HasPrefix(a, b+".") || strings.HasPrefix(b, a+".")
+}
+
+func loggedBy(raw json.RawMessage) []string {
+	var ev Evidence
+	if len(raw) == 0 || json.Unmarshal(raw, &ev) != nil {
+		return nil
+	}
+	var out []string
+	if len(ev.ProcessEvents) > 0 {
+		out = append(out, LogProcessCreation)
+	}
+	if len(ev.ScriptBlockEvents) > 0 {
+		out = append(out, LogScriptBlock)
+	}
+	return out
+}
+
+// The logs that can turn a missed attack into a logged one, and the
+// control whose fix turns each on.
+const (
+	LogProcessCreation = "process_creation"
+	LogScriptBlock     = "script_block"
+)
+
+var logControl = map[string]string{LogProcessCreation: "CD-AUD-001", LogScriptBlock: "CD-LOG-001"}
+
+// LinkFixes fills each test's Fixes: the automated fixes that passed their
+// check after being applied and whose control targets the test's
+// technique. techniques maps a control ID to its ATT&CK techniques.
+func LinkFixes(tests []TestChange, controls []ControlChange, techniques map[string][]string) {
+	for i := range tests {
+		tests[i].Fixes = []string{}
+		// A missed attack that is now logged was made visible by the
+		// fix that turned that log on, whatever its technique.
+		visible := map[string]bool{}
+		for _, l := range tests[i].LoggedBy {
+			visible[logControl[l]] = true
+		}
+		for _, c := range controls {
+			if !c.Automated || c.After != "pass" {
+				continue
+			}
+			linked := visible[c.ControlID]
+			for _, t := range techniques[c.ControlID] {
+				if RelatedTechnique(t, tests[i].TechniqueID) {
+					linked = true
+					break
+				}
+			}
+			if linked {
+				tests[i].Fixes = append(tests[i].Fixes, c.ControlID)
+			}
+		}
+	}
 }

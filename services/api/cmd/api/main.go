@@ -154,7 +154,7 @@ func main() {
 	assessmentRepo := postgres.NewAssessmentRepo(pool)
 	assessmentsSvc := appassessments.NewService(assessmentRepo, assetRepo, twinRepo, auditRepo)
 	gapsSvc := appgaps.NewService(assessmentRepo, twinRepo, runRepo)
-	remediationSvc := appremediation.NewService(assessmentRepo, auditRepo)
+	remediationSvc := appremediation.NewService(assessmentRepo, auditRepo).WithEvidence(twinRepo, runRepo)
 	reportsSvc := appreports.NewService(gapsSvc, assetRepo, auditRepo)
 
 	copilotSvc := appcopilot.NewService(appcopilot.Deps{

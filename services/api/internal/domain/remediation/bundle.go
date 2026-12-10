@@ -27,6 +27,12 @@ type Bundle struct {
 	Script    string
 	Automated []Template
 	Manual    []ManualStep
+	// Evidence is each automated fix's proof, keyed by control ID.
+	Evidence map[string]Evidence
+	// Skipped are automated fixes left out because the twin didn't
+	// confirm them (OnlyProven).
+	Skipped  []Template
+	Verified *Verified
 }
 
 // psQuote renders s as a PowerShell single-quoted literal. Only reviewed
@@ -46,19 +52,39 @@ var psQuoteChars = strings.NewReplacer("‘", "'", "’", "'", "‚", "'", "‛"
 // otherwise. Passing, unknown and not-applicable controls are never
 // touched.
 func Render(meta Meta, findings []compliance.Finding) Bundle {
+	return RenderWith(meta, findings, Options{})
+}
+
+// RenderWith is Render with the twin's evidence: fixes proven against an
+// attack come first, then those confirmed in the twin, then untested ones;
+// with OnlyProven the unconfirmed ones are left out (and named).
+func RenderWith(meta Meta, findings []compliance.Finding, opts Options) Bundle {
 	templates := Templates()
-	var b Bundle
+	b := Bundle{Evidence: map[string]Evidence{}, Verified: opts.Verified}
 	for _, f := range findings {
 		if f.Status != compliance.StatusFail {
 			continue
 		}
 		if t, ok := templates[f.ControlID]; ok {
+			e := proofOf(opts, f.ControlID)
+			b.Evidence[f.ControlID] = e
+			if opts.OnlyProven && e.Proof != ProofAttack && e.Proof != ProofTwin {
+				b.Skipped = append(b.Skipped, t)
+				continue
+			}
 			b.Automated = append(b.Automated, t)
 		} else {
 			b.Manual = append(b.Manual, ManualStep{ControlID: f.ControlID, Title: f.Title, Remediation: f.Remediation})
 		}
 	}
-	sort.Slice(b.Automated, func(i, j int) bool { return b.Automated[i].ControlID < b.Automated[j].ControlID })
+	sort.Slice(b.Automated, func(i, j int) bool {
+		ri, rj := proofRank[b.Evidence[b.Automated[i].ControlID].Proof], proofRank[b.Evidence[b.Automated[j].ControlID].Proof]
+		if ri != rj {
+			return ri < rj
+		}
+		return b.Automated[i].ControlID < b.Automated[j].ControlID
+	})
+	sort.Slice(b.Skipped, func(i, j int) bool { return b.Skipped[i].ControlID < b.Skipped[j].ControlID })
 	sort.Slice(b.Manual, func(i, j int) bool { return b.Manual[i].ControlID < b.Manual[j].ControlID })
 
 	short := meta.AssessmentID
@@ -78,6 +104,30 @@ func render(meta Meta, short string, b Bundle) string {
 	w("Assessment %s (snapshot %s, native engine %s), generated %s.\n\n",
 		meta.AssessmentID, meta.SnapshotID, meta.EngineVersion, meta.GeneratedAt.UTC().Format(time.RFC3339))
 	w("Fixes %d failed control(s) automatically and lists %d that need manual work.\n\n", len(b.Automated), len(b.Manual))
+	if v := b.Verified; v != nil {
+		proven, confirmed := 0, 0
+		for _, t := range b.Automated {
+			switch b.Evidence[t.ControlID].Proof {
+			case ProofAttack:
+				proven++
+			case ProofTwin:
+				confirmed++
+			}
+		}
+		w("Checked on twin %s in run %s (%s): %d fix(es) changed the outcome of an\n", v.TwinID, v.RunID, v.At.UTC().Format(time.RFC3339), proven)
+		w("attack, %d more passed their check in the twin. Fixes are listed in that order.\n", confirmed)
+		if len(b.Skipped) > 0 {
+			w("Left out because the twin did not confirm them:")
+			for _, t := range b.Skipped {
+				w(" %s", t.ControlID)
+			}
+			w(".\n")
+		}
+		w("\n")
+	} else {
+		w("No fix in this bundle has been tried in a twin yet: verify the fixes in a\n")
+		w("twin first (Attack and verify, with \"verify the fixes\" on).\n\n")
+	}
 	w("Run it without parameters first: that is a dry run and changes nothing.\n")
 	w("Then - ideally on a twin first - run it as an administrator with -Apply.\n")
 	w("Before changing anything it saves the current values to a rollback file in\n")
@@ -114,6 +164,7 @@ function Set-RegDword([string]$Path, [string]$Name, [int]$Value) {
 		w("    [pscustomobject]@{\n")
 		w("        Id = %s\n        Summary = %s\n", psQuote(t.ControlID), psQuote(t.Summary))
 		w("        Reboot = $%t\n        Risk = %s\n", t.RebootRequired, psQuote(t.Risk))
+		w("        Proof = %s\n", psQuote(proofLine(b.Evidence[t.ControlID])))
 		if len(t.Registry) > 0 {
 			w("        Registry = @(\n")
 			for j, r := range t.Registry {
@@ -228,6 +279,7 @@ foreach ($a in $Actions) {
     $pending += [pscustomobject]@{ id = $a.Id; state = $state }
     if (-not $Apply) {
         Write-Host "[would fix]  $($a.Id): $($a.Summary)"
+        Write-Host "             proof: $($a.Proof)"
         if ($a.Risk) { Write-Host "             risk: $($a.Risk)" }
     }
 }
@@ -284,4 +336,12 @@ func indent(text, prefix string) string {
 		lines[i] = prefix + l
 	}
 	return strings.Join(lines, "\n")
+}
+
+func proofLine(e Evidence) string {
+	s := ProofLabel(e.Proof)
+	for _, a := range e.Attacks {
+		s += "; " + a.String()
+	}
+	return s
 }
