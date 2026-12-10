@@ -48,10 +48,12 @@ export const assets: Asset[] = [
   { id: id("a", 3), workspace_id: WS, name: "kiosk-03", created_at: "2026-11-20T15:45:00Z", updated_at: "2026-11-20T15:45:00Z" },
 ];
 
+// v1 predates signing; v2 pinned the machine's key; v3 came after a
+// reinstall, so it is flagged until someone trusts the new key.
 export const snapshots: SnapshotSummary[] = [
-  { id: id("s", 3), asset_id: assets[0]!.id, version: 3, sha256: "9f2c6a1be0d34c7a8b5e6f7081a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4", created_at: "2026-12-06T16:20:00Z" },
-  { id: id("s", 2), asset_id: assets[0]!.id, version: 2, sha256: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", created_at: "2026-11-28T10:05:00Z" },
-  { id: id("s", 1), asset_id: assets[0]!.id, version: 1, sha256: "ab01cd23ef45ab67cd89ef01ab23cd45ef67ab89cd01ef23ab45cd67ef89ab01", created_at: "2026-11-12T09:30:00Z" },
+  { id: id("s", 3), asset_id: assets[0]!.id, version: 3, sha256: "9f2c6a1be0d34c7a8b5e6f7081a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4", created_at: "2026-12-06T16:20:00Z", signature: "key_changed" },
+  { id: id("s", 2), asset_id: assets[0]!.id, version: 2, sha256: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", created_at: "2026-11-28T10:05:00Z", signature: "verified" },
+  { id: id("s", 1), asset_id: assets[0]!.id, version: 1, sha256: "ab01cd23ef45ab67cd89ef01ab23cd45ef67ab89cd01ef23ab45cd67ef89ab01", created_at: "2026-11-12T09:30:00Z", signature: "unsigned" },
 ];
 
 const f = (

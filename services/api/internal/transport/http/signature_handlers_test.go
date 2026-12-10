@@ -140,3 +140,55 @@ func TestSnapshotSignatures_MalformedSignatureIs422(t *testing.T) {
 		t.Fatalf("got %d %q, want 422", code, title)
 	}
 }
+
+// After a reinstall the machine signs with a new key. An owner trusts it
+// from one flagged snapshot: that key's snapshots then read as verified,
+// later uploads with it are verified, the old key is now the flagged one,
+// and trusting twice, or from another machine's snapshot, is refused.
+func TestSnapshotSignatures_TrustNewKey(t *testing.T) {
+	router, cookies := setupAs(t, iam.RoleOwner, true)
+	machine := newSignedTestAsset(t, router, cookies, "laptop")
+	other := newSignedTestAsset(t, router, cookies, "desktop")
+	_, oldKey, _ := ed25519.GenerateKey(nil)
+	_, newKey, _ := ed25519.GenerateKey(nil)
+
+	uploadDoc(t, router, cookies, machine, signedDoc(sortedSnapshotDoc, oldKey))
+	_, st, flagged := uploadDoc(t, router, cookies, machine, signedDoc(sortedSnapshotDoc, newKey))
+	if st != "key_changed" {
+		t.Fatalf("new key = %q", st)
+	}
+	_, _, otherSnap := uploadDoc(t, router, cookies, other, signedDoc(sortedSnapshotDoc, newKey))
+
+	trust := func(asset, snap string) int {
+		return doRaw(t, router, http.MethodPost, "/api/v1/assets/"+asset+"/snapshots/"+snap+"/trust-key", nil, nil, cookies).Code
+	}
+	if code := trust(machine, otherSnap); code != http.StatusNotFound {
+		t.Fatalf("another machine's snapshot: %d, want 404", code)
+	}
+	if code := trust(machine, flagged); code != http.StatusNoContent {
+		t.Fatalf("trust: %d, want 204", code)
+	}
+	if code := trust(machine, flagged); code != http.StatusConflict {
+		t.Fatalf("trust again: %d, want 409", code)
+	}
+
+	rec := doJSON(t, router, http.MethodGet, "/api/v1/snapshots/"+flagged, nil, cookies)
+	var one struct {
+		Signature string `json:"signature"`
+	}
+	_ = json.NewDecoder(rec.Body).Decode(&one)
+	if one.Signature != "verified" {
+		t.Fatalf("trusted snapshot = %q, want verified", one.Signature)
+	}
+	if _, st, _ := uploadDoc(t, router, cookies, machine, signedDoc(sortedSnapshotDoc, newKey)); st != "verified" {
+		t.Fatalf("upload with the trusted key = %q", st)
+	}
+	if _, st, _ := uploadDoc(t, router, cookies, machine, signedDoc(sortedSnapshotDoc, oldKey)); st != "key_changed" {
+		t.Fatalf("upload with the old key = %q, want key_changed", st)
+	}
+
+	analyst, aCookies := setupAs(t, iam.RoleAnalyst, true)
+	if code := doRaw(t, analyst, http.MethodPost, "/api/v1/assets/"+machine+"/snapshots/"+flagged+"/trust-key", nil, nil, aCookies).Code; code != http.StatusForbidden {
+		t.Fatalf("analyst: %d, want 403", code)
+	}
+}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Check, ClipboardCheck, FileCode, GitCompareArrows, History, Layers, MonitorSmartphone, Pencil, Trash2, Upload, X } from "lucide-react";
+import { Check, ClipboardCheck, FileCode, GitCompareArrows, History, KeyRound, Layers, MonitorSmartphone, Pencil, Trash2, Upload, X } from "lucide-react";
 import {
   Badge,
   type BadgeTone,
@@ -37,7 +37,7 @@ import { formatDateTime, formatRelative, formatScore, plural } from "@/lib/forma
 import { IdText, Page, PageHeader } from "@/components/page";
 import { EnrolPanel, ScanProgress, ScanThisPC, useScanStatus } from "@/components/scan-actions";
 import { announceScan, useMachineScan } from "@/lib/scans";
-import { useCrumb } from "@/components/shell/shell-context";
+import { useCrumb, useShell } from "@/components/shell/shell-context";
 import { announceWork } from "@/lib/background";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
@@ -77,6 +77,11 @@ export default function AssetDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const { me } = useShell();
+  const canTrustKeys = me?.role === "owner" || me?.role === "admin";
+  const [trustSnap, setTrustSnap] = useState<SnapshotSummary | null>(null);
+  const [trusting, setTrusting] = useState(false);
+  const [trustError, setTrustError] = useState<string | null>(null);
 
   useCrumb(id, asset?.name);
 
@@ -123,6 +128,22 @@ export default function AssetDetailPage() {
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.detail || err.message : "Could not delete the machine.");
       setDeleting(false);
+    }
+  }
+
+  async function onTrustKey() {
+    if (!trustSnap) return;
+    setTrusting(true);
+    setTrustError(null);
+    try {
+      await api.trustSnapshotKey(id, trustSnap.id);
+      toast.success(`v${trustSnap.version}'s key is now trusted for ${asset?.name ?? "this machine"}`);
+      setTrustSnap(null);
+      await refresh();
+    } catch (err) {
+      setTrustError(err instanceof ApiError ? err.detail || err.message : "Could not trust the key.");
+    } finally {
+      setTrusting(false);
     }
   }
 
@@ -239,6 +260,28 @@ export default function AssetDetailPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={trustSnap !== null} onOpenChange={(o) => !trusting && !o && setTrustSnap(null)}>
+        <DialogContent>
+          <DialogHeader
+            title={`Trust the key that signed v${trustSnap?.version ?? ""}?`}
+            description="Do this only if you know the machine was reinstalled or its collector key was reset. Later scans signed by this key count as verified, and scans signed by the old key are flagged instead. A snapshot made on another machine looks exactly the same, so check first. This is recorded in the audit log."
+          />
+          {trustError && (
+            <DialogBody>
+              <ErrorNotice>{trustError}</ErrorNotice>
+            </DialogBody>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setTrustSnap(null)} disabled={trusting}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={onTrustKey} loading={trusting} leadingIcon={<KeyRound />}>
+              Trust this key
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <div className="grid gap-4">
         <Panel aria-labelledby="snapshots-h">
           <PanelHeader
@@ -292,6 +335,19 @@ export default function AssetDetailPage() {
                       </TD>
                       <TD className="text-right">
                         <div className="inline-flex gap-1.5">
+                          {s.signature === "key_changed" && canTrustKeys && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setTrustError(null);
+                                setTrustSnap(s);
+                              }}
+                              leadingIcon={<KeyRound />}
+                            >
+                              Trust key
+                            </Button>
+                          )}
                           <Button size="sm" onClick={() => onAssess(s.id)} disabled={busy} leadingIcon={<ClipboardCheck />}>
                             Assess
                           </Button>

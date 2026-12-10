@@ -9,7 +9,7 @@ var allCapabilities = []Capability{
 	CapViewWorkspace, CapManageMembers, CapManageAssets, CapViewAssets,
 	CapManageTwins, CapViewTwins, CapRunAssessment, CapViewAssessments,
 	CapViewEmulation, CapRunEmulation, CapApplyRemediation, CapViewAuditLog,
-	CapUseCopilot, CapManageTokens,
+	CapUseCopilot, CapManageTokens, CapUploadSnapshots, CapTrustSigningKeys,
 }
 
 var allRoles = []Role{RoleOwner, RoleAdmin, RoleAnalyst, RoleViewer}
@@ -25,28 +25,28 @@ func TestAuthZMatrix(t *testing.T) {
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: true,
-			CapUseCopilot: true, CapManageTokens: true,
+			CapUseCopilot: true, CapManageTokens: true, CapUploadSnapshots: true, CapTrustSigningKeys: true,
 		},
 		RoleAdmin: {
 			CapViewWorkspace: true, CapManageMembers: true, CapManageAssets: true,
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: true,
-			CapUseCopilot: true, CapManageTokens: true,
+			CapUseCopilot: true, CapManageTokens: true, CapUploadSnapshots: true, CapTrustSigningKeys: true,
 		},
 		RoleAnalyst: {
 			CapViewWorkspace: true, CapManageMembers: false, CapManageAssets: true,
 			CapViewAssets: true, CapManageTwins: true, CapViewTwins: true,
 			CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: true, CapApplyRemediation: true, CapViewAuditLog: false,
-			CapUseCopilot: true, CapManageTokens: true,
+			CapUseCopilot: true, CapManageTokens: true, CapUploadSnapshots: true, CapTrustSigningKeys: false,
 		},
 		RoleViewer: {
 			CapViewWorkspace: true, CapManageMembers: false, CapManageAssets: false,
 			CapViewAssets: true, CapManageTwins: false, CapViewTwins: true,
 			CapRunAssessment: false, CapViewAssessments: true, CapViewEmulation: true,
 			CapRunEmulation: false, CapApplyRemediation: false, CapViewAuditLog: false,
-			CapUseCopilot: true, CapManageTokens: true,
+			CapUseCopilot: true, CapManageTokens: true, CapUploadSnapshots: false, CapTrustSigningKeys: false,
 		},
 	}
 

@@ -19,9 +19,10 @@ const (
 	CapRunEmulation     Capability = "emulation:run"     // requires Approver, see Can
 	CapApplyRemediation Capability = "remediation:apply" // requires Approver, see Can
 	CapViewAuditLog     Capability = "audit:view"
-	CapUseCopilot       Capability = "copilot:use"      // ask Ditto Copilot (read-only tools; proposals need CapRunEmulation to approve)
-	CapManageTokens     Capability = "tokens:manage"    // create/list/revoke one's own read-only API tokens
-	CapUploadSnapshots  Capability = "snapshots:upload" // send a collector snapshot for an existing asset
+	CapUseCopilot       Capability = "copilot:use"        // ask Ditto Copilot (read-only tools; proposals need CapRunEmulation to approve)
+	CapManageTokens     Capability = "tokens:manage"      // create/list/revoke one's own read-only API tokens
+	CapUploadSnapshots  Capability = "snapshots:upload"   // send a collector snapshot for an existing asset
+	CapTrustSigningKeys Capability = "signing_keys:trust" // re-pin a machine's collector key after a reinstall (docs/adr/0023)
 )
 
 // roleCapabilities is the base grant per role, before the Approver overlay.
@@ -33,6 +34,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
 		CapViewAuditLog: true, CapUseCopilot: true, CapManageTokens: true,
+		CapTrustSigningKeys: true,
 	},
 	RoleAdmin: {
 		CapViewWorkspace: true, CapManageMembers: true,
@@ -41,6 +43,7 @@ var roleCapabilities = map[Role]map[Capability]bool{
 		CapRunAssessment: true, CapViewAssessments: true, CapViewEmulation: true,
 		CapRunEmulation: true, CapApplyRemediation: true,
 		CapViewAuditLog: true, CapUseCopilot: true, CapManageTokens: true,
+		CapTrustSigningKeys: true,
 	},
 	RoleAnalyst: {
 		CapViewWorkspace: true,

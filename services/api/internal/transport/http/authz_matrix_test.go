@@ -29,6 +29,7 @@ var authzRoutes = []routeCase{
 	{http.MethodPatch, "/api/v1/assets/{id}", iam.CapManageAssets},
 	{http.MethodPost, "/api/v1/assets/{id}/snapshots", iam.CapManageAssets},
 	{http.MethodGet, "/api/v1/assets/{id}/snapshots", iam.CapViewAssets},
+	{http.MethodPost, "/api/v1/assets/{id}/snapshots/{id}/trust-key", iam.CapTrustSigningKeys},
 	{http.MethodGet, "/api/v1/snapshots/{id}", iam.CapViewAssets},
 	{http.MethodPost, "/api/v1/assessments", iam.CapRunAssessment},
 	{http.MethodGet, "/api/v1/assessments", iam.CapViewAssessments},

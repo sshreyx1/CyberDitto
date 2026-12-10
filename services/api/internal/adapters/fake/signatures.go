@@ -20,6 +20,8 @@ type SignatureRepo struct {
 
 type sigRow struct {
 	workspace uuid.UUID
+	asset     uuid.UUID
+	key       ed25519.PublicKey
 	status    string
 }
 
@@ -38,7 +40,7 @@ func (r *SignatureRepo) RecordSignature(_ context.Context, workspaceID, assetID,
 	} else if !pin.Equal(pub) {
 		status = asset.SignatureKeyChanged
 	}
-	r.status[snapshotID] = sigRow{workspace: workspaceID, status: status}
+	r.status[snapshotID] = sigRow{workspace: workspaceID, asset: assetID, key: append(ed25519.PublicKey(nil), pub...), status: status}
 	return status, nil
 }
 
@@ -48,8 +50,27 @@ func (r *SignatureRepo) SignatureStatuses(_ context.Context, workspaceID uuid.UU
 	out := map[uuid.UUID]string{}
 	for _, id := range ids {
 		if row, ok := r.status[id]; ok && row.workspace == workspaceID {
-			out[id] = row.status
+			st := row.status
+			if st == asset.SignatureKeyChanged && r.pinned[row.asset].Equal(row.key) {
+				st = asset.SignatureVerified
+			}
+			out[id] = st
 		}
 	}
 	return out, nil
+}
+
+func (r *SignatureRepo) TrustSnapshotKey(_ context.Context, workspaceID, _, assetID, snapshotID uuid.UUID) (before, after ed25519.PublicKey, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	row, ok := r.status[snapshotID]
+	pin, pinned := r.pinned[assetID]
+	if !ok || !pinned || row.workspace != workspaceID || row.asset != assetID {
+		return nil, nil, ports.ErrNotFound
+	}
+	if pin.Equal(row.key) {
+		return nil, nil, ports.ErrNothingToTrust
+	}
+	r.pinned[assetID] = append(ed25519.PublicKey(nil), row.key...)
+	return pin, row.key, nil
 }

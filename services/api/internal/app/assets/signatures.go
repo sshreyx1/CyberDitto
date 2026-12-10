@@ -3,6 +3,9 @@ package assets
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -62,4 +65,31 @@ func (s *Service) withSignatureStatus(ctx context.Context, workspaceID uuid.UUID
 		}
 	}
 	return nil
+}
+
+// ErrSigningDisabled: the service runs without signature pinning.
+var ErrSigningDisabled = errors.New("assets: snapshot signing is not enabled")
+
+// TrustSnapshotKey makes the key that signed snapshotID the machine's
+// trusted key, for a machine that was reinstalled (docs/adr/0023). Only a
+// person can tell a reinstall from a snapshot made somewhere else, so this
+// is an explicit, audited action; the asset's earlier results stand.
+func (s *Service) TrustSnapshotKey(ctx context.Context, actorID, workspaceID, assetID, snapshotID uuid.UUID) error {
+	if s.signatures == nil {
+		return ErrSigningDisabled
+	}
+	before, after, err := s.signatures.TrustSnapshotKey(ctx, workspaceID, actorID, assetID, snapshotID)
+	if err != nil {
+		return err
+	}
+	_, err = s.audit.Record(ctx, workspaceID, &actorID, "asset.signing_key.trust", "asset", assetID.String(),
+		map[string]any{"snapshot_id": snapshotID.String(), "from": KeyFingerprint(before), "to": KeyFingerprint(after)})
+	return err
+}
+
+// KeyFingerprint is the first 16 hex digits of the key's SHA-256, enough to
+// tell keys apart in the audit log.
+func KeyFingerprint(pub ed25519.PublicKey) string {
+	sum := sha256.Sum256(pub)
+	return hex.EncodeToString(sum[:8])
 }

@@ -5,11 +5,13 @@ package postgres
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
+	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
 // The first signed snapshot pins the asset's key; a later one by another
@@ -86,13 +88,40 @@ func TestSignatureRepo_TrustOnFirstUse(t *testing.T) {
 		t.Fatal("recording into another workspace's asset must fail under RLS")
 	}
 
-	// The pin is never rewritten by an upload.
+	// The pin is never rewritten by an upload (only TrustSnapshotKey,
+	// below, changes it).
 	var pinned []byte
 	if err := adminPool.QueryRow(ctx, `SELECT public_key FROM asset_signing_keys WHERE asset_id = $1`, a.ID).Scan(&pinned); err != nil {
 		t.Fatal(err)
 	}
 	if !ed25519.PublicKey(pinned).Equal(keyA) {
 		t.Fatal("the pinned key must stay the first one")
+	}
+
+	// Trusting the new key: s3 then reads verified, the old key's results
+	// stand, the actor is recorded, trusting twice is refused, and
+	// another workspace cannot trust anything here.
+	actor, err := iamRepo.CreateUser(ctx, "trust@example.test", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := sigs.TrustSnapshotKey(ctx, wsB.ID, actor.ID, a.ID, s3); err == nil {
+		t.Fatal("another workspace must not trust a key here")
+	}
+	before, after, err := sigs.TrustSnapshotKey(ctx, wsA.ID, actor.ID, a.ID, s3)
+	if err != nil || !before.Equal(keyA) || !after.Equal(keyB) {
+		t.Fatalf("TrustSnapshotKey = %x, %x, %v", before, after, err)
+	}
+	if _, _, err := sigs.TrustSnapshotKey(ctx, wsA.ID, actor.ID, a.ID, s3); !errors.Is(err, ports.ErrNothingToTrust) {
+		t.Fatalf("trust twice: %v", err)
+	}
+	got, _ = sigs.SignatureStatuses(ctx, wsA.ID, []uuid.UUID{s1, s3})
+	if got[s1] != "verified" || got[s3] != "verified" {
+		t.Fatalf("after trust: %v", got)
+	}
+	var by uuid.UUID
+	if err := adminPool.QueryRow(ctx, `SELECT trusted_by FROM asset_signing_keys WHERE asset_id = $1`, a.ID).Scan(&by); err != nil || by != actor.ID {
+		t.Fatalf("trusted_by = %v, %v", by, err)
 	}
 
 	if err := assets.DeleteAsset(ctx, wsA.ID, a.ID); err != nil {

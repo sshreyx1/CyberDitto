@@ -130,6 +130,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("DELETE /api/v1/assets/{id}", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.delete)))
 	mux.Handle("POST /api/v1/assets/{id}/snapshots", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(as.uploadSnapshot)))
 	mux.Handle("GET /api/v1/assets/{id}/snapshots", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.listSnapshots)))
+	mux.Handle("POST /api/v1/assets/{id}/snapshots/{snapshot_id}/trust-key", requireCapability(iam.CapTrustSigningKeys)(http.HandlerFunc(as.trustKey)))
 	mux.Handle("GET /api/v1/snapshots/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.getSnapshot)))
 
 	sc := &scanHandlers{svc: deps.Scans, helperKey: deps.ScanHelperKey, collectorPath: deps.CollectorPath, thisPCURL: deps.ThisPCURL}

@@ -110,6 +110,31 @@ func (h *assetHandlers) rename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, assetResponse(a))
 }
 
+// trustKey re-pins a machine to the key that signed one of its flagged
+// snapshots (docs/adr/0023). Session only: a read token never trusts a key.
+func (h *assetHandlers) trustKey(w http.ResponseWriter, r *http.Request) {
+	ac := authFromContext(r.Context())
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	snapID, ok := pathUUID(w, r, "snapshot_id")
+	if !ok {
+		return
+	}
+	err := h.svc.TrustSnapshotKey(r.Context(), ac.User.ID, ac.Membership.WorkspaceID, id, snapID)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ports.ErrNothingToTrust):
+		writeProblem(w, http.StatusConflict, "key already trusted", "This snapshot was signed by the key the machine already trusts.")
+	case errors.Is(err, appassets.ErrSigningDisabled):
+		writeProblem(w, http.StatusNotImplemented, "snapshot signing is off", "")
+	default:
+		writeAssetError(w, err)
+	}
+}
+
 func writeAssetError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ports.ErrAssetHasTwins):

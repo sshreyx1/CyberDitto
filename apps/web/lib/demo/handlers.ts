@@ -245,6 +245,14 @@ async function route(request: Request): Promise<Response> {
         saveDemoState();
         return json(asset);
       }
+      if (seg.length === 5 && seg[2] === "snapshots" && seg[4] === "trust-key" && method === "POST") {
+        const snap = (s.snapshots[asset.id] ?? []).find((x) => x.id === seg[3]);
+        if (!snap) return problem(404, "Not Found");
+        if (snap.signature !== "key_changed") return problem(409, "key already trusted", "This snapshot was signed by the key the machine already trusts.");
+        for (const x of s.snapshots[asset.id] ?? []) if (x.signature === "key_changed") x.signature = "verified";
+        saveDemoState();
+        return new Response(null, { status: 204 });
+      }
       if (seg.length === 2 && method === "DELETE") {
         const snaps = new Set((s.snapshots[asset.id] ?? []).map((x) => x.id));
         if (s.twins.some((t) => snaps.has(t.snapshot_id) && t.state !== "destroyed")) {

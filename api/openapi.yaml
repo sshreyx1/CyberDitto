@@ -670,6 +670,46 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/SnapshotSummary"
+  /api/v1/assets/{id}/snapshots/{snapshot_id}/trust-key:
+    post:
+      operationId: trustSnapshotKey
+      summary: >
+        Make the collector key that signed this snapshot the machine's trusted
+        key, after a reinstall (docs/adr/0023). Owners and admins, signed-in
+        session only. Recorded results are not rewritten: snapshots signed by
+        the newly trusted key read as verified, and later ones signed by the
+        old key are flagged. Audited as asset.signing_key.trust with both key
+        fingerprints.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: snapshot_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: The key is trusted.
+        "403":
+          description: Not an owner or admin, or an API token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: No signed snapshot with that id on this machine.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The snapshot's key is already the trusted one.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/v1/snapshots/{id}:
     get:
       operationId: getSnapshot

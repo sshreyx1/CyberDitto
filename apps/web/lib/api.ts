@@ -648,6 +648,9 @@ export const api = {
   renameAsset: (id: string, name: string) =>
     request<Asset>(`/api/v1/assets/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteAsset: (id: string) => request<void>(`/api/v1/assets/${id}`, { method: "DELETE" }),
+  /** Make the key that signed this snapshot the machine's trusted key, after a reinstall (owners and admins; docs/adr/0023). */
+  trustSnapshotKey: (assetId: string, snapshotId: string) =>
+    request<void>(`/api/v1/assets/${assetId}/snapshots/${snapshotId}/trust-key`, { method: "POST" }),
 
   /** The API's address as another machine on the network would use it. */
   apiBase: () => API_BASE,

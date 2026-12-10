@@ -69,8 +69,12 @@ func (r *SignatureRepo) SignatureStatuses(ctx context.Context, workspaceID uuid.
 		return out, nil
 	}
 	err := withWorkspaceTx(ctx, r.pool, workspaceID, nil, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT snapshot_id, status FROM snapshot_signatures
-			WHERE workspace_id = $1 AND snapshot_id = ANY($2)`, workspaceID, ids)
+		// A flagged snapshot signed by the key the asset trusts now reads
+		// as verified (TrustSnapshotKey).
+		rows, err := tx.Query(ctx, `SELECT s.snapshot_id,
+				CASE WHEN s.status = 'key_changed' AND k.public_key = s.public_key THEN 'verified' ELSE s.status END
+			FROM snapshot_signatures s LEFT JOIN asset_signing_keys k ON k.asset_id = s.asset_id
+			WHERE s.workspace_id = $1 AND s.snapshot_id = ANY($2)`, workspaceID, ids)
 		if err != nil {
 			return err
 		}
@@ -86,4 +90,32 @@ func (r *SignatureRepo) SignatureStatuses(ctx context.Context, workspaceID uuid.
 		return rows.Err()
 	})
 	return out, err
+}
+
+// TrustSnapshotKey re-pins the asset to the key that signed snapshotID.
+func (r *SignatureRepo) TrustSnapshotKey(ctx context.Context, workspaceID, actorID, assetID, snapshotID uuid.UUID) (before, after ed25519.PublicKey, err error) {
+	err = withWorkspaceTx(ctx, r.pool, workspaceID, nil, func(tx pgx.Tx) error {
+		var key []byte
+		if err := tx.QueryRow(ctx, `SELECT public_key FROM snapshot_signatures
+			WHERE snapshot_id = $1 AND asset_id = $2 AND workspace_id = $3`, snapshotID, assetID, workspaceID).Scan(&key); err != nil {
+			return notFound(err)
+		}
+		var pinned []byte
+		if err := tx.QueryRow(ctx, `SELECT public_key FROM asset_signing_keys WHERE asset_id = $1 FOR UPDATE`, assetID).Scan(&pinned); err != nil {
+			return notFound(err)
+		}
+		if bytes.Equal(pinned, key) {
+			return ports.ErrNothingToTrust
+		}
+		if _, err := tx.Exec(ctx, `UPDATE asset_signing_keys SET public_key = $2, trusted_by = $3, trusted_at = now()
+			WHERE asset_id = $1`, assetID, key, actorID); err != nil {
+			return err
+		}
+		before, after = pinned, key
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return before, after, nil
 }
