@@ -47,10 +47,10 @@ export function SiteHeader() {
   }, [open]);
 
   const themeLabel = resolved === "dark" ? "Switch to light theme" : "Switch to dark theme";
-  // The home page opens on the brand: a tall, clear header with a large
-  // mark. Scrolling folds it into the compact bar, and the nav slides in.
+  // The home page opens on the brand: the header is clear, and its logo slot
+  // waits for the hero's lockup to fly in (HeroBrand sets --cd-dock-in).
   const home = pathname === "/";
-  const scrolled = useScrolledPast(48);
+  const scrolled = useScrolledPast(24);
   const hero = home && !scrolled && !open;
 
   return (
@@ -59,7 +59,7 @@ export function SiteHeader() {
       className={cn(
         "top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-500 ease-out",
         home ? "fixed inset-x-0" : "sticky",
-        hero ? "border-transparent bg-transparent" : "border-line bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/70",
+        hero ? "border-transparent bg-transparent" : "border-line bg-bg/80 backdrop-blur-md supports-[backdrop-filter]:bg-bg/65",
       )}
     >
       <a
@@ -68,26 +68,16 @@ export function SiteHeader() {
       >
         Skip to content
       </a>
-      <div className={cn("mx-auto flex max-w-[1200px] items-center gap-6 px-6 transition-[height] duration-500 ease-out sm:px-10", hero ? "h-20" : "h-14")}>
-        <Link
-          href="/"
-          aria-label="CyberDitto home"
-          inert={hero || undefined}
-          className={cn(
-            "rounded-md transition-[opacity,transform,filter] duration-500 ease-out",
-            hero ? "pointer-events-none -translate-y-2 opacity-0 blur-[2px]" : "translate-y-0 opacity-100 blur-0",
-          )}
-        >
-          <Wordmark className="text-[16px]" motion="loop" />
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-6 sm:px-10">
+        <Link href="/" aria-label="CyberDitto home" className="rounded-md">
+          <span data-dock-target className="flex" style={home ? { opacity: "var(--cd-dock-in, 0)" } : undefined}>
+            <Wordmark className="text-[16px]" motion="loop" />
+          </span>
         </Link>
-        <nav aria-label="Main" className="hidden md:block" inert={hero || undefined}>
+        <nav aria-label="Main" className="hidden md:block">
           <ul className="flex items-center gap-1">
-            {MARKETING_NAV.map((n, i) => (
-              <li
-                key={n.href}
-                className={cn("transition-[opacity,transform] duration-500 ease-out", hero ? "-translate-y-2 opacity-0" : "translate-y-0 opacity-100")}
-                style={{ transitionDelay: hero ? "0ms" : `${80 + i * 45}ms` }}
-              >
+            {MARKETING_NAV.map((n) => (
+              <li key={n.href}>
                 <Link
                   href={n.href}
                   aria-current={active(pathname, n.href) ? "page" : undefined}

@@ -330,6 +330,15 @@ html.cd-theme-fading *::after {
 .cd-hero-word { animation: cd-hero-word 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes cd-hero-word { from { opacity: 0; transform: translateY(0.35em); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .cd-hero-word { animation: none; } }
+/* Text that should count as painted at once (Largest Contentful Paint):
+   it rises into place but is never transparent or blurred. */
+.cd-hero-rise { animation: cd-hero-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes cd-hero-rise { from { transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .cd-hero-rise { animation: none; } }
+/* The landing page's header lockup waits, paused, until the hero's lockup
+   lands on it; a lockup that has flown away pauses too. */
+html[data-brand-undocked] [data-dock-target] *,
+[data-brand-away] * { animation-play-state: paused !important; }
 .cd-indeterminate { animation: cd-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes cd-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .cd-indeterminate { animation: none; width: 100%; opacity: 0.6; } }
@@ -349,6 +358,26 @@ html.cd-theme-fading *::after {
 .cd-logo-intro .cd-dot { animation: cd-logo-dot 1.7s var(--ease) var(--d) both; }
 .cd-logo-intro .cd-fade { animation: cd-logo-fade 0.5s ease var(--d) both; }
 .cd-logo-intro .cd-sheen { animation: cd-logo-sheen 9s cubic-bezier(0.5, 0, 0.3, 1) var(--d) infinite; }
+
+/* The wordmark: "Cyber" lands solid; "Ditto" arrives as an outline (the twin) and fills. */
+.cd-wm-cyber { display: inline-block; animation: cd-wm-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both; }
+.cd-wm-ditto-intro,
+.cd-wm-ditto-loop { display: inline-block; -webkit-text-stroke: 0.03em transparent; }
+.cd-wm-ditto-intro { animation: cd-wm-twinfill 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both; }
+.cd-wm-ditto-loop { animation: cd-wm-twinfill 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both, cd-wm-rebuild 7.2s ease-in-out 1.45s infinite; }
+@keyframes cd-wm-rise { from { opacity: 0; transform: translateX(-0.12em); } }
+@keyframes cd-wm-twinfill {
+  0% { opacity: 0; transform: translateX(0.1em); color: transparent; -webkit-text-stroke-color: currentColor; }
+  45% { opacity: 1; transform: none; color: transparent; -webkit-text-stroke-color: var(--cd-fg); }
+  100% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; }
+}
+@keyframes cd-wm-rebuild {
+  0%, 78% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; }
+  84% { color: transparent; -webkit-text-stroke-color: var(--cd-fg); }
+  90% { color: transparent; -webkit-text-stroke-color: var(--cd-fg); }
+  100% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .cd-wm-cyber, .cd-wm-ditto-intro, .cd-wm-ditto-loop { animation: none; } }
 
 /* The loader: the solid cube stays; its twin is traced, holds, and fades, over and over. */
 .cd-logo-loop .cd-logo-twin .cd-draw { stroke-dasharray: 1; animation: cd-logo-redraw 2.4s var(--ease) calc(var(--d) - 0.85s) infinite; }

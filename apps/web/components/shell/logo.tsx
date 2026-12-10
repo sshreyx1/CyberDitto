@@ -90,12 +90,20 @@ export function LogoMark({ className, motion = false, title }: { className?: str
   );
 }
 
+/*
+ * The lockup. As in the brand study, "Cyber" is solid and "Ditto" (the twin)
+ * is built: it arrives as an outline and fills in. "intro" builds it once;
+ * "loop" rebuilds it in step with every third build of the mark's twin.
+ * Proportions are in em, so one lockup scales exactly onto another (the
+ * landing hero docks into the header this way).
+ */
 export function Wordmark({ className, motion = false }: { className?: string; motion?: Motion }) {
   return (
-    <span className={cn("font-display inline-flex items-center gap-2 font-semibold tracking-tight text-fg", className)}>
-      <LogoMark className="size-[1.8em] -my-1" motion={motion} />
-      <span>
-        Cyber<span className="font-bold">Ditto</span>
+    <span className={cn("font-display inline-flex items-center gap-[0.5em] font-semibold tracking-tight text-fg", className)}>
+      <LogoMark className="-my-[0.25em] size-[1.8em]" motion={motion} />
+      <span className="whitespace-nowrap">
+        <span className={cn(motion && "cd-wm-cyber")}>Cyber</span>
+        <span className={cn("font-bold", motion === "intro" && "cd-wm-ditto-intro", motion === "loop" && "cd-wm-ditto-loop")}>Ditto</span>
       </span>
     </span>
   );
