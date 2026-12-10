@@ -355,6 +355,13 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
 - **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
+### Session 2026-12-11: detection rules on the twin's events, time to alert
+
+- **Roadmap item 3 (`docs/research-attack-validation.md`):** 1,195 SigmaHQ rules (r2026-07-01, `sigma_core+`; Detection Rule License 1.1, ADR 0024, `THIRD_PARTY_NOTICES.md`) are vendored verbatim, pinned by SHA-256, and replayed offline by a new Go Sigma evaluator (`internal/domain/sigma`) on each test's recorded events. `GET /api/v1/runs/{id}/detections` returns, per test, the rules that fire (title, level, author, link, copyable rule) and what evidence was missing (CD-AUD-001/002, CD-LOG-001); the run page lists them under each missed and logged attack.
+- **Time to alert (VECTR-style):** first alert source and seconds from the test's start for blocked and detected attacks; median and "caught by" on the run page. Missing timestamps are said, not estimated.
+- **Agent:** events now carry the fields the rules need (`EventRecord.fields`, ≤ 8 KiB each, no account names); older evidence falls back to the summaries, flagged as possibly truncated.
+- **Verified:** Go build/vet/test (api, lab; lab also with `GOOS=windows vet`), real SigmaHQ rules against synthetic twin-shaped events, web typecheck, lint, build and the smoke suite including axe. **Not verified:** on a real twin (the new agent fields, Defender EventData names, and which rules fire on the real scenario tests). Rebuild the golden image's agent to get the full fields.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -362,4 +369,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
+6. Attack-validation roadmap items 4 to 10 in `docs/research-attack-validation.md` (item 3, detection-rule replay, is done; check which rules fire on a real twin run).
