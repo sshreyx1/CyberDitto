@@ -46,6 +46,7 @@ var authzRoutes = []routeCase{
 	{http.MethodGet, "/api/v1/runs", iam.CapViewEmulation},
 	{http.MethodGet, "/api/v1/runs/{id}", iam.CapViewEmulation},
 	{http.MethodPost, "/api/v1/runs/{id}/abort", iam.CapRunEmulation},
+	{http.MethodGet, "/api/v1/runs/{id}/detections", iam.CapViewEmulation},
 	{http.MethodPost, "/api/v1/twins", iam.CapManageTwins},
 	{http.MethodGet, "/api/v1/twins", iam.CapViewTwins},
 	{http.MethodGet, "/api/v1/twins/{id}", iam.CapViewTwins},
