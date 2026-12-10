@@ -2,10 +2,10 @@ package copilot
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +34,8 @@ type toolResult struct {
 	// empty is the answer when the tools found nothing to cite.
 	empty    string
 	proposal *copilot.RunProposal
+	// cards say how evidence items read in the composed answer, by ID.
+	cards map[string]card
 }
 
 // toolbox runs read-only tools for one turn, enforcing the per-turn call
@@ -87,6 +89,29 @@ func publicError(err error) string {
 
 func (tb *toolbox) add(e copilot.Evidence) string { return tb.res.evidence.Add(e) }
 
+// addCard adds e and, the first time it is added, how it reads.
+func (tb *toolbox) addCard(e copilot.Evidence, c card) string {
+	id := tb.add(e)
+	if tb.res.cards == nil {
+		tb.res.cards = map[string]card{}
+	}
+	if _, ok := tb.res.cards[id]; !ok {
+		tb.res.cards[id] = c
+	}
+	return id
+}
+
+// when formats a record's time for an answer.
+func when(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") }
+
+// plural is "1 test" or "3 tests".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
 func (tb *toolbox) noteSnapshot(id uuid.UUID) {
 	for _, s := range tb.snapshots {
 		if s == id {
@@ -139,7 +164,7 @@ func (tb *toolbox) getAssessment(ctx context.Context, id uuid.UUID) (compliance.
 			return nil, err
 		}
 		tb.noteSnapshot(a.SnapshotID)
-		return []string{tb.add(assessmentEvidence(a))}, nil
+		return []string{tb.addCard(assessmentEvidence(a), assessmentCard(a))}, nil
 	})
 	return a, err == nil
 }
@@ -175,47 +200,93 @@ func (tb *toolbox) resolveAssessment(ctx context.Context, ent copilot.Entities) 
 	return tb.getAssessment(ctx, latest.ID)
 }
 
+func assessmentTarget(a compliance.Assessment) string {
+	if a.TwinID != nil {
+		return "twin " + short(*a.TwinID) + " (built from snapshot " + short(a.SnapshotID) + ")"
+	}
+	return "snapshot " + short(a.SnapshotID)
+}
+
 func assessmentEvidence(a compliance.Assessment) copilot.Evidence {
 	score := "no score (nothing measurable)"
 	if a.Score != nil {
-		score = fmt.Sprintf("score %.2f/100", *a.Score)
-	}
-	target := "snapshot " + short(a.SnapshotID)
-	if a.TwinID != nil {
-		target = "twin " + short(*a.TwinID) + " (built from snapshot " + short(a.SnapshotID) + ")"
+		score = "score " + fmtScore(*a.Score) + "/100"
 	}
 	return copilot.Evidence{
 		Kind: copilot.KindAssessment, RefID: a.ID.String(),
 		Title: "Assessment " + short(a.ID),
 		Detail: fmt.Sprintf("%s; %d passed, %d failed, %d unknown, %d not applicable; %s engine %s; assessed %s on %s",
 			score, a.Counts.Passed, a.Counts.Failed, a.Counts.Unknown, a.Counts.NotApplicable,
-			a.Engine, a.EngineVersion, target, a.CreatedAt.UTC().Format("2006-01-02 15:04 UTC")),
+			a.Engine, a.EngineVersion, assessmentTarget(a), when(a.CreatedAt)),
 		Link: "/assessments/" + a.ID.String(),
 	}
 }
 
+// assessmentCard is the one-line summary an answer opens with.
+func assessmentCard(a compliance.Assessment) card {
+	heading := "No score yet"
+	if a.Score != nil {
+		heading = "Score " + fmtScore(*a.Score) + "/100"
+	}
+	counts := []string{fmt.Sprintf("%d failing", a.Counts.Failed), fmt.Sprintf("%d passing", a.Counts.Passed)}
+	if a.Counts.Unknown > 0 {
+		counts = append(counts, fmt.Sprintf("%d unknown", a.Counts.Unknown))
+	}
+	if a.Counts.NotApplicable > 0 {
+		counts = append(counts, fmt.Sprintf("%d not applicable", a.Counts.NotApplicable))
+	}
+	return card{
+		Lead: true, Heading: heading,
+		Summary: "· " + strings.Join(counts, ", "),
+		Meta: []string{
+			"Assessment " + short(a.ID) + " of " + assessmentTarget(a),
+			strings.TrimSpace(a.Engine + " engine " + a.EngineVersion),
+			when(a.CreatedAt),
+		},
+	}
+}
+
 func findingEvidence(a compliance.Assessment, f compliance.Finding) copilot.Evidence {
-	parts := []string{}
-	if f.Observed != nil {
-		if b, err := json.Marshal(f.Observed); err == nil {
-			parts = append(parts, "observed "+string(b))
-		}
+	parts := []string{fmt.Sprintf("%s, %s severity", f.Status, f.Severity)}
+	if obs := readable(f.Observed); obs != "" {
+		parts = append(parts, "found: "+obs)
 	}
 	if f.Expected != "" {
-		parts = append(parts, "expected "+f.Expected)
+		parts = append(parts, "expected: "+f.Expected)
 	}
 	if f.Reason != "" {
-		parts = append(parts, "reason: "+f.Reason)
+		parts = append(parts, "why: "+f.Reason)
 	}
 	if len(f.Techniques) > 0 {
 		parts = append(parts, "ATT&CK "+strings.Join(f.Techniques, ", "))
 	}
 	return copilot.Evidence{
 		Kind: copilot.KindFinding, RefID: a.ID.String() + "/" + f.ControlID,
-		Title:  fmt.Sprintf("%s %s: %s (%s severity)", f.ControlID, f.Title, f.Status, f.Severity),
+		Title:  f.ControlID + " " + f.Title,
 		Detail: strings.Join(parts, "; "),
 		Link:   "/assessments/" + a.ID.String() + "?control=" + f.ControlID,
 	}
+}
+
+func findingCard(f compliance.Finding) card {
+	c := card{Heading: f.Title, Tag: string(f.Severity)}
+	if f.Status != compliance.StatusFail {
+		c.Tag = string(f.Status)
+	}
+	if f.Status == compliance.StatusFail || f.Status == compliance.StatusUnknown {
+		c.Why = sentence(f.Reason)
+	}
+	c.Meta = append(c.Meta, f.ControlID)
+	if len(f.Techniques) > 0 {
+		c.Meta = append(c.Meta, "ATT&CK "+strings.Join(f.Techniques, ", "))
+	}
+	if obs := readable(f.Observed); obs != "" {
+		c.Meta = append(c.Meta, "found: "+obs)
+	}
+	if f.Expected != "" {
+		c.Meta = append(c.Meta, "expected: "+f.Expected)
+	}
+	return c
 }
 
 func failedBySeverity(a compliance.Assessment) []compliance.Finding {
@@ -241,7 +312,7 @@ func (tb *toolbox) postureSummary(ctx context.Context, ent copilot.Entities) {
 			if i == maxFindings {
 				break
 			}
-			ids = append(ids, tb.add(findingEvidence(a, f)))
+			ids = append(ids, tb.addCard(findingEvidence(a, f), findingCard(f)))
 		}
 		return ids, nil
 	})
@@ -271,16 +342,22 @@ func (tb *toolbox) topGaps(ctx context.Context, ent copilot.Entities) {
 			for _, te := range g.Techniques {
 				techs = append(techs, fmt.Sprintf("%s (%s)", te.TechniqueID, te.State))
 			}
-			detail := fmt.Sprintf("priority %.2f; %s", g.Priority, g.Reason)
+			priority := strconv.FormatFloat(roundTo(g.Priority, 1), 'f', -1, 64)
+			detail := fmt.Sprintf("priority %s, %s severity; %s", priority, g.Severity, g.Reason)
 			if len(techs) > 0 {
 				detail += "; techniques " + strings.Join(techs, ", ")
 			}
-			detail += fmt.Sprintf("; evidence base: %d run(s) on %d twin(s) built from this snapshot", res.RunsUsed, len(res.TwinsUsed))
-			ids = append(ids, tb.add(copilot.Evidence{
+			base := fmt.Sprintf("evidence base: %s on %s built from this snapshot", plural(res.RunsUsed, "run", "runs"), plural(len(res.TwinsUsed), "twin", "twins"))
+			detail += "; " + base
+			meta := []string{g.ControlID, "priority " + priority}
+			if len(techs) > 0 {
+				meta = append(meta, "ATT&CK "+strings.Join(techs, ", "))
+			}
+			ids = append(ids, tb.addCard(copilot.Evidence{
 				Kind: copilot.KindGap, RefID: a.ID.String() + "/" + g.ControlID,
-				Title: fmt.Sprintf("%s %s (%s severity)", g.ControlID, g.Title, g.Severity), Detail: detail,
+				Title: g.ControlID + " " + g.Title, Detail: detail,
 				Link: "/assessments/" + a.ID.String() + "?control=" + g.ControlID,
-			}))
+			}, card{Heading: g.Title, Tag: string(g.Severity), Why: sentence(g.Reason), Meta: meta}))
 		}
 		return ids, nil
 	})
@@ -303,6 +380,17 @@ func controlEvidence(c compliance.Control) copilot.Evidence {
 	return copilot.Evidence{Kind: copilot.KindControl, RefID: c.ID, Title: "Control " + c.ID + ": " + c.Title, Detail: detail}
 }
 
+func controlCard(c compliance.Control) card {
+	meta := []string{c.ID, c.Category}
+	if len(c.Techniques) > 0 {
+		meta = append(meta, "ATT&CK "+strings.Join(c.Techniques, ", "))
+	}
+	if c.Remediation != "" {
+		meta = append(meta, "fix: "+c.Remediation)
+	}
+	return card{Heading: c.Title, Tag: string(c.Severity), Why: sentence(c.Rationale), Meta: meta}
+}
+
 func (tb *toolbox) explainFinding(ctx context.Context, ent copilot.Entities) {
 	if len(ent.Controls) == 0 {
 		tb.res.empty = "Which control should I explain? Name one such as CD-LSA-001, or ask from a finding on an assessment page."
@@ -317,7 +405,7 @@ func (tb *toolbox) explainFinding(ctx context.Context, ent copilot.Entities) {
 			return nil, ports.ErrNotFound
 		}
 		ctl, known = c, true
-		return []string{tb.add(controlEvidence(c))}, nil
+		return []string{tb.addCard(controlEvidence(c), controlCard(c))}, nil
 	})
 	if !known {
 		tb.res.empty = fmt.Sprintf("%s isn't a control in CyberDitto's catalog. Control IDs look like CD-LSA-001; the Assessments page lists them all.", id)
@@ -330,7 +418,7 @@ func (tb *toolbox) explainFinding(ctx context.Context, ent copilot.Entities) {
 	_ = tb.call("get_finding", map[string]string{"assessment_id": a.ID.String(), "control_id": ctl.ID}, func() ([]string, error) {
 		for _, f := range a.Findings {
 			if f.ControlID == ctl.ID {
-				return []string{tb.add(findingEvidence(a, f))}, nil
+				return []string{tb.addCard(findingEvidence(a, f), findingCard(f))}, nil
 			}
 		}
 		return nil, ports.ErrNotFound
@@ -345,9 +433,10 @@ func (tb *toolbox) explainScore(ctx context.Context, ent copilot.Entities) {
 	}
 	_ = tb.call("explain_score", map[string]string{"assessment_id": a.ID.String()}, func() ([]string, error) {
 		var measured, failed float64
-		var failedList []string
+		var failedList, heavy []string
 		for _, f := range failedBySeverity(a) {
 			failedList = append(failedList, fmt.Sprintf("%s (%s, weight %g)", f.ControlID, f.Severity, f.Severity.Weight()))
+			heavy = append(heavy, fmt.Sprintf("%s (%s)", f.ControlID, f.Severity))
 		}
 		for _, f := range a.Findings {
 			switch f.Status {
@@ -359,10 +448,19 @@ func (tb *toolbox) explainScore(ctx context.Context, ent copilot.Entities) {
 			}
 		}
 		detail := "score = 100 × (1 − failed weight ÷ measured weight); weights: high 5, medium 3, low 1; only pass and fail count, unknown and not-applicable controls are left out"
+		sum := card{Heading: "Nothing was measurable, so there is no score"}
 		if a.Score != nil {
-			detail += fmt.Sprintf(". Here: 100 × (1 − %g ÷ %g) = %.2f", failed, measured, *a.Score)
+			detail += fmt.Sprintf(". Here: 100 × (1 − %g ÷ %g) = %s", failed, measured, fmtScore(*a.Score))
+			sum.Heading = fmt.Sprintf("100 × (1 − %g ÷ %g) = %s", failed, measured, fmtScore(*a.Score))
 		} else {
 			detail += ". Here nothing was measurable, so there is no score"
+		}
+		sum.Why = "Failed weight ÷ measured weight, where a high-severity control weighs 5, medium 3 and low 1. Only passes and fails count."
+		if len(heavy) > maxChanges {
+			heavy = append(heavy[:maxChanges], fmt.Sprintf("and %d more", len(heavy)-maxChanges))
+		}
+		if len(heavy) > 0 {
+			sum.Meta = []string{"heaviest failures: " + strings.Join(heavy, ", ")}
 		}
 		detail += fmt.Sprintf("; %d unknown and %d not applicable excluded", a.Counts.Unknown, a.Counts.NotApplicable)
 		if n := len(failedList); n > maxChanges {
@@ -371,10 +469,10 @@ func (tb *toolbox) explainScore(ctx context.Context, ent copilot.Entities) {
 		if len(failedList) > 0 {
 			detail += "; heaviest failures: " + strings.Join(failedList, ", ")
 		}
-		return []string{tb.add(copilot.Evidence{
+		return []string{tb.addCard(copilot.Evidence{
 			Kind: copilot.KindAssessment, RefID: a.ID.String() + "/score",
 			Title: "Score breakdown for assessment " + short(a.ID), Detail: detail, Link: "/assessments/" + a.ID.String(),
-		})}, nil
+		}, sum)}, nil
 	})
 }
 
@@ -426,18 +524,22 @@ func (tb *toolbox) compare(ctx context.Context, ent copilot.Entities) {
 		for _, c := range changes {
 			counts[c.Direction()]++
 		}
-		fmtScore := func(s *float64) string {
+		scoreOf := func(s *float64) string {
 			if s == nil {
 				return "none"
 			}
-			return fmt.Sprintf("%.2f", *s)
+			return fmtScore(*s)
 		}
-		out := []string{tb.add(copilot.Evidence{
+		out := []string{tb.addCard(copilot.Evidence{
 			Kind: copilot.KindChange, RefID: b.ID.String() + ".." + a.ID.String(),
 			Title: fmt.Sprintf("Assessment %s → %s", short(b.ID), short(a.ID)),
 			Detail: fmt.Sprintf("score %s → %s; %d regressed, %d improved, %d other changes",
-				fmtScore(b.Score), fmtScore(a.Score), counts["regressed"], counts["improved"], counts["changed"]),
+				scoreOf(b.Score), scoreOf(a.Score), counts["regressed"], counts["improved"], counts["changed"]),
 			Link: "/assessments/" + a.ID.String() + "/diff?against=" + b.ID.String(),
+		}, card{
+			Lead: true, Heading: fmt.Sprintf("Score %s → %s", scoreOf(b.Score), scoreOf(a.Score)),
+			Summary: fmt.Sprintf("· %d regressed, %d improved, %d other changes", counts["regressed"], counts["improved"], counts["changed"]),
+			Meta:    []string{fmt.Sprintf("Assessment %s (%s) → %s (%s)", short(b.ID), when(b.CreatedAt), short(a.ID), when(a.CreatedAt))},
 		})}
 		for i, c := range changes {
 			if i == maxChanges {
@@ -450,11 +552,15 @@ func (tb *toolbox) compare(ctx context.Context, ent copilot.Entities) {
 			if to == "" {
 				to = "absent"
 			}
-			out = append(out, tb.add(copilot.Evidence{
+			out = append(out, tb.addCard(copilot.Evidence{
 				Kind: copilot.KindChange, RefID: a.ID.String() + "/" + c.ControlID,
 				Title:  fmt.Sprintf("%s %s: %s → %s (%s)", c.ControlID, c.Title, from, to, c.Direction()),
 				Detail: fmt.Sprintf("%s severity", c.Severity),
 				Link:   "/assessments/" + a.ID.String() + "/diff?against=" + b.ID.String(),
+			}, card{
+				Heading: c.Title, Tag: c.Direction(),
+				Why:  fmt.Sprintf("Went from %s to %s.", from, to),
+				Meta: []string{c.ControlID, string(c.Severity) + " severity"},
 			}))
 		}
 		return out, nil
@@ -621,8 +727,21 @@ func (tb *toolbox) runStatus(ctx context.Context, ent copilot.Entities) {
 			detail += "; " + run.Detail
 		}
 		link := "/emulation/runs/" + run.ID.String()
-		ids := []string{tb.add(copilot.Evidence{Kind: copilot.KindRun, RefID: run.ID.String(),
-			Title: "Run " + short(run.ID), Detail: detail, Link: link})}
+		lead := card{Lead: true, Heading: fmt.Sprintf("Run %s %s", short(run.ID), run.Status),
+			Meta: []string{fmt.Sprintf("%s on twin %s", scenario, short(run.TwinID)), "provider " + string(run.Provider)}}
+		if len(oc) > 0 {
+			lead.Summary = fmt.Sprintf("· %s: %s", plural(len(run.TestGUIDs), "test", "tests"), strings.Join(oc, ", "))
+		} else {
+			lead.Summary = "· " + plural(len(run.TestGUIDs), "test", "tests")
+		}
+		if len(failedChecks) > 0 {
+			lead.Meta = append(lead.Meta, "failed preflight checks: "+strings.Join(failedChecks, "; "))
+		}
+		if run.Detail != "" {
+			lead.Meta = append(lead.Meta, run.Detail)
+		}
+		ids := []string{tb.addCard(copilot.Evidence{Kind: copilot.KindRun, RefID: run.ID.String(),
+			Title: "Run " + short(run.ID), Detail: detail, Link: link}, lead)}
 		for i, e := range run.Executions {
 			if i == maxItems {
 				break
@@ -636,8 +755,10 @@ func (tb *toolbox) runStatus(ctx context.Context, ent copilot.Entities) {
 					d += ": " + e.Detail
 				}
 			}
-			ids = append(ids, tb.add(copilot.Evidence{Kind: copilot.KindRun, RefID: run.ID.String() + "/" + e.TestGUID,
-				Title: fmt.Sprintf("%s (%s)", e.TestName, e.TechniqueID), Detail: d, Link: link}))
+			why := strings.TrimPrefix(e.Detail, string(e.Outcome)+":")
+			ids = append(ids, tb.addCard(copilot.Evidence{Kind: copilot.KindRun, RefID: run.ID.String() + "/" + e.TestGUID,
+				Title: fmt.Sprintf("%s (%s)", e.TestName, e.TechniqueID), Detail: d, Link: link},
+				card{Heading: e.TestName, Tag: string(e.Outcome), Why: sentence(why), Meta: []string{"ATT&CK " + e.TechniqueID}}))
 		}
 		return ids, nil
 	})

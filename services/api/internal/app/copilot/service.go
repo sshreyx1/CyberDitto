@@ -417,7 +417,11 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 		e.Title, e.Detail = p.Apply(e.Title), p.Apply(e.Detail)
 		masked[i] = e
 	}
-	draft := copilot.Template(reply.Intent, masked, res.empty)
+	cards := make(map[string]card, len(res.cards))
+	for id, c := range res.cards {
+		cards[id] = c.apply(p.Apply)
+	}
+	draft := compose(reply.Intent, masked, cards, res.empty)
 
 	// A tool's own "nothing to show" statement is already the answer.
 	useLLM := s.d.LLM != nil && len(evidence) > 0 && res.empty == ""
@@ -488,10 +492,19 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 			emit(Event{Type: "token", Data: p.Reverse(draft)})
 		default:
 			content, reply.Meta.Narrator = answer, "llm"
-			if rewrote {
-				// The stream showed reasoning before the closing tag.
+			// A rewrite may shorten the answer, but not by losing a source:
+			// whatever the draft cited and the rewrite dropped is listed
+			// after it, still cited.
+			missing := missingCitations(draft, cites.Valid)
+			if len(missing) > 0 {
+				content = restoreCitations(answer, masked, cards, missing)
+				reply.Meta.AppendedEvidence = true
+			}
+			if rewrote || len(missing) > 0 {
+				// The stream showed reasoning before the closing tag, or
+				// lacks the restored sources: replace it with the answer.
 				emit(Event{Type: "reset", Data: nil})
-				emit(Event{Type: "token", Data: answer})
+				emit(Event{Type: "token", Data: p.Reverse(content)})
 			}
 		}
 		reply.Model = result.Model
@@ -502,7 +515,8 @@ func (s *Service) narrate(ctx context.Context, a Actor, reply *copilot.Message, 
 
 	grounded = grounded && len(evidence) > 0
 	cleaned, check, appended := copilot.Ground(content, masked, grounded)
-	reply.Meta.InvalidCitations, reply.Meta.AppendedEvidence = check.Invalid, appended
+	reply.Meta.InvalidCitations = check.Invalid
+	reply.Meta.AppendedEvidence = reply.Meta.AppendedEvidence || appended
 	reply.Content = p.Reverse(cleaned)
 }
 

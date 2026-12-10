@@ -58,6 +58,14 @@ function CopilotPageInner() {
   const status = useCopilotStatus();
   const { me } = useShell();
   const [threads, setThreads] = useState<CopilotThread[] | null>(null);
+  // Bumped by "New conversation": the chat remounts empty. The URL alone
+  // can't signal it, because a first answer may not have put its thread
+  // in the URL yet, so the URL would not change at all.
+  const [chatKey, setChatKey] = useState(0);
+  // The thread "New conversation" left. Until the URL catches up it is
+  // still in the query string, and must not be shown again meanwhile.
+  const [left, setLeft] = useState<string | null>(null);
+  const shown = left !== null && threadId === left ? undefined : threadId;
 
   const loadThreads = useCallback(() => {
     api
@@ -92,6 +100,13 @@ function CopilotPageInner() {
   }
 
   const select = (id?: string) => router.replace(id ? `/copilot?thread=${id}` : "/copilot");
+  const newConversation = () => {
+    setLeft(threadId ?? null);
+    setChatKey((k) => k + 1);
+    select(undefined);
+    // A turn left running in the old thread may still rename or reorder it.
+    loadThreads();
+  };
 
   return (
     <div className="flex h-[calc(100dvh-var(--cd-topbar))] min-h-[480px]">
@@ -102,7 +117,7 @@ function CopilotPageInner() {
             <p className="truncate text-2xs leading-tight text-faint">{narratorLabel(status)}</p>
           </div>
           <Tooltip content="New conversation">
-            <Button size="sm" variant="ghost" onClick={() => select(undefined)} aria-label="New conversation">
+            <Button size="sm" variant="ghost" onClick={newConversation} aria-label="New conversation">
               <SquarePen />
             </Button>
           </Tooltip>
@@ -118,12 +133,15 @@ function CopilotPageInner() {
           ) : (
             <ul className="space-y-px">
               {threads.map((t) => {
-                const active = t.id === threadId;
+                const active = t.id === shown;
                 return (
                   <li key={t.id}>
                     <button
                       type="button"
-                      onClick={() => select(t.id)}
+                      onClick={() => {
+                        setLeft(null);
+                        select(t.id);
+                      }}
                       aria-current={active ? "page" : undefined}
                       title={t.title}
                       className={cn(
@@ -142,16 +160,26 @@ function CopilotPageInner() {
         </nav>
         <ModelStatus status={status} />
       </aside>
-      <section className="min-w-0 flex-1" aria-label="Conversation">
-        <CopilotChat
-          threadId={threadId}
-          context={{ page: "/copilot" }}
-          canApprove={!!me?.approver && me.role !== "viewer"}
-          onThread={(id) => {
-            select(id);
-            loadThreads();
-          }}
-        />
+      <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversation">
+        {/* The conversation list is hidden on narrow screens; keep its
+            "New conversation" button reachable there. */}
+        <div className="flex h-11 shrink-0 items-center justify-end border-b border-line px-2 md:hidden">
+          <Button size="sm" variant="ghost" onClick={newConversation} leadingIcon={<SquarePen />}>
+            New conversation
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <CopilotChat
+            key={chatKey}
+            threadId={shown}
+            context={{ page: "/copilot" }}
+            canApprove={!!me?.approver && me.role !== "viewer"}
+            onThread={(id) => {
+              select(id);
+              loadThreads();
+            }}
+          />
+        </div>
       </section>
     </div>
   );

@@ -47,18 +47,48 @@ interface Script {
 const latest = seed.latestAssessment;
 const runCred = seed.runs.find((r) => r.scenario_id === "credential-access")!;
 
+// The demo's answers follow the layout of the API's composed answers: a
+// cited summary line, then compact items (bold title, a status tag, one
+// plain line, muted reference detail).
+
+const short = (id: string) => id.slice(0, 8);
+const score = (n: number | null) => (n === null ? "none" : String(Math.round(n * 10) / 10));
+const sentence = (t: string) => (t ? t[0]!.toUpperCase() + t.slice(1).replace(/[.!?]?$/, ".") : "");
+
+/** {"RunAsPPL":0} → "RunAsPPL: 0", never raw JSON. */
+function readable(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v !== "object") return String(v);
+  if (Array.isArray(v)) return v.map(readable).join(", ");
+  return Object.entries(v as Record<string, unknown>)
+    .map(([k, x]) => `${k.replaceAll("_", " ")}: ${readable(x)}`)
+    .join(", ");
+}
+
+function assessmentLead(): { evidence: CopilotEvidence; text: string } {
+  const c = latest.counts;
+  const counts = [`${c.failed} failing`, `${c.passed} passing`];
+  if (c.unknown) counts.push(`${c.unknown} unknown`);
+  if (c.not_applicable) counts.push(`${c.not_applicable} not applicable`);
+  const target = latest.twin_id ? `twin ${short(latest.twin_id)}` : `snapshot ${short(latest.snapshot_id)}`;
+  return {
+    evidence: {
+      id: "E1",
+      kind: "assessment",
+      ref_id: latest.id,
+      title: `Assessment ${short(latest.id)}`,
+      detail: `score ${score(latest.score)}/100; ${c.passed} passed, ${c.failed} failed, ${c.unknown} unknown, ${c.not_applicable} not applicable`,
+      link: `/assessments/${latest.id}`,
+    },
+    text: `**Score ${score(latest.score)}/100** · ${counts.join(", ")} [E1]\nAssessment ${short(latest.id)} of ${target} · ${latest.engine} engine ${latest.engine_version}`,
+  };
+}
+
 function script(question: string): Script {
   const q = question.toLowerCase();
-  const gapEvidence: CopilotEvidence[] = seed.gaps.gaps.slice(0, 3).map((g, i) => ({
-    id: `E${i + 1}`,
-    kind: "gap",
-    ref_id: g.control_id,
-    title: g.title,
-    detail: `priority ${g.priority}, ${g.severity} severity`,
-    link: `/assessments/${latest.id}`,
-  }));
 
-  if (/\b(run|start|launch|emulate|scenario)\b/.test(q)) {
+  if (/^(please )?run\b|\b(start|launch|emulate|scenario)\b/.test(q)) {
     return {
       intent: "propose_run",
       confidence: 0.93,
@@ -68,45 +98,129 @@ function script(question: string): Script {
       proposeRun: true,
     };
   }
-  if (/\b(score|posture|change|changed|diff|compare)\b/.test(q)) {
+  if (/\b(score|change|changed|diff|compare)\b/.test(q)) {
+    const before = seed.diff.before;
+    const changes = seed.diff.changes.slice(0, 3);
+    const n = (d: string) => seed.diff.changes.filter((c) => c.direction === d).length;
     const ev: CopilotEvidence[] = [
-      { id: "E1", kind: "assessment", ref_id: latest.id, title: "Latest assessment", detail: `score ${latest.score}`, link: `/assessments/${latest.id}` },
-      ...seed.diff.changes.slice(0, 2).map((c, i) => ({
+      {
+        id: "E1",
+        kind: "change",
+        ref_id: `${before.id}..${latest.id}`,
+        title: `Assessment ${short(before.id)} → ${short(latest.id)}`,
+        detail: `score ${score(before.score)} → ${score(latest.score)}; ${n("regressed")} regressed, ${n("improved")} improved, ${n("changed")} other changes`,
+        link: `/assessments/${latest.id}/diff?against=${before.id}`,
+      },
+      ...changes.map((c, i) => ({
         id: `E${i + 2}`,
         kind: "change",
         ref_id: c.control_id,
-        title: c.title,
-        detail: `${c.before} → ${c.after}`,
-        link: `/assessments/${latest.id}/diff?against=${seed.diff.before.id}`,
+        title: `${c.control_id} ${c.title}: ${c.before} → ${c.after} (${c.direction})`,
+        detail: `${c.severity} severity`,
+        link: `/assessments/${latest.id}/diff?against=${before.id}`,
       })),
     ];
+    const items = changes.map(
+      (c, i) => `- **${c.title}** \`${c.direction}\` [E${i + 2}]\n  Went from ${c.before} to ${c.after}.\n  ${c.control_id} · ${c.severity} severity`,
+    );
     return {
-      intent: "explain_score",
+      intent: "compare_assessments",
       confidence: 0.91,
-      tools: [{ name: "diff_assessments", args: { after: latest.id.slice(0, 8), before: seed.diff.before.id.slice(0, 8) }, ok: true, evidence: ["E1", "E2", "E3"], duration_ms: 11 }],
+      tools: [{ name: "diff_assessments", args: { after: short(latest.id), before: short(before.id) }, ok: true, evidence: ev.map((e) => e.id), duration_ms: 11 }],
       evidence: ev,
-      text: `The posture score is ${latest.score} [E1], up from ${seed.diff.before.score}. Script block logging regressed from pass to fail [E2], while Defender real-time protection now passes [E3].`,
+      text:
+        `**Score ${score(before.score)} → ${score(latest.score)}** · ${n("regressed")} regressed, ${n("improved")} improved, ${n("changed")} other change [E1]\n` +
+        `Assessment ${short(before.id)} → ${short(latest.id)}\n\n### What changed\n${items.join("\n")}`,
     };
   }
-  if (/\b(miss|missed|technique|detect|blocked|attack)\b/.test(q)) {
-    const ev: CopilotEvidence[] = runCred.executions
-      .filter((e) => e.outcome === "missed")
-      .map((e, i) => ({ id: `E${i + 1}`, kind: "execution", ref_id: e.technique_id, title: e.test_name, detail: `${e.technique_id} missed`, link: `/emulation/runs/${runCred.id}` }));
+  if (/\b(miss|missed|technique|detect|blocked|attack|attacks|fixes)\b/.test(q)) {
+    const execs = runCred.executions.slice(0, 4);
+    const outcomes = Object.entries(
+      runCred.executions.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.outcome]: (acc[e.outcome] ?? 0) + 1 }), {}),
+    )
+      .map(([o, k]) => `${o} ${k}`)
+      .join(", ");
+    const ev: CopilotEvidence[] = [
+      { id: "E1", kind: "run", ref_id: runCred.id, title: `Run ${short(runCred.id)}`, detail: `status ${runCred.status}; outcomes: ${outcomes}`, link: `/emulation/runs/${runCred.id}` },
+      ...execs.map((e, i) => ({
+        id: `E${i + 2}`,
+        kind: "run",
+        ref_id: `${runCred.id}/${e.test_guid}`,
+        title: `${e.test_name} (${e.technique_id})`,
+        detail: e.detail ? `${e.outcome}: ${e.detail}` : e.outcome,
+        link: `/emulation/runs/${runCred.id}`,
+      })),
+    ];
+    const items = execs.map((e, i) => {
+      const why = sentence(e.detail.replace(new RegExp(`^${e.outcome}:\\s*`), ""));
+      return `- **${e.test_name}** \`${e.outcome}\` [E${i + 2}]${why ? `\n  ${why}` : ""}\n  ATT&CK ${e.technique_id}`;
+    });
     return {
       intent: "run_status",
       confidence: 0.9,
-      tools: [{ name: "get_run", args: { run: runCred.id.slice(0, 8) }, ok: true, evidence: ev.map((e) => e.id), duration_ms: 9 }],
+      tools: [{ name: "get_run", args: { run: short(runCred.id) }, ok: true, evidence: ev.map((e) => e.id), duration_ms: 9 }],
       evidence: ev,
-      text: `The credential-access run missed ${ev.length} tests: the LSASS dump [E1] and the UAC auto-elevation hijack [E2]. Neither was prevented, and the twin recorded no telemetry for them.`,
+      text:
+        `**Run ${short(runCred.id)} ${runCred.status}** · ${runCred.executions.length} tests: ${outcomes} [E1]\n` +
+        `credential-access on twin ${short(runCred.twin_id)}\n\n### Tests in this run\n${items.join("\n")}`,
     };
   }
   if (/\b(gap|gaps|priority|prioriti[sz]e|fix|worst|top)\b/.test(q)) {
+    const lead = assessmentLead();
+    const gaps = seed.gaps.gaps.slice(0, 3);
+    const ev: CopilotEvidence[] = [
+      lead.evidence,
+      ...gaps.map((g, i) => ({
+        id: `E${i + 2}`,
+        kind: "gap",
+        ref_id: g.control_id,
+        title: `${g.control_id} ${g.title}`,
+        detail: `priority ${g.priority}, ${g.severity} severity; ${g.reason}`,
+        link: `/assessments/${latest.id}?control=${g.control_id}`,
+      })),
+    ];
+    const items = gaps.map((g, i) => {
+      const techs = g.techniques.map((t) => `${t.technique_id} (${t.evidence})`).join(", ");
+      return `- **${g.title}** \`${g.severity}\` [E${i + 2}]\n  ${sentence(g.reason)}\n  ${g.control_id} · priority ${g.priority}${techs ? ` · ATT&CK ${techs}` : ""}`;
+    });
     return {
       intent: "top_gaps",
       confidence: 0.97,
-      tools: [{ name: "get_gaps", args: { assessment: "latest" }, ok: true, evidence: gapEvidence.map((e) => e.id), duration_ms: 12 }],
-      evidence: gapEvidence,
-      text: "Your highest-priority gap is LSA protection being off [E1]: a credential-access test against the twin dumped LSASS without being blocked. Next are User Account Control [E2] and the public firewall profile [E3].",
+      tools: [{ name: "list_gaps", args: { assessment_id: short(latest.id) }, ok: true, evidence: ev.map((e) => e.id), duration_ms: 12 }],
+      evidence: ev,
+      text: `${lead.text}\n\n### Fix these first\n${items.join("\n")}\n\nPriority weighs severity, whether a twin showed the attack working, how common it is and exposure; untested gaps count less.`,
+    };
+  }
+  if (/\b(posture|secure|security|safe|summary|summari[sz]e)\b/.test(q)) {
+    const lead = assessmentLead();
+    const weight = { high: 3, medium: 2, low: 1 } as const;
+    const failing = (latest.findings ?? [])
+      .filter((f) => f.status === "fail")
+      .sort((a, b) => weight[b.severity] - weight[a.severity])
+      .slice(0, 3);
+    const ev: CopilotEvidence[] = [
+      lead.evidence,
+      ...failing.map((f, i) => ({
+        id: `E${i + 2}`,
+        kind: "finding",
+        ref_id: `${latest.id}/${f.control_id}`,
+        title: `${f.control_id} ${f.title}`,
+        detail: `${f.status}, ${f.severity} severity; found: ${readable(f.observed)}`,
+        link: `/assessments/${latest.id}?control=${f.control_id}`,
+      })),
+    ];
+    const items = failing.map((f, i) => {
+      const meta = [f.control_id, f.techniques.length ? `ATT&CK ${f.techniques.join(", ")}` : "", f.observed ? `found: ${readable(f.observed)}` : "", f.expected ? `expected: ${f.expected}` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      return `- **${f.title}** \`${f.severity}\` [E${i + 2}]\n  ${sentence(f.reason)}\n  ${meta}`;
+    });
+    return {
+      intent: "posture_summary",
+      confidence: 0.94,
+      tools: [{ name: "list_findings", args: { assessment_id: short(latest.id), status: "fail", limit: "3" }, ok: true, evidence: ev.map((e) => e.id), duration_ms: 10 }],
+      evidence: ev,
+      text: `${lead.text}\n\n### Failing controls, most severe first\n${items.join("\n")}`,
     };
   }
   return {
@@ -114,7 +228,7 @@ function script(question: string): Script {
     confidence: 0.62,
     tools: [],
     evidence: [],
-    text: "This demo replays scripted answers over synthetic data. Try asking about your top gaps, why the score changed, which techniques the last run missed, or ask me to run the credential access scenario.",
+    text: "This demo replays scripted answers over synthetic data. Try asking how secure your PC is, about your top gaps, why the score changed, which attacks got through in the last run, or ask me to run the credential access scenario.",
   };
 }
 
@@ -278,7 +392,11 @@ async function route(request: Request): Promise<Response> {
       const a = seed.assessments.find((x) => x.id === seg[1]);
       if (!a) return problem(404, "Not Found");
       if (seg[2] === "gaps") return json({ ...seed.gaps, assessment_id: a.id, snapshot_id: a.snapshot_id });
-      if (seg[2] === "remediation") return json(seed.remediation);
+      if (seg[2] === "remediation") {
+        if (url.searchParams.get("only") !== "proven") return json(seed.remediation);
+        const keep = (f: (typeof seed.remediation.automated)[number]) => f.proof === "attack" || f.proof === "twin";
+        return json({ ...seed.remediation, automated: seed.remediation.automated.filter(keep), skipped: seed.remediation.automated.filter((f) => !keep(f)) });
+      }
       if (seg[2] === "remediation.ps1" || seg[2] === "report") {
         return new HttpResponse(null, { status: 422, statusText: "Downloads are off in the demo" });
       }

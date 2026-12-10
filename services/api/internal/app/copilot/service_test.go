@@ -21,7 +21,9 @@ func TestTemplateNarratorWithoutAModel(t *testing.T) {
 	if m.Meta.Narrator != "template" || m.Meta.FallbackReason == "" || m.Model != "" {
 		t.Fatalf("meta = %+v model %q", m.Meta, m.Model)
 	}
-	if !strings.HasPrefix(m.Content, "Your highest-priority gaps") || !strings.Contains(m.Content, "[E2]") {
+	// A score summary first, then the gaps as scannable items.
+	if !strings.HasPrefix(m.Content, "**Score ") || !strings.Contains(m.Content, "### Fix these first") ||
+		!strings.Contains(m.Content, "- **") || !strings.Contains(m.Content, "[E2]") {
 		t.Fatalf("content = %q", m.Content)
 	}
 	if streamed(events) == "" {

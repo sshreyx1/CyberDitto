@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, ChevronRight, CircleCheck, CircleX, Sparkles, Square } from "lucide-react";
-import { Badge, cn, IconButton, Tooltip } from "@cyberditto/ui";
+import { cn, IconButton, Tooltip } from "@cyberditto/ui";
 import {
   api,
   ApiError,
@@ -132,11 +132,11 @@ function AssistantMeta({ intent, confidence, narrator }: { intent: string; confi
         <Sparkles className="size-3" />
       </span>
       <span className="text-xs font-semibold text-fg">Ditto</span>
-      <span className={cn("inline-flex h-5 items-center rounded-full border px-2 text-2xs font-medium", cat.className)}>{cat.label}</span>
-      <Tooltip content={`Understood as "${intentLabel(intent)}" by the local intent model (${Math.round(confidence * 100)}% sure)`}>
-        <Badge tone="outline" size="sm" tabIndex={0}>
+      {/* One label: the topic's colour, the specific intent's name. */}
+      <Tooltip content={`${cat.label}: understood as "${intentLabel(intent)}" by the local intent model (${Math.round(confidence * 100)}% sure)`}>
+        <span tabIndex={0} className={cn("inline-flex h-5 items-center rounded-full border px-2 text-2xs font-medium", cat.className)}>
           {intentLabel(intent)}
-        </Badge>
+        </span>
       </Tooltip>
       {narrator && <span className="text-2xs text-faint">{narrator}</span>}
     </div>
@@ -236,29 +236,37 @@ export function CopilotChat({
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // A thread this component just created is already on screen; only a
+  // different thread chosen by the parent is (re)loaded.
+  const current = useRef<string | undefined>(undefined);
+  // Each question is a turn; only the latest turn may touch the view. A
+  // turn that is still streaming when the user starts a new conversation
+  // or opens another thread is detached, not aborted, so the server still
+  // finishes and saves its answer in the old thread.
+  const turn = useRef(0);
   const scroller = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
 
   const load = useCallback(async (id: string) => {
     try {
       const v = await api.getCopilotThread(id);
+      // The user may have moved on while this loaded.
+      if (current.current !== id) return;
       setMessages(v.messages);
       setApprovals(Object.fromEntries(v.approvals.map((a) => [a.message_id, a])));
     } catch {
-      setError("Could not load the conversation.");
+      if (current.current === id) setError("Could not load the conversation.");
     }
   }, []);
-
-  // A thread this component just created is already on screen; only a
-  // different thread chosen by the parent is (re)loaded.
-  const current = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (threadId === current.current) return;
     current.current = threadId;
+    turn.current++;
     /* eslint-disable react-hooks/set-state-in-effect -- resetting the view when the parent picks another thread */
     setThread(threadId);
     setMessages([]);
     setApprovals({});
+    setPending(null);
     setError(null);
     if (threadId) load(threadId);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -270,7 +278,13 @@ export function CopilotChat({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, pending]);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  // Unmounting (closing the panel, a new conversation) detaches the turn.
+  useEffect(
+    () => () => {
+      turn.current++;
+    },
+    [],
+  );
 
   // Grow the composer with its content, up to a limit.
   useEffect(() => {
@@ -282,6 +296,8 @@ export function CopilotChat({
 
   async function ask(question: string) {
     if (!question || pending) return;
+    const mine = ++turn.current;
+    const live = () => turn.current === mine;
     setError(null);
     setInput("");
     setPending({ question, intent: null, tools: [], evidence: [], text: "", draft: "", polishing: null, startedAt: now() });
@@ -292,6 +308,7 @@ export function CopilotChat({
       if (!id) {
         const t = await api.createCopilotThread(question.slice(0, 80));
         id = t.id;
+        if (!live()) return;
         current.current = id;
         setThread(id);
         onThread?.(id);
@@ -301,6 +318,7 @@ export function CopilotChat({
         question,
         context ?? {},
         (ev) => {
+          if (!live()) return;
           switch (ev.type) {
             case "intent":
               setPending((p) => p && { ...p, intent: ev.data });
@@ -339,13 +357,15 @@ export function CopilotChat({
         ctrl.signal,
       );
     } catch (err) {
-      if (!ctrl.signal.aborted) {
+      if (live() && !ctrl.signal.aborted) {
         setError(err instanceof ApiError ? err.detail || err.message : "Ditto could not answer.");
         setInput(question);
       }
     } finally {
-      setPending(null);
-      field.current?.focus();
+      if (live()) {
+        setPending(null);
+        field.current?.focus();
+      }
     }
   }
 
