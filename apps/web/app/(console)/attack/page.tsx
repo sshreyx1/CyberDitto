@@ -454,7 +454,7 @@ function AttackMatrix() {
       {!loading && (
         <EfficacyPanel
           className="mb-4"
-          title={machine === "all" ? "How the defences did, every twin as copied" : "How the defences did on this machine's twins, as copied"}
+          title={machine === "all" ? "How your machines' defences held up, before any fix" : "How this machine's defences held up, before any fix"}
           executions={machineRuns.flatMap((r) => r.executions.filter((e) => e.phase !== "after"))}
         />
       )}

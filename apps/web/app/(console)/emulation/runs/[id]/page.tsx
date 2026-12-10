@@ -25,6 +25,7 @@ import { VerificationView } from "@/components/verification-view";
 import { RunStages } from "@/components/run-stages";
 import { EfficacyPanel } from "@/components/efficacy-panel";
 import { DetectionHint } from "@/components/detection-hint";
+import { RunFixPlan } from "@/components/run-fix-plan";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -243,6 +244,8 @@ export default function RunDetailPage() {
 
       <VerificationView run={run} />
 
+      <RunFixPlan run={run} />
+
       {(run.provider === "fake" || allNotExecuted) && run.status !== "preflight_failed" && (
         <Callout icon={<Info />} className="mb-4">
           Nothing was actually executed. This instance uses the fake lab provider, which has no virtual machine, so every test
@@ -255,8 +258,11 @@ export default function RunDetailPage() {
         <div className="space-y-4">
           <EfficacyPanel
             executions={run.executions.filter((e) => e.phase !== "after")}
-            title={run.verify_fixes ? "How the defences did, before the fixes" : "How the defences did"}
+            title={run.verify_fixes ? "How the twin's defences held up, before the fixes" : "How the twin's defences held up"}
           />
+          {run.verify_fixes && run.executions.some((e) => e.phase === "after") && (
+            <EfficacyPanel executions={run.executions.filter((e) => e.phase === "after")} title="After the fixes: the same attacks again" />
+          )}
           <RunConsole run={run} />
 
           <Panel aria-labelledby="tests-h">

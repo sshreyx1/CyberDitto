@@ -108,7 +108,7 @@ const ICON: Record<StageState, ReactNode> = {
 export function RunStages({ run }: { run: EmulationRun }) {
   const stages = runStages(run);
   return (
-    <nav aria-label="Run stages" className="mb-4 overflow-x-auto rounded-lg border border-line bg-surface">
+    <nav aria-label="Run stages" tabIndex={0} className="mb-4 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg border border-line bg-surface">
       <ol className="flex min-w-max">
         {stages.map((s, i) => (
           <li

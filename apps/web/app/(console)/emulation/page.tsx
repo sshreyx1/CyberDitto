@@ -75,10 +75,14 @@ export default function EmulationPage() {
         setTwins(built);
         setRuns(r.runs);
         // Arriving from the home page's "Choose attacks" preselects the twin.
-        const wanted = new URLSearchParams(window.location.search).get("twin");
+        // A run's fix plan ("Re-test with these fixes") also preselects the scenarios.
+        const q = new URLSearchParams(window.location.search);
+        const wanted = q.get("twin");
         const pick = built.find((x) => x.id === wanted) ?? (built.length === 1 ? built[0] : undefined);
         if (pick) setTwinId(pick.id);
-        setScenarioIds(c.scenarios[0] ? [c.scenarios[0].id] : []);
+        const asked = (q.get("scenario") ?? "").split(",").filter((id) => c.scenarios.some((s) => s.id === id));
+        setScenarioIds(asked.length ? asked : c.scenarios[0] ? [c.scenarios[0].id] : []);
+        if (q.get("verify") === "1") setVerifyFixes(true);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load emulation data."));
   }, []);

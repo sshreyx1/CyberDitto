@@ -186,8 +186,8 @@ export function Journey({
             )}
             {verified && !liveRun && latest && (
               <Button asChild size="sm" variant="primary">
-                <Link href={`/assessments/${latest.id}#remediation`}>
-                  Fix script <ArrowRight aria-hidden />
+                <Link href={`/emulation/runs/${verified.id}#fix-plan`}>
+                  What to fix <ArrowRight aria-hidden />
                 </Link>
               </Button>
             )}
@@ -360,8 +360,8 @@ export function Journey({
           {verified && (
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="primary">
-                <Link href={latest ? `/assessments/${latest.id}#remediation` : `/emulation/runs/${verified.id}`}>
-                  Get the fix script <ArrowRight aria-hidden />
+                <Link href={`/emulation/runs/${verified.id}#fix-plan`}>
+                  What to fix, from the attacks <ArrowRight aria-hidden />
                 </Link>
               </Button>
               <Button asChild size="sm" variant="ghost">
