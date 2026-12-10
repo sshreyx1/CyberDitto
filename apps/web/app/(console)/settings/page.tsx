@@ -125,7 +125,7 @@ function Account() {
     <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
       <Panel aria-labelledby="you-h">
         <PanelHeader id="you-h" title="You" />
-        <dl className="grid grid-cols-[7rem_1fr] gap-y-3 px-4 pb-4 text-sm">
+        <dl className="grid grid-cols-[7rem_1fr] gap-y-3 p-4 text-sm">
           <dt className="text-subtle">Email</dt>
           <dd className="truncate font-mono text-fg">{me?.email ?? "…"}</dd>
           <dt className="text-subtle">Role</dt>
@@ -136,7 +136,7 @@ function Account() {
       </Panel>
       <Panel aria-labelledby="pw-h">
         <PanelHeader id="pw-h" title="Change password" description="Other places you're signed in are signed out; this one stays." />
-        <form onSubmit={onSubmit} className="space-y-3 px-4 pb-4">
+        <form onSubmit={onSubmit} className="space-y-3 p-4">
           <Field label="Current password">
             {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />}
           </Field>
@@ -211,7 +211,7 @@ function Passkeys() {
         title="Passkeys"
         description="Sign in with your device's fingerprint, face, PIN or a security key instead of your password. Your password keeps working."
       />
-      <form onSubmit={onAdd} className="grid gap-3 px-4 pb-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <form onSubmit={onAdd} className="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <Field label="Name" hint="Which device or key it is, e.g. Work laptop">
           {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" />}
         </Field>
@@ -535,7 +535,7 @@ function InvitePanel({ isOwner, invites, onChanged }: { isOwner: boolean; invite
   return (
     <Panel aria-labelledby="invite-h">
       <PanelHeader id="invite-h" title="Invite someone" description="CyberDitto sends no email: you get a link to pass on. It works once, for that email, for 7 days." />
-      <form onSubmit={onInvite} className="grid gap-3 px-4 pb-4 sm:grid-cols-[1fr_13rem_auto_auto] sm:items-start">
+      <form onSubmit={onInvite} className="grid gap-3 p-4 sm:grid-cols-[1fr_13rem_auto_auto] sm:items-start">
         <Field label="Email">
           {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />}
         </Field>
@@ -668,7 +668,7 @@ function Tokens() {
           title="New read-only token"
           description="For the MCP server and scripts: it can read posture data and nothing else. It can't start runs, change settings or ask Ditto."
         />
-        <form onSubmit={onCreate} className="grid gap-3 px-4 pb-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+        <form onSubmit={onCreate} className="grid gap-3 p-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
           <Field label="Name" hint="What it's for, e.g. claude-desktop-mcp">
             {(ids) => <Input id={ids.id} aria-describedby={ids.describedBy} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />}
           </Field>
