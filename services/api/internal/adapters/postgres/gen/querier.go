@@ -17,7 +17,10 @@ type Querier interface {
 	CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
-	CreateSnapshot(ctx context.Context, arg CreateSnapshotParams) (Snapshot, error)
+	// The id is chosen by the caller: it is part of the ciphertext's associated
+	// data, so it must be known before the row is written (docs/adr/0021).
+	// Either data or the sealed columns are set, never both.
+	CreateSnapshot(ctx context.Context, arg CreateSnapshotParams) (CreateSnapshotRow, error)
 	CreateTwin(ctx context.Context, arg CreateTwinParams) (Twin, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkspace(ctx context.Context, name string) (Workspace, error)

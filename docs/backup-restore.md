@@ -13,14 +13,18 @@ dc() { docker compose -f deploy/compose/selfhost.yml --env-file deploy/compose/s
 |---|---|---|
 | Database: users, assets, snapshots, twins, assessments, runs, Copilot threads, the audit log | `pg_data` volume | **Yes.** This is everything. |
 | Lab job-signing key | `api_secrets` volume (`lab-signing.key`) | Only with real twins. Without it the API makes a new key; existing twins keep working because each job carries the public key, but keep it to avoid confusion when reading old audit entries. |
-| `deploy/compose/selfhost.env` | the host | **Yes.** Holds the database passwords and the lab token. Store it like a password. |
+| `deploy/compose/selfhost.env` | the host | **Yes.** Holds the database passwords, the lab token and `CD_SNAPSHOT_KEYS`. Store it like a password. |
+| Snapshot encryption key (`CD_SNAPSHOT_KEYS`) | `selfhost.env` | **Yes, and separately from the dumps.** Snapshots are encrypted with it ([ADR 0021](adr/0021-snapshot-encryption-at-rest.md)). A dump restored without it has unreadable snapshots; lose every copy and they are gone. |
 | Golden image | `cyberditto-lab` volume | No. It is large (about 12 GB) and is rebuilt with `golden-build`. |
 | TLS certificates | `caddy_data` volume | No. Caddy gets them again. |
 | Local model weights | `ollama` volume | No. `ollama pull` fetches them again. |
 
 Snapshots in the database hold pseudonymised configuration of real
-machines. Treat backups as confidential: encrypt them at rest and limit who
-can read them.
+machines. They are encrypted in the database, so a dump alone does not
+reveal them, but the rest of the database (accounts, assessments, findings)
+is not. Treat backups as confidential: encrypt them at rest, limit who can
+read them, and never store the snapshot key in the same place as the dumps.
+If you rotated keys, keep every key id that the backups you keep still use.
 
 ## Back up
 
@@ -84,7 +88,7 @@ Restoring replaces everything in the database.
    API is up.
 
 To restore onto a new machine, copy `selfhost.env` first so the passwords
-match, start only Postgres (`dc up -d postgres`), then follow steps 2 and 3.
+and the snapshot key match, start only Postgres (`dc up -d postgres`), then follow steps 2 and 3.
 
 ## Point-in-time recovery
 

@@ -35,33 +35,58 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 }
 
 const createSnapshot = `-- name: CreateSnapshot :one
-INSERT INTO snapshots (workspace_id, asset_id, version, data, sha256)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, workspace_id, asset_id, version, data, sha256, created_at
+INSERT INTO snapshots (id, workspace_id, asset_id, version, data, sha256,
+                       data_ciphertext, data_nonce, dek_wrapped, dek_nonce, key_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, workspace_id, asset_id, version, sha256, created_at
 `
 
 type CreateSnapshotParams struct {
-	WorkspaceID uuid.UUID `json:"workspace_id"`
-	AssetID     uuid.UUID `json:"asset_id"`
-	Version     int32     `json:"version"`
-	Data        []byte    `json:"data"`
-	Sha256      string    `json:"sha256"`
+	ID             uuid.UUID `json:"id"`
+	WorkspaceID    uuid.UUID `json:"workspace_id"`
+	AssetID        uuid.UUID `json:"asset_id"`
+	Version        int32     `json:"version"`
+	Data           []byte    `json:"data"`
+	Sha256         string    `json:"sha256"`
+	DataCiphertext []byte    `json:"data_ciphertext"`
+	DataNonce      []byte    `json:"data_nonce"`
+	DekWrapped     []byte    `json:"dek_wrapped"`
+	DekNonce       []byte    `json:"dek_nonce"`
+	KeyID          *string   `json:"key_id"`
 }
 
-func (q *Queries) CreateSnapshot(ctx context.Context, arg CreateSnapshotParams) (Snapshot, error) {
+type CreateSnapshotRow struct {
+	ID          uuid.UUID          `json:"id"`
+	WorkspaceID uuid.UUID          `json:"workspace_id"`
+	AssetID     uuid.UUID          `json:"asset_id"`
+	Version     int32              `json:"version"`
+	Sha256      string             `json:"sha256"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+// The id is chosen by the caller: it is part of the ciphertext's associated
+// data, so it must be known before the row is written (docs/adr/0021).
+// Either data or the sealed columns are set, never both.
+func (q *Queries) CreateSnapshot(ctx context.Context, arg CreateSnapshotParams) (CreateSnapshotRow, error) {
 	row := q.db.QueryRow(ctx, createSnapshot,
+		arg.ID,
 		arg.WorkspaceID,
 		arg.AssetID,
 		arg.Version,
 		arg.Data,
 		arg.Sha256,
+		arg.DataCiphertext,
+		arg.DataNonce,
+		arg.DekWrapped,
+		arg.DekNonce,
+		arg.KeyID,
 	)
-	var i Snapshot
+	var i CreateSnapshotRow
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
 		&i.AssetID,
 		&i.Version,
-		&i.Data,
 		&i.Sha256,
 		&i.CreatedAt,
 	)
@@ -91,7 +116,7 @@ func (q *Queries) GetAsset(ctx context.Context, arg GetAssetParams) (Asset, erro
 }
 
 const getSnapshot = `-- name: GetSnapshot :one
-SELECT id, workspace_id, asset_id, version, data, sha256, created_at FROM snapshots WHERE id = $1 AND workspace_id = $2
+SELECT id, workspace_id, asset_id, version, data, sha256, created_at, data_ciphertext, data_nonce, dek_wrapped, dek_nonce, key_id FROM snapshots WHERE id = $1 AND workspace_id = $2
 `
 
 type GetSnapshotParams struct {
@@ -110,6 +135,11 @@ func (q *Queries) GetSnapshot(ctx context.Context, arg GetSnapshotParams) (Snaps
 		&i.Data,
 		&i.Sha256,
 		&i.CreatedAt,
+		&i.DataCiphertext,
+		&i.DataNonce,
+		&i.DekWrapped,
+		&i.DekNonce,
+		&i.KeyID,
 	)
 	return i, err
 }

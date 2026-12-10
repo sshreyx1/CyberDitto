@@ -3,10 +3,12 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/envelope"
 	pgdb "github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres/gen"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
@@ -14,11 +16,24 @@ import (
 
 type AssetRepo struct {
 	pool *pgxpool.Pool
+	keys *envelope.Keyring // nil: snapshots are written in plaintext
 }
 
 func NewAssetRepo(pool *pgxpool.Pool) *AssetRepo {
 	return &AssetRepo{pool: pool}
 }
+
+// WithSnapshotKeys encrypts new snapshot documents and decrypts sealed
+// ones (docs/adr/0021). Without keys, new documents are stored in
+// plaintext and reading a sealed one fails with ErrSnapshotKeyMissing.
+func (r *AssetRepo) WithSnapshotKeys(k *envelope.Keyring) *AssetRepo {
+	r.keys = k
+	return r
+}
+
+// ErrSnapshotKeyMissing means a snapshot is encrypted but this process has
+// no key that opens it.
+var ErrSnapshotKeyMissing = errors.New("postgres: snapshot is encrypted and no key for it is configured (CD_SNAPSHOT_KEYS)")
 
 // notFound maps "no row" to ports.ErrNotFound. Under RLS, a row in another
 // workspace also comes back as no row, which is exactly the
@@ -78,7 +93,19 @@ func (r *AssetRepo) GetAsset(ctx context.Context, workspaceID, id uuid.UUID) (as
 // (asset_id, version) constraint would reject the loser anyway; the lock
 // turns that into a clean serialisation instead of an error).
 func (r *AssetRepo) CreateSnapshot(ctx context.Context, workspaceID, assetID uuid.UUID, data []byte, sha256 string) (asset.Snapshot, error) {
-	var row pgdb.Snapshot
+	// The id is part of the associated data, so it is chosen here.
+	params := pgdb.CreateSnapshotParams{ID: uuid.New(), WorkspaceID: workspaceID, AssetID: assetID, Sha256: sha256}
+	if r.keys != nil {
+		s, err := r.keys.Seal(data, envelope.SnapshotAAD(workspaceID, params.ID))
+		if err != nil {
+			return asset.Snapshot{}, err
+		}
+		params.DataCiphertext, params.DataNonce = s.Ciphertext, s.Nonce
+		params.DekWrapped, params.DekNonce, params.KeyID = s.WrappedDEK, s.WrapNonce, &s.KeyID
+	} else {
+		params.Data = data
+	}
+	var row pgdb.CreateSnapshotRow
 	err := withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
 		if _, err := q.GetAsset(ctx, pgdb.GetAssetParams{ID: assetID, WorkspaceID: workspaceID}); err != nil {
 			return notFound(err)
@@ -90,19 +117,18 @@ func (r *AssetRepo) CreateSnapshot(ctx context.Context, workspaceID, assetID uui
 		if err != nil {
 			return err
 		}
-		row, err = q.CreateSnapshot(ctx, pgdb.CreateSnapshotParams{
-			WorkspaceID: workspaceID,
-			AssetID:     assetID,
-			Version:     version,
-			Data:        data,
-			Sha256:      sha256,
-		})
+		params.Version = version
+		row, err = q.CreateSnapshot(ctx, params)
 		return err
 	})
 	if err != nil {
 		return asset.Snapshot{}, err
 	}
-	return snapshotFromRow(row), nil
+	return asset.Snapshot{
+		ID: row.ID, WorkspaceID: row.WorkspaceID, AssetID: row.AssetID,
+		Version: int(row.Version), SHA256: row.Sha256, Data: data,
+		CreatedAt: row.CreatedAt.Time,
+	}, nil
 }
 
 func (r *AssetRepo) ListSnapshots(ctx context.Context, workspaceID, assetID uuid.UUID) ([]asset.Snapshot, error) {
@@ -135,7 +161,7 @@ func (r *AssetRepo) GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) 
 	if err != nil {
 		return asset.Snapshot{}, notFound(err)
 	}
-	return snapshotFromRow(row), nil
+	return r.snapshotFromRow(row)
 }
 
 func assetFromRow(row pgdb.Asset) asset.Asset {
@@ -145,12 +171,30 @@ func assetFromRow(row pgdb.Asset) asset.Asset {
 	}
 }
 
-func snapshotFromRow(row pgdb.Snapshot) asset.Snapshot {
+// snapshotFromRow returns the document in plaintext, opening it when the
+// row is sealed. A row that fails to open is an error, never empty data.
+func (r *AssetRepo) snapshotFromRow(row pgdb.Snapshot) (asset.Snapshot, error) {
+	data := row.Data
+	if row.KeyID != nil {
+		if r.keys == nil {
+			return asset.Snapshot{}, ErrSnapshotKeyMissing
+		}
+		var err error
+		data, err = r.keys.Open(sealedFromRow(row.DataCiphertext, row.DataNonce, row.DekWrapped, row.DekNonce, *row.KeyID),
+			envelope.SnapshotAAD(row.WorkspaceID, row.ID))
+		if err != nil {
+			return asset.Snapshot{}, fmt.Errorf("open snapshot %s: %w", row.ID, err)
+		}
+	}
 	return asset.Snapshot{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, AssetID: row.AssetID,
-		Version: int(row.Version), SHA256: row.Sha256, Data: row.Data,
+		Version: int(row.Version), SHA256: row.Sha256, Data: data,
 		CreatedAt: row.CreatedAt.Time,
-	}
+	}, nil
+}
+
+func sealedFromRow(ct, nonce, wrapped, wrapNonce []byte, keyID string) envelope.Sealed {
+	return envelope.Sealed{Ciphertext: ct, Nonce: nonce, WrappedDEK: wrapped, WrapNonce: wrapNonce, KeyID: keyID}
 }
 
 func (r *AssetRepo) DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error {

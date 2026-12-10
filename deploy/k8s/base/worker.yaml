@@ -41,6 +41,9 @@ spec:
               valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_APP_DATABASE_URL } }
             - name: CD_LAB_TOKEN
               valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_LAB_TOKEN, optional: true } }
+            # Twin builds read snapshots (docs/adr/0021).
+            - name: CD_SNAPSHOT_KEYS
+              valueFrom: { secretKeyRef: { name: cyberditto-secrets, key: CD_SNAPSHOT_KEYS, optional: true } }
             - { name: CD_LAB_SIGNING_KEY_FILE, value: /var/lib/cyberditto/secrets/lab-signing.key }
           readinessProbe:
             httpGet: { path: /readyz, port: health }

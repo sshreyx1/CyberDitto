@@ -59,6 +59,11 @@ type AuditEvent struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type AuthFailure struct {
+	KeyHash  string             `json:"key_hash"`
+	FailedAt pgtype.Timestamptz `json:"failed_at"`
+}
+
 type CopilotApproval struct {
 	ID           uuid.UUID          `json:"id"`
 	WorkspaceID  uuid.UUID          `json:"workspace_id"`
@@ -136,6 +141,22 @@ type Finding struct {
 	Techniques   []string  `json:"techniques"`
 }
 
+type Job struct {
+	ID              uuid.UUID          `json:"id"`
+	WorkspaceID     uuid.UUID          `json:"workspace_id"`
+	Kind            string             `json:"kind"`
+	SubjectID       uuid.UUID          `json:"subject_id"`
+	ActorID         pgtype.UUID        `json:"actor_id"`
+	State           string             `json:"state"`
+	Attempts        int32              `json:"attempts"`
+	CancelRequested bool               `json:"cancel_requested"`
+	LeaseOwner      *string            `json:"lease_owner"`
+	LeaseUntil      pgtype.Timestamptz `json:"lease_until"`
+	LastError       *string            `json:"last_error"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Membership struct {
 	ID          uuid.UUID          `json:"id"`
 	WorkspaceID uuid.UUID          `json:"workspace_id"`
@@ -163,6 +184,28 @@ type RunExecution struct {
 	Phase       string             `json:"phase"`
 }
 
+type ScanHelperSeen struct {
+	ID     int32              `json:"id"`
+	SeenAt pgtype.Timestamptz `json:"seen_at"`
+}
+
+type ScanRequest struct {
+	ID           uuid.UUID          `json:"id"`
+	WorkspaceID  uuid.UUID          `json:"workspace_id"`
+	AssetID      uuid.UUID          `json:"asset_id"`
+	RequestedBy  uuid.UUID          `json:"requested_by"`
+	Status       string             `json:"status"`
+	Detail       *string            `json:"detail"`
+	SnapshotID   pgtype.UUID        `json:"snapshot_id"`
+	AssessmentID pgtype.UUID        `json:"assessment_id"`
+	Score        pgtype.Numeric     `json:"score"`
+	ClaimedBy    *string            `json:"claimed_by"`
+	ClaimedUntil pgtype.Timestamptz `json:"claimed_until"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
 type Session struct {
 	ID         uuid.UUID          `json:"id"`
 	UserID     uuid.UUID          `json:"user_id"`
@@ -175,13 +218,18 @@ type Session struct {
 }
 
 type Snapshot struct {
-	ID          uuid.UUID          `json:"id"`
-	WorkspaceID uuid.UUID          `json:"workspace_id"`
-	AssetID     uuid.UUID          `json:"asset_id"`
-	Version     int32              `json:"version"`
-	Data        []byte             `json:"data"`
-	Sha256      string             `json:"sha256"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID             uuid.UUID          `json:"id"`
+	WorkspaceID    uuid.UUID          `json:"workspace_id"`
+	AssetID        uuid.UUID          `json:"asset_id"`
+	Version        int32              `json:"version"`
+	Data           []byte             `json:"data"`
+	Sha256         string             `json:"sha256"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	DataCiphertext []byte             `json:"data_ciphertext"`
+	DataNonce      []byte             `json:"data_nonce"`
+	DekWrapped     []byte             `json:"dek_wrapped"`
+	DekNonce       []byte             `json:"dek_nonce"`
+	KeyID          *string            `json:"key_id"`
 }
 
 type Twin struct {
@@ -220,4 +268,19 @@ type Workspace struct {
 	Name      string             `json:"name"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type WorkspaceInvite struct {
+	ID             uuid.UUID          `json:"id"`
+	WorkspaceID    uuid.UUID          `json:"workspace_id"`
+	Email          string             `json:"email"`
+	Role           string             `json:"role"`
+	Approver       bool               `json:"approver"`
+	TokenHash      string             `json:"token_hash"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	AcceptedAt     pgtype.Timestamptz `json:"accepted_at"`
+	AcceptedUserID pgtype.UUID        `json:"accepted_user_id"`
+	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
 }

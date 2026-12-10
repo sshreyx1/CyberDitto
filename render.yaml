@@ -24,7 +24,8 @@ services:
     numInstances: 2
     healthCheckPath: /readyz
     # Migrations run as the database owner before each new version starts.
-    preDeployCommand: cyberditto-migrate up && cyberditto-migrate grant-app-login
+    # Then any snapshot still in plaintext is encrypted (docs/adr/0021).
+    preDeployCommand: cyberditto-migrate up && cyberditto-migrate grant-app-login && cyberditto-migrate encrypt-snapshots
     envVars:
       - { key: CD_ROLE, value: api }
       - { key: CD_ENV, value: prod }
@@ -45,6 +46,9 @@ services:
       - { key: CD_APP_DB_PASSWORD, generateValue: true }
       # Several instances: the setup code must be shared, so set it here.
       - { key: CD_SETUP_TOKEN, generateValue: true }
+      # Snapshot encryption key, required: k1:<openssl rand -base64 32>.
+      # Entered once in the dashboard; back it up outside Render.
+      - { key: CD_SNAPSHOT_KEYS, sync: false }
       - { key: CD_LAB_PROVIDER, value: fake }
       # For the real lab: CD_LAB_PROVIDER=qemu, CD_LAB_URL=https://lab.example.com:7070,
       # CD_LAB_TOKEN, and Secret Files lab-signing.key, lab-ca.pem,
@@ -70,6 +74,8 @@ services:
         fromDatabase: { name: cyberditto-db, property: database }
       - key: CD_APP_DB_PASSWORD
         fromService: { type: web, name: cyberditto-api, envVarKey: CD_APP_DB_PASSWORD }
+      - key: CD_SNAPSHOT_KEYS
+        fromService: { type: web, name: cyberditto-api, envVarKey: CD_SNAPSHOT_KEYS }
       - { key: CD_LAB_PROVIDER, value: fake }
       - { key: CD_LAB_SIGNING_KEY_FILE, value: /etc/secrets/lab-signing.key }
       - { key: CD_WORKER_GRACE_SECONDS, value: "60" }

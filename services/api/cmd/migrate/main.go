@@ -1,5 +1,11 @@
 // Command migrate applies goose migrations against CD_DATABASE_URL.
-// Usage: migrate [up|down|status] (default: up).
+// Usage: migrate [up|down|status|grant-app-login|encrypt-snapshots|
+// rewrap-snapshots|decrypt-snapshots] (default: up).
+//
+// The *-snapshots commands manage snapshot encryption at rest
+// (docs/adr/0021) with the keys in CD_SNAPSHOT_KEYS or
+// CD_SNAPSHOT_KEYS_FILE, in batches of CD_SNAPSHOT_BATCH rows (default
+// 100). Each is idempotent and safe to interrupt and run again.
 package main
 
 import (
@@ -8,11 +14,15 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver, required by goose
 	"github.com/pressly/goose/v3"
 
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/envelope"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/postgres"
 )
 
@@ -53,8 +63,15 @@ func main() {
 		err = goose.Status(db, "migrations")
 	case "grant-app-login":
 		err = grantAppLogin(db)
+	case "encrypt-snapshots":
+		err = snapshotKeys(dsn, "encrypted", postgres.EncryptSnapshots)
+	case "rewrap-snapshots":
+		err = snapshotKeys(dsn, "rewrapped", postgres.RewrapSnapshots)
+	case "decrypt-snapshots":
+		err = snapshotKeys(dsn, "decrypted", postgres.DecryptSnapshots)
 	default:
-		slog.Error("unknown migrate command", "cmd", cmd, "want", "up|down|status|grant-app-login")
+		slog.Error("unknown migrate command", "cmd", cmd,
+			"want", "up|down|status|grant-app-login|encrypt-snapshots|rewrap-snapshots|decrypt-snapshots")
 		os.Exit(1)
 	}
 	if err != nil {
@@ -62,6 +79,28 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("migrate ok", "cmd", cmd)
+}
+
+// snapshotKeys runs one of the bulk snapshot key operations as the owner.
+func snapshotKeys(dsn, done string, op func(context.Context, *pgxpool.Pool, *envelope.Keyring, int) (int, error)) error {
+	keys, err := envelope.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if keys == nil {
+		return fmt.Errorf("set %s or %s", envelope.EnvKeys, envelope.EnvKeysFile)
+	}
+	batch, _ := strconv.Atoi(os.Getenv("CD_SNAPSHOT_BATCH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+	defer cancel()
+	pool, err := postgres.NewPool(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := op(ctx, pool, keys, batch)
+	slog.Info("snapshots "+done, "rows", n, "primary_key_id", keys.PrimaryID())
+	return err
 }
 
 // grantAppLogin gives the cyberditto_app role (created NOLOGIN by
