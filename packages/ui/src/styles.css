@@ -394,6 +394,52 @@ html.cd-theme-fading *::after {
 .cd-logo-loop .cd-proj { stroke-dasharray: 1; animation: cd-logo-reproj 2.4s var(--ease) calc(var(--d) - 0.55s) infinite; }
 .cd-logo-loop .cd-dot { animation: cd-logo-redot 2.4s var(--ease) calc(var(--d) - 0.72s) infinite; }
 .cd-logo-loop .cd-sheen { animation: cd-logo-sheen-fast 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+/* The landing hero: after the intro, only the twin is rebuilt, every 6s.
+   The solid cube and "Cyber" hold still; the twin's outline fades, the
+   projection lines shoot across, the outline is traced again and its
+   corners light, and "Ditto" turns to an outline and fills in step. The
+   intro's own animation stays first in each list and holds its end state
+   until the loop's delay is over. */
+.cd-logo-hero { --hero-t: 6s; --hero-at: 3.4s; }
+.cd-logo-hero .cd-logo-twin .cd-draw {
+  animation: cd-logo-draw var(--dur, 0.8s) var(--ease) var(--d) both,
+    cd-hero-redraw var(--hero-t) var(--ease) calc(var(--hero-at) + var(--d) - 0.85s) infinite;
+}
+.cd-logo-hero .cd-logo-twin .cd-fade { animation: cd-logo-fade 0.5s ease var(--d) both, cd-hero-hidden var(--hero-t) ease var(--hero-at) infinite; }
+.cd-logo-hero .cd-proj { animation: cd-logo-proj 1.15s var(--ease) var(--d) both, cd-hero-proj var(--hero-t) var(--ease) calc(var(--hero-at) + var(--d) - 0.55s) infinite; }
+.cd-logo-hero .cd-dot { animation: cd-logo-dot 1.7s var(--ease) var(--d) both, cd-hero-dot var(--hero-t) var(--ease) calc(var(--hero-at) + var(--d) - 0.72s) infinite; }
+.cd-wm-ditto-hero {
+  display: inline-block;
+  -webkit-text-stroke: 0.03em transparent;
+  animation: cd-wm-twinfill 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both, cd-hero-ditto 6s ease-in-out 3.4s infinite;
+}
+@keyframes cd-hero-redraw {
+  0%, 4% { stroke-dashoffset: 0; opacity: 1; }
+  10% { stroke-dashoffset: 0; opacity: 0; }
+  11% { stroke-dashoffset: 1; opacity: 1; }
+  32%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes cd-hero-hidden { 0%, 4% { opacity: 0.55; } 10%, 30% { opacity: 0; } 40%, 100% { opacity: 0.55; } }
+@keyframes cd-hero-proj {
+  0%, 5% { stroke-dashoffset: 1; opacity: 0; }
+  6% { stroke-dashoffset: 1; opacity: 1; }
+  16% { stroke-dashoffset: 0; opacity: 1; }
+  26%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes cd-hero-dot {
+  0%, 22% { opacity: 0; transform: scale(0); }
+  26% { opacity: 1; transform: scale(1.7); }
+  30%, 46% { opacity: 1; transform: scale(1); }
+  56%, 100% { opacity: 0; transform: scale(0); }
+}
+@keyframes cd-hero-ditto {
+  0%, 4% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; opacity: 1; transform: none; }
+  10% { color: transparent; -webkit-text-stroke-color: var(--cd-fg); opacity: 0.25; transform: translateX(0.06em); }
+  16% { color: transparent; -webkit-text-stroke-color: var(--cd-fg); opacity: 1; transform: none; }
+  30% { color: transparent; -webkit-text-stroke-color: var(--cd-fg); }
+  42%, 100% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cd-wm-ditto-hero { animation: none; } }
 .cd-loader-label::after {
   content: "";
   display: inline-block;

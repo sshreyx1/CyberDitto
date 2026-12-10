@@ -32,7 +32,8 @@ const LETTER_C = "M69 31A26 26 0 1 0 69 69";
 const LETTER_D = "M33 24V76H47A26 26 0 0 0 47 24Z";
 const HIDDEN = (["T", "LL", "LR"] as const).map((k) => `M${P(W.C)}L${P(W[k])}`).join("");
 
-type Motion = false | "intro" | "loop";
+/** intro: builds once. loop: rebuilds the twin every 2.4s (loaders, chrome). hero: builds once, then rebuilds only the twin and "Ditto" every 6s. */
+type Motion = false | "intro" | "loop" | "hero";
 const d = (s: number, dur?: number) => ({ "--d": `${s}s`, ...(dur ? { "--dur": `${dur}s` } : {}) }) as React.CSSProperties;
 
 export function LogoMark({ className, motion = false, title }: { className?: string; motion?: Motion; title?: string }) {
@@ -40,7 +41,7 @@ export function LogoMark({ className, motion = false, title }: { className?: str
   return (
     <svg
       viewBox="0 0 64 64"
-      className={cn("cd-logo size-5 overflow-visible", motion === "intro" && "cd-logo-intro", motion === "loop" && "cd-logo-loop", className)}
+      className={cn("cd-logo size-5 overflow-visible", (motion === "intro" || motion === "hero") && "cd-logo-intro", motion === "hero" && "cd-logo-hero", motion === "loop" && "cd-logo-loop", className)}
       role={title ? "img" : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
@@ -103,7 +104,7 @@ export function Wordmark({ className, motion = false }: { className?: string; mo
       <LogoMark className="-my-[0.25em] size-[1.8em]" motion={motion} />
       <span className="whitespace-nowrap">
         <span className={cn(motion && "cd-wm-cyber")}>Cyber</span>
-        <span className={cn("font-bold", motion === "intro" && "cd-wm-ditto-intro", motion === "loop" && "cd-wm-ditto-loop")}>Ditto</span>
+        <span className={cn("font-bold", motion === "intro" && "cd-wm-ditto-intro", motion === "loop" && "cd-wm-ditto-loop", motion === "hero" && "cd-wm-ditto-hero")}>Ditto</span>
       </span>
     </span>
   );

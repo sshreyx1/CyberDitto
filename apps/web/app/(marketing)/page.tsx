@@ -6,7 +6,7 @@ import { HeroBrand } from "@/components/marketing/hero-brand";
 import { ArchitectureLive, BeforeAfter, CopilotLoop, LoopStepper } from "@/components/marketing/deferred";
 import { HeroVisual } from "@/components/marketing/hero-visual";
 import { LOOP_STEPS } from "@/components/marketing/loop-steps";
-import { CtaLink, Eyebrow, Section, SectionHeading } from "@/components/marketing/primitives";
+import { CtaLink, Eyebrow, ProductFrame, Section, SectionHeading } from "@/components/marketing/primitives";
 import { Bento, InvariantList, Transparency } from "@/components/marketing/sections";
 import { DESCRIPTION, GITHUB_URL, TAGLINE } from "@/lib/site";
 import { copilotData, heroData } from "@/lib/marketing-data";
@@ -30,33 +30,39 @@ export default function LandingPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 [background-image:linear-gradient(var(--cd-line)_1px,transparent_1px),linear-gradient(90deg,var(--cd-line)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:linear-gradient(to_bottom,black,transparent_70%)] opacity-50"
         />
-        <div className="relative mx-auto flex max-w-[1200px] flex-col items-center border-x border-line px-6 pb-16 pt-28 text-center sm:px-10 sm:pt-[min(8rem,15vh)]">
-          <h1 className="flex flex-col items-center">
-            <span className="sr-only">CyberDitto: {TAGLINE}</span>
-            {/* The brand, large; scrolling flies it into the header. */}
-            <HeroBrand />
-            <span aria-hidden className="cd-hero-rise mt-8 block text-balance text-[clamp(26px,min(3.6vw,5.4vh),46px)] font-semibold leading-[1.08] tracking-[-0.035em] [animation-delay:520ms]">
-              <span className="text-fg">{taglineHead},</span> <span className="text-subtle">{taglineTail}</span>
-            </span>
-          </h1>
-          <p className="cd-hero-rise mt-6 max-w-[40rem] text-pretty text-base leading-7 text-muted [animation-delay:640ms] sm:text-[17px] sm:leading-8">
-            CyberDitto copies a Windows machine&apos;s configuration into an isolated lab VM, runs MITRE ATT&CK techniques against the
-            copy, and ranks every fix by what the attacks actually proved.
-          </p>
-          <div className="cd-hero-rise mt-9 flex flex-wrap items-center justify-center gap-3 [animation-delay:760ms]">
-            <CtaLink href="/demo">Try the demo</CtaLink>
-            <CtaLink href={GITHUB_URL} variant="secondary" external>
-              View on GitHub
-            </CtaLink>
+        <div className="relative mx-auto max-w-[1200px] border-x border-line px-6 text-center sm:px-10">
+          {/* The first screen holds the brand, the claim and the two actions,
+              and nothing else: it is the whole viewport (the 64px header floats over it),
+              with the content centred and room above and below. */}
+          <div className="flex min-h-svh flex-col items-center justify-center pb-[clamp(2rem,6vh,4.5rem)] pt-[calc(4rem+clamp(1.5rem,5vh,4rem))]">
+            <h1 className="flex flex-col items-center">
+              <span className="sr-only">CyberDitto: {TAGLINE}</span>
+              {/* The brand, large; scrolling flies it into the header. */}
+              <HeroBrand />
+              <span aria-hidden className="cd-hero-rise mt-[clamp(1.25rem,4vh,2.5rem)] block text-balance text-[clamp(24px,min(3.4vw,4.8vh),44px)] font-semibold leading-[1.08] tracking-[-0.035em] [animation-delay:520ms]">
+                <span className="text-fg">{taglineHead},</span> <span className="text-subtle">{taglineTail}</span>
+              </span>
+            </h1>
+            <p className="cd-hero-rise mt-[clamp(0.875rem,2.6vh,1.5rem)] max-w-[40rem] text-pretty text-[15px] leading-7 text-muted [animation-delay:640ms] sm:text-[clamp(15px,2.1vh,17px)] sm:leading-[1.75]">
+              CyberDitto copies a Windows machine&apos;s configuration into an isolated lab VM, runs MITRE ATT&CK techniques against the
+              copy, and ranks every fix by what the attacks actually proved.
+            </p>
+            <div className="cd-hero-rise mt-[clamp(1.25rem,4vh,2.25rem)] flex flex-wrap items-center justify-center gap-3 [animation-delay:760ms]">
+              <CtaLink href="/demo">Try the demo</CtaLink>
+              <CtaLink href={GITHUB_URL} variant="secondary" external>
+                View on GitHub
+              </CtaLink>
+            </div>
+            <p className="mt-4 text-xs text-subtle">The demo is the real console on synthetic data, running entirely in your browser.</p>
           </div>
-          <p className="mt-4 text-xs text-subtle">The demo is the real console on synthetic data, running entirely in your browser.</p>
 
-          <figure
-            aria-label="Animated product view on synthetic data: a source machine's settings are applied to its twin, then attack techniques light up an ATT&CK grid"
-            className="mt-14 w-full overflow-hidden rounded-lg border border-line-strong bg-bg text-left"
+          <ProductFrame
+            path="console / twins / lab-ws-01 / run credential-access"
+            label="Animated product view on synthetic data: a source machine's settings are applied to its twin, then attack techniques light up an ATT&CK grid"
+            className="mb-16 w-full text-left"
           >
             <HeroVisual data={heroData} />
-          </figure>
+          </ProductFrame>
         </div>
       </section>
 
