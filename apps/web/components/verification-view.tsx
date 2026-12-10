@@ -40,7 +40,7 @@ function SettingStatus({ s }: { s: FindingStatus | "" }) {
 
 /** Why this attack ended the way it did after the fixes, in one line. */
 function why(t: VerifiedTest, kind: TestChangeKind): string | null {
-  if (t.fixes === undefined) return null; // runs recorded before fixes were linked
+  if (!Array.isArray(t.fixes)) return null; // runs recorded before fixes were linked (null or absent)
   const named = t.fixes.join(", ");
   switch (kind) {
     case "stopped":

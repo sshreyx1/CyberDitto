@@ -568,11 +568,37 @@ func (s *Service) waitStopped(ctx context.Context, workspaceID, runID uuid.UUID)
 func (s *Service) Wait() { s.wg.Wait() }
 
 func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation.Run, error) {
-	return s.runs.Get(ctx, workspaceID, id)
+	run, err := s.runs.Get(ctx, workspaceID, id)
+	backfillFixes(&run)
+	return run, err
 }
 
 func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]emulation.Run, error) {
-	return s.runs.List(ctx, workspaceID, 100)
+	runs, err := s.runs.List(ctx, workspaceID, 100)
+	for i := range runs {
+		backfillFixes(&runs[i])
+	}
+	return runs, err
+}
+
+// backfillFixes links each compared attack to the fixes that target it on
+// runs recorded before that link was stored, from the control catalog's
+// ATT&CK mappings, so every verification reads the same way.
+func backfillFixes(run *emulation.Run) {
+	v := run.Verification
+	if v == nil || len(v.Tests) == 0 {
+		return
+	}
+	for _, t := range v.Tests {
+		if t.Fixes != nil {
+			return
+		}
+	}
+	techniques := map[string][]string{}
+	for _, c := range compliance.Catalog() {
+		techniques[c.ID] = c.Techniques
+	}
+	emulation.LinkFixes(v.Tests, v.Controls, techniques)
 }
 
 func dedupe(in []string) []string {

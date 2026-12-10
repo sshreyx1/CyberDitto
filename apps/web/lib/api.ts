@@ -336,9 +336,9 @@ export interface VerifiedTest {
   regressed: boolean;
   /** Missed before; the twin's own logs recorded it after. */
   now_logged?: boolean;
-  logged_by?: ("process_creation" | "script_block")[];
-  /** Automated fixes applied in the run that target this attack (absent on older runs). */
-  fixes?: string[];
+  logged_by?: ("process_creation" | "script_block")[] | null;
+  /** Automated fixes applied in the run that target this attack (null or absent on older runs). */
+  fixes?: string[] | null;
 }
 
 export interface ScanStatus {

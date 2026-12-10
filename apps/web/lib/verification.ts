@@ -54,7 +54,8 @@ export function summarize(v: Verification): VerificationSummary {
   };
   v.tests.forEach((t) => counts[changeKind(t)]++);
   const gotThrough = v.tests.filter((t) => GOT_THROUGH.includes(t.before)).length;
-  const untargeted = v.tests.filter((t) => GOT_THROUGH.includes(t.before) && t.fixes !== undefined && t.fixes.length === 0);
+  // fixes is null or absent on runs recorded before fixes were linked.
+  const untargeted = v.tests.filter((t) => GOT_THROUGH.includes(t.before) && Array.isArray(t.fixes) && t.fixes.length === 0);
   const fixedSettings = v.controls.filter((c) => c.before === "fail" && c.after === "pass").length;
 
   const better = counts.stopped + counts.caught;
