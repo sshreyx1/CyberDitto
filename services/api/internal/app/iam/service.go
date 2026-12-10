@@ -40,6 +40,8 @@ const (
 
 type Service struct {
 	apiTokens ports.APITokenRepository // nil: API tokens disabled
+	passkeys  ports.PasskeyRepository  // nil: passkeys disabled
+	webauthn  ports.WebAuthn
 	repo      ports.IAMRepository
 	audit     ports.AuditRepository
 	hasher    ports.PasswordHasher
@@ -166,6 +168,12 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 		return nil, ErrInvalidCredentials
 	}
 
+	return s.startSession(ctx, user, userAgent, "session.login", nil)
+}
+
+// startSession signs user in after a successful sign-in of any kind: a
+// new session (never a reused one) and an audit event named action.
+func (s *Service) startSession(ctx context.Context, user iam.User, userAgent, action string, meta map[string]any) (*LoginResult, error) {
 	membership, err := s.primaryMembership(ctx, user.ID)
 	if err != nil {
 		return nil, err
@@ -181,7 +189,7 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 		return nil, err
 	}
 
-	if _, err := s.audit.Record(ctx, membership.WorkspaceID, &user.ID, "session.login", "user", user.ID.String(), nil); err != nil {
+	if _, err := s.audit.Record(ctx, membership.WorkspaceID, &user.ID, action, "user", user.ID.String(), meta); err != nil {
 		return nil, err
 	}
 

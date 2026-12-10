@@ -12,6 +12,7 @@ import (
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/atomic"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/fake"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/token"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/webauthn"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
 	appcopilot "github.com/sshreyx1/cyberditto/services/api/internal/app/copilot"
@@ -55,8 +56,14 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 		Assessments: assessmentsSvc, Gaps: gaps, Remediation: remediationSvc,
 		Runs: emulationSvc, Twins: twinsSvc, Assets: assetsSvc, Catalog: catalog, Starter: emulationSvc,
 	}, appcopilot.Config{Enabled: true, RateLimit: 1000})
+	// Passkeys use the real relying party (tests drive it with a software
+	// authenticator) and an in-memory store.
+	rp, err := webauthn.New(webauthn.Config{RPID: "localhost", Origins: []string{"http://localhost:3000"}})
+	if err != nil {
+		panic(err)
+	}
 	return Deps{
-		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(apiTokens),
+		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(apiTokens).WithPasskeys(fake.NewPasskeyRepo(), rp),
 		Assets:         assetsSvc,
 		Twins:          twinsSvc,
 		Assessments:    assessmentsSvc,

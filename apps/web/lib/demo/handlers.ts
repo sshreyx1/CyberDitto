@@ -215,6 +215,10 @@ async function route(request: Request): Promise<Response> {
   if (path === "/auth/setup-status") return json({ initialized: true });
   if (path === "/me") return json(seed.me);
   if (path === "/me/password") return problem(422, NOT_IN_DEMO, "The demo account's password can't be changed.");
+  // Passkeys need a real server to verify the authenticator: none here.
+  if (path === "/me/passkeys" && method === "GET") return json({ passkeys: [] });
+  if (path.startsWith("/me/passkeys")) return problem(422, NOT_IN_DEMO, "Passkeys need a real install: the demo can't register one.");
+  if (path.startsWith("/auth/passkey/")) return problem(422, NOT_IN_DEMO, "Passkeys need a real install: the demo signs you in without one.");
   if (path === "/auth/login" && method === "POST") return json({ user_id: seed.me.user_id, email: seed.me.email, role: seed.me.role });
   if (path === "/auth/logout" && method === "POST") return new HttpResponse(null, { status: 204 });
   if (path === "/auth/setup") return problem(409, NOT_IN_DEMO, "The demo workspace is already set up.");

@@ -137,6 +137,191 @@ paths:
           description: New password shorter than 12 characters.
         "429":
           description: Rate limited.
+  /api/v1/me/passkeys:
+    get:
+      operationId: getMePasskeys
+      summary: >
+        The signed-in user's passkeys (session only; an API token gets 403).
+        See docs/adr/0022-passkeys.md.
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkeys]
+                properties:
+                  passkeys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Passkey"
+        "401":
+          description: No valid session.
+        "403":
+          description: Called with an API token.
+  /api/v1/me/passkeys/register/begin:
+    post:
+      operationId: postMePasskeysRegisterBegin
+      summary: >
+        Start registering a passkey (session only). Returns the WebAuthn
+        creation options for navigator.credentials.create, with binary
+        fields base64url-encoded; the challenge is valid for 5 minutes and
+        for one finish. Asks for a discoverable, user-verified credential
+        without attestation and excludes the user's existing passkeys.
+        Needs the current password, so a stolen session alone cannot add a
+        passkey. Shares the sign-in rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password]
+              properties:
+                current_password:
+                  type: string
+      responses:
+        "401":
+          description: The current password is wrong (or no session).
+        "200":
+          description: Creation options.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
+        "401":
+          description: No valid session.
+        "403":
+          description: Called with an API token.
+        "404":
+          description: Passkeys are not configured.
+        "409":
+          description: The user already has 20 passkeys.
+        "429":
+          description: Rate limited.
+  /api/v1/me/passkeys/register/finish:
+    post:
+      operationId: postMePasskeysRegisterFinish
+      summary: >
+        Verify the browser's answer to a challenge this user began and save
+        the passkey (audited as passkey.register). Session only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                  description: Label for the passkey; empty means "Passkey".
+                credential:
+                  $ref: "#/components/schemas/WebAuthnCredential"
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Passkey"
+        "400":
+          description: >
+            Bad body, the challenge expired or was already used (title
+            "passkey request expired"), or the answer did not verify for
+            this site (title "passkey not accepted").
+        "401":
+          description: No valid session.
+        "403":
+          description: Called with an API token.
+        "409":
+          description: Already registered, or the user already has 20 passkeys.
+        "422":
+          description: Name longer than 64 characters or containing control characters.
+        "429":
+          description: Rate limited.
+  /api/v1/me/passkeys/{id}:
+    delete:
+      operationId: deleteMePasskey
+      summary: Remove one of the signed-in user's passkeys (session only; audited as passkey.delete).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          description: No valid session.
+        "403":
+          description: Called with an API token.
+        "404":
+          description: The user has no passkey with that id.
+  /api/v1/auth/passkey/begin:
+    post:
+      operationId: postAuthPasskeyBegin
+      summary: >
+        Start a usernameless passkey sign-in. Public; returns WebAuthn
+        request options for navigator.credentials.get (no account is named,
+        so nothing is revealed). Shares the sign-in rate limit.
+      responses:
+        "200":
+          description: Request options.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
+        "404":
+          description: Passkeys are not configured.
+        "429":
+          description: Rate limited.
+  /api/v1/auth/passkey/finish:
+    post:
+      operationId: postAuthPasskeyFinish
+      summary: >
+        Finish a passkey sign-in. On success, the same session cookie and
+        body as POST /api/v1/auth/login (audited as passkey.login).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential:
+                  $ref: "#/components/schemas/WebAuthnCredential"
+      responses:
+        "200":
+          description: Signed in; session cookie set.
+        "400":
+          description: Bad body.
+        "401":
+          description: >
+            The passkey was not accepted (unknown, removed, expired or
+            reused challenge, wrong site, or bad signature: one answer for all).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          description: Rate limited.
   /api/v1/members:
     get:
       operationId: getMembers
@@ -1186,6 +1371,47 @@ components:
         password:
           type: string
           minLength: 12
+    Passkey:
+      type: object
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+    WebAuthnCredential:
+      type: object
+      description: >
+        A PublicKeyCredential as JSON (WebAuthn Level 3 toJSON form): id,
+        rawId, type "public-key", response (clientDataJSON plus
+        attestationObject and transports when registering, or
+        authenticatorData, signature and userHandle when signing in), all
+        binary fields base64url-encoded without padding.
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+          enum: [public-key]
+        response:
+          type: object
+          additionalProperties: true
+        authenticatorAttachment:
+          type: string
+        clientExtensionResults:
+          type: object
+          additionalProperties: true
     Me:
       type: object
       required: [user_id, email, workspace_id, role, approver]

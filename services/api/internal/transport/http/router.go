@@ -111,6 +111,17 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/invites/lookup", rateLimit(authLimiter, deps.TrustedProxies, mh.lookupInvite))
 	mux.HandleFunc("POST /api/v1/invites/accept", rateLimit(authLimiter, deps.TrustedProxies, mh.acceptInvite))
 
+	// Passkeys (ADR 0022): managed from a signed-in session only (the app
+	// layer refuses an API token); signing in with one is public and
+	// shares the sign-in rate limit, as do the registration steps.
+	pk := &passkeyHandlers{svc: deps.IAM, secure: deps.Secure}
+	mux.Handle("GET /api/v1/me/passkeys", requireAuth(http.HandlerFunc(pk.list)))
+	mux.Handle("POST /api/v1/me/passkeys/register/begin", requireAuth(rateLimit(authLimiter, deps.TrustedProxies, pk.registerBegin)))
+	mux.Handle("POST /api/v1/me/passkeys/register/finish", requireAuth(rateLimit(authLimiter, deps.TrustedProxies, pk.registerFinish)))
+	mux.Handle("DELETE /api/v1/me/passkeys/{id}", requireAuth(http.HandlerFunc(pk.remove)))
+	mux.HandleFunc("POST /api/v1/auth/passkey/begin", rateLimit(authLimiter, deps.TrustedProxies, pk.loginBegin))
+	mux.HandleFunc("POST /api/v1/auth/passkey/finish", rateLimit(authLimiter, deps.TrustedProxies, pk.loginFinish))
+
 	as := &assetHandlers{svc: deps.Assets, assessments: deps.Assessments}
 	mux.Handle("POST /api/v1/assets", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.create)))
 	mux.Handle("GET /api/v1/assets", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.list)))
