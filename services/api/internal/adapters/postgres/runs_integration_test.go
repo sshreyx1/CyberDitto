@@ -60,6 +60,13 @@ func TestRunRepo_LifecycleAndIsolation(t *testing.T) {
 		t.Fatalf("round trip = %+v", got)
 	}
 
+	// The list carries each run's results: Home and the coverage map
+	// summarise outcomes from it.
+	list, err := repo.List(ctx, wsA.ID, 10)
+	if err != nil || len(list) != 1 || len(list[0].Executions) != 2 || list[0].Executions[1].TestGUID != "g2" {
+		t.Fatalf("List(A) = %+v, %v; want the run with both executions", list, err)
+	}
+
 	// The schema itself refuses a destructive execution row.
 	err = repo.AddExecution(ctx, wsA.ID, run.ID, emulation.Execution{
 		TestGUID: "bad", TechniqueID: "T1490", TestName: "bad", RiskTier: emulation.TierDestructive,

@@ -39,6 +39,6 @@ type RunRepository interface {
 	// SetVerification records (or updates) a run's fix verification.
 	SetVerification(ctx context.Context, workspaceID, runID uuid.UUID, v emulation.Verification) error
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation.Run, error)
-	// List returns runs without executions, newest first.
+	// List returns runs with their executions, newest first.
 	List(ctx context.Context, workspaceID uuid.UUID, limit int) ([]emulation.Run, error)
 }

@@ -123,23 +123,29 @@ func (r *RunRepo) Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation
 	if err != nil {
 		return emulation.Run{}, err
 	}
-	for _, e := range execs {
-		run.Executions = append(run.Executions, emulation.Execution{
-			TestGUID: e.TestGuid, TechniqueID: e.TechniqueID, TestName: e.TestName,
-			RiskTier: emulation.RiskTier(e.RiskTier), Outcome: emulation.Outcome(e.Outcome), Detail: e.Detail,
-			StartedAt: e.StartedAt.Time, FinishedAt: e.FinishedAt.Time, Evidence: e.Evidence,
-			Phase: emulation.Phase(e.Phase),
-		})
-	}
+	run.Executions = executionsFromRows(execs)
 	return run, nil
 }
 
+// List returns the newest runs with their executions: the console's Home
+// and coverage map summarise outcomes across runs from this list.
 func (r *RunRepo) List(ctx context.Context, workspaceID uuid.UUID, limit int) ([]emulation.Run, error) {
 	var rows []pgdb.EmulationRun
+	execs := map[uuid.UUID][]pgdb.RunExecution{}
 	err := withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
 		var err error
 		rows, err = q.ListRuns(ctx, pgdb.ListRunsParams{WorkspaceID: workspaceID, Limit: int32(limit)})
-		return err
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			e, err := q.ListExecutions(ctx, pgdb.ListExecutionsParams{RunID: row.ID, WorkspaceID: workspaceID})
+			if err != nil {
+				return err
+			}
+			execs[row.ID] = e
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -150,9 +156,23 @@ func (r *RunRepo) List(ctx context.Context, workspaceID uuid.UUID, limit int) ([
 		if err != nil {
 			return nil, err
 		}
+		run.Executions = executionsFromRows(execs[row.ID])
 		out = append(out, run)
 	}
 	return out, nil
+}
+
+func executionsFromRows(rows []pgdb.RunExecution) []emulation.Execution {
+	out := make([]emulation.Execution, 0, len(rows))
+	for _, e := range rows {
+		out = append(out, emulation.Execution{
+			TestGUID: e.TestGuid, TechniqueID: e.TechniqueID, TestName: e.TestName,
+			RiskTier: emulation.RiskTier(e.RiskTier), Outcome: emulation.Outcome(e.Outcome), Detail: e.Detail,
+			StartedAt: e.StartedAt.Time, FinishedAt: e.FinishedAt.Time, Evidence: e.Evidence,
+			Phase: emulation.Phase(e.Phase),
+		})
+	}
+	return out
 }
 
 func runFromRow(row pgdb.EmulationRun) (emulation.Run, error) {

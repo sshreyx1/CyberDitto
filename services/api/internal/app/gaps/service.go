@@ -69,12 +69,14 @@ func (s *Service) ForAssessment(ctx context.Context, workspaceID, assessmentID u
 			if !relevant[r.TwinID] || r.Status == emulation.RunPreflightFailed || r.Status == emulation.RunRunning {
 				continue
 			}
-			full, err := s.runs.Get(ctx, workspaceID, r.ID)
-			if err != nil {
-				return Result{}, err
-			}
 			runsUsed++
-			for _, e := range full.Executions {
+			for _, e := range r.Executions {
+				// The second pass of a fix-verifying run attacked the
+				// twin with the fixes applied: that is not how the
+				// machine is configured, so it is not evidence for its gaps.
+				if e.Phase == emulation.PhaseAfter {
+					continue
+				}
 				observations = append(observations, correlation.Observation{
 					TechniqueID: e.TechniqueID, Outcome: e.Outcome, RunID: r.ID, TestName: e.TestName,
 				})

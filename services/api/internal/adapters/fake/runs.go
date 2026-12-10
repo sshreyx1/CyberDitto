@@ -89,7 +89,7 @@ func (r *RunRepo) List(ctx context.Context, workspaceID uuid.UUID, limit int) ([
 	out := make([]emulation.Run, 0)
 	for _, run := range r.runs {
 		if run.WorkspaceID == workspaceID {
-			run.Executions = nil
+			run.Executions = append([]emulation.Execution(nil), run.Executions...)
 			out = append(out, run)
 		}
 	}
