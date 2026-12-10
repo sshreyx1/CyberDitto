@@ -85,13 +85,14 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
       case "assets":
         if (seg.length === 1) return json(route, { assets: empty ? [] : data.assets });
         if (seg[2] === "snapshots") return json(route, { snapshots: empty ? [] : data.snapshots });
-        if (seg[2] === "assessments") return json(route, { assessments: empty ? [] : data.assessments });
+        // Only lab-ws-01 has assessments, as in the demo.
+        if (seg[2] === "assessments") return json(route, { assessments: empty || seg[1] !== data.assets[0]!.id ? [] : data.assessments });
         return json(route, data.assets.find((a) => a.id === seg[1]) ?? data.assets[0]);
       case "assessments":
         if (seg.length === 1) return json(route, { assessments: empty ? [] : data.assessments });
         if (seg[2] === "gaps") return json(route, data.gaps);
         if (seg[2] === "remediation") return json(route, data.remediation);
-        if (seg[2] === "diff") return json(route, data.diff);
+        if (seg[2] === "diff") return json(route, seg[1] === data.driftDiff.after.id ? data.driftDiff : data.diff);
         return json(route, data.latestAssessment);
       case "attack":
         return json(route, data.catalog);

@@ -123,8 +123,14 @@ const baseAssessment = (n: number, score: number, created_at: string, twin = fal
   created_at,
 });
 
+// The newest scan of lab-ws-01 (v3), taken after the fix-verifying run r5
+// below: an update put LSA protection and script block logging back, two
+// fixes the twin had proved, so the console shows drift.
+const driftScan: Assessment = { ...baseAssessment(7, 52.4, "2026-12-07T09:30:00Z"), snapshot_id: snapshots[0]!.id };
+
 // Newest first, as the API lists them.
 export const assessments: Assessment[] = [
+  driftScan,
   baseAssessment(6, 61.4, "2026-12-06T16:25:00Z", true),
   baseAssessment(5, 57.1, "2026-12-02T09:40:00Z"),
   baseAssessment(4, 57.1, "2026-11-28T10:10:00Z"),
@@ -279,13 +285,29 @@ export const remediation: RemediationPlan = {
   verified: { run_id: "", twin_id: "", at: "2026-12-07T08:12:00Z", score_before: 48.3, score_after: 76.7 },
 };
 
+// The re-test story: the scan before the twin's assessment, against it.
 export const diff: AssessmentDiff = {
-  before: assessments[1]!,
-  after: assessments[0]!,
+  before: assessments[2]!,
+  after: assessments[1]!,
   changes: [
     { control_id: "CD-LOG-001", title: "PowerShell script block logging is on", severity: "medium", before: "pass", after: "fail", direction: "regressed" },
     { control_id: "CD-AV-001", title: "Defender real-time protection is on", severity: "high", before: "fail", after: "pass", direction: "improved" },
     { control_id: "CD-SMB-001", title: "SMBv1 is disabled", severity: "high", before: "fail", after: "pass", direction: "improved" },
+    { control_id: "CD-AV-002", title: "Antivirus signatures are no more than 7 days old", severity: "medium", before: "pass", after: "unknown", direction: "changed" },
+  ],
+};
+
+// Drift: lab-ws-01's newest scan against its previous one (v2). Two of the
+// settings that got worse had fixes the twin proved (run r5); the firewall
+// one was never tested.
+export const driftDiff: AssessmentDiff = {
+  before: assessments[2]!,
+  after: driftScan,
+  changes: [
+    { control_id: "CD-LSA-001", title: "LSA protection (RunAsPPL) is enabled", severity: "high", before: "pass", after: "fail", direction: "regressed" },
+    { control_id: "CD-LOG-001", title: "PowerShell script block logging is on", severity: "medium", before: "pass", after: "fail", direction: "regressed" },
+    { control_id: "CD-FW-001", title: "Windows Firewall is on for every profile", severity: "high", before: "pass", after: "fail", direction: "regressed" },
+    { control_id: "CD-AV-001", title: "Defender real-time protection is on", severity: "high", before: "fail", after: "pass", direction: "improved" },
     { control_id: "CD-AV-002", title: "Antivirus signatures are no more than 7 days old", severity: "medium", before: "pass", after: "unknown", direction: "changed" },
   ],
 };

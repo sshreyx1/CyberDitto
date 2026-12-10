@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { assets, copilotThreads, NOW } from "./fixtures/data";
+import { assets, copilotThreads, NOW, runs } from "./fixtures/data";
 import { mockApi, presetTheme } from "./mock-api";
 import { PAGES } from "./pages";
 
@@ -167,6 +167,54 @@ test.describe("console interactions", () => {
     await expect(sheet.getByText("Defender raised an alert, but the command still completed.")).toBeVisible();
     await expect(sheet.getByText("1116")).toBeVisible();
     await expectNoSeriousViolations(page, "evidence drawer");
+  });
+
+  test("a verify run's fix plan ties each attack to its fixes, and the rates explain themselves", async ({ page }) => {
+    const verify = runs.find((r) => r.verify_fixes && r.verification)!;
+    await page.goto(`/emulation/runs/${verify.id}#fix-plan`);
+    const plan = page.getByRole("region", { name: "What to fix, from this run's attacks" });
+    await expect(plan).toBeVisible();
+    await expect(plan.getByText("Dump LSASS with a signed helper")).toBeVisible();
+    await expect(plan.getByText("credited").first()).toBeVisible();
+    await expect(plan.getByRole("button", { name: /Fix script: \d+ proven fix/ })).toBeVisible();
+    await page.getByRole("button", { name: "What Visible means" }).first().click();
+    await expect(page.getByText("How it is counted").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "run fix plan");
+  });
+
+  test("machine page shows changes since the last scan, proven fixes undone first", async ({ page }) => {
+    await page.goto(`/assets/${assets[0]!.id}`);
+    const panel = page.getByRole("region", { name: "Changes since the last scan" });
+    await expect(panel.getByText("2 fixes the twin proved have been undone")).toBeVisible();
+    const rows = panel.getByRole("list", { name: "Settings that changed" }).locator(":scope > li");
+    await expect(rows).toHaveCount(5);
+    // Undone proven fixes, then the other regression, then improvements.
+    await expect(rows.nth(0)).toContainText("LSA protection (RunAsPPL) is enabled");
+    await expect(rows.nth(0)).toContainText("A fix the twin proved has been undone");
+    await expect(rows.nth(0)).toContainText("stopped the attack Dump LSASS with a signed helper");
+    await expect(rows.nth(1)).toContainText("made Windows log the attack Enumerate local users");
+    await expect(rows.nth(2)).toContainText("Windows Firewall is on for every profile");
+    await expect(rows.nth(2)).not.toContainText("A fix the twin proved");
+    await expect(rows.nth(3)).toContainText("Got better");
+    await expectNoSeriousViolations(page, "changes since the last scan");
+  });
+
+  test("a machine with no scans says how to start tracking changes", async ({ page }) => {
+    await page.goto(`/assets/${assets[2]!.id}`);
+    const panel = page.getByRole("region", { name: "Changes since the last scan" });
+    await expect(panel.getByText("No scans yet")).toBeVisible();
+    await expect(panel.getByText(/start tracking changes/)).toBeVisible();
+  });
+
+  test("Home flags a machine whose latest scan undid a proven fix", async ({ page }) => {
+    await page.goto("/overview");
+    const alert = page.getByRole("region", { name: "Settings that got worse since the previous scan" });
+    const row = alert.getByRole("link", { name: /lab-ws-01: 2 fixes the twin proved have been undone/ });
+    await expect(row).toBeVisible();
+    await expect(alert.getByRole("link")).toHaveCount(1);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/assets/${assets[0]!.id}#changes$`));
+    await expect(page.getByRole("region", { name: "Changes since the last scan" }).getByText("2 fixes the twin proved have been undone")).toBeVisible();
   });
 
   test("Copilot stays hidden while it is turned off", async ({ page }) => {

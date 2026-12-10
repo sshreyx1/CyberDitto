@@ -39,6 +39,7 @@ import { EnrolPanel, ScanProgress, ScanThisPC, useScanStatus } from "@/component
 import { announceScan, useMachineScan } from "@/lib/scans";
 import { useCrumb, useShell } from "@/components/shell/shell-context";
 import { announceWork } from "@/lib/background";
+import { DriftPanel } from "@/components/drift-panel";
 
 const COLLECTOR_COMMAND = "collector --consent --output snapshot.json";
 
@@ -68,6 +69,7 @@ export default function AssetDetailPage() {
   const [asset, setAsset] = useState<Asset | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[] | null>(null);
   const [history, setHistory] = useState<Assessment[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -91,6 +93,7 @@ export default function AssetDetailPage() {
       setAsset(a);
       setSnapshots(s.snapshots);
       setHistory(h.assessments);
+      setHistoryLoaded(true);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404 ? "Asset not found." : "Could not load the asset.");
     }
@@ -283,6 +286,8 @@ export default function AssetDetailPage() {
       </Dialog>
 
       <div className="grid gap-4">
+        {!error && <DriftPanel assetId={id} history={historyLoaded ? history : null} snapshots={snapshots} />}
+
         <Panel aria-labelledby="snapshots-h">
           <PanelHeader
             id="snapshots-h"

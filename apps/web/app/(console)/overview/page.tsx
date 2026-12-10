@@ -38,6 +38,7 @@ import { RunStatusPill, SeverityLabel, TWIN_BUILD_STATES } from "@/lib/status";
 import { countOutcomes, OutcomeSummary } from "@/components/outcome-summary";
 import { Page, PageHeader } from "@/components/page";
 import { Journey } from "@/components/journey";
+import { DriftAlert } from "@/components/drift-alert";
 
 interface Data {
   assets: Asset[] | null;
@@ -341,6 +342,7 @@ export default function OverviewPage() {
           {data.errors.join(" · ")}
         </ErrorNotice>
       )}
+      <DriftAlert assets={data.assets} assessments={data.assessments} />
       {loaded && (
         <Journey assessments={data.assessments ?? []} twins={data.twins ?? []} runs={data.runs ?? []} gaps={gaps} onChanged={refresh} />
       )}

@@ -401,8 +401,10 @@ async function route(request: Request): Promise<Response> {
         return new HttpResponse(null, { status: 422, statusText: "Downloads are off in the demo" });
       }
       if (seg[2] === "diff") {
-        const before = seed.assessments.find((x) => x.id === url.searchParams.get("against")) ?? seed.diff.before;
-        return json({ ...seed.diff, after: a, before });
+        // The newest scan shows drift; every other pair, the re-test story.
+        const body = a.id === seed.driftDiff.after.id ? seed.driftDiff : seed.diff;
+        const before = seed.assessments.find((x) => x.id === url.searchParams.get("against")) ?? body.before;
+        return json({ ...body, after: a, before });
       }
       return json({ ...a, findings: seed.findings });
     }

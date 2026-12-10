@@ -1,4 +1,4 @@
-import { assessments, assets, runs } from "@/fixtures/demo-data";
+import { assessments, assets, diff, runs } from "@/fixtures/demo-data";
 
 export interface TourStep {
   title: string;
@@ -9,7 +9,6 @@ export interface TourStep {
 }
 
 const latest = assessments[0]!;
-const previous = assessments[1]!;
 const credentialRun = runs.find((r) => r.scenario_id === "credential-access")!;
 
 // The closed loop, one console page per stage. Everything shown is the
@@ -24,7 +23,7 @@ export const TOUR: TourStep[] = [
   {
     stage: "Collect",
     title: "A snapshot of a real machine",
-    body: "The read-only collector records a Windows machine's configuration, never its content. Each upload is versioned and hashed, and each assessment of it is kept.",
+    body: "The read-only collector records a Windows machine's configuration, never its content. Each upload is versioned and hashed, and each new scan is compared with the one before, so a fix that comes undone is flagged.",
     href: `/assets/${assets[0]!.id}`,
   },
   {
@@ -55,6 +54,6 @@ export const TOUR: TourStep[] = [
     stage: "Re-test",
     title: "Prove the fix",
     body: "Compare two assessments to see which controls improved or regressed. The ATT&CK map and Ditto (in the sidebar) work on the same data.",
-    href: `/assessments/${latest.id}/diff?against=${previous.id}`,
+    href: `/assessments/${diff.after.id}/diff?against=${diff.before.id}`,
   },
 ];

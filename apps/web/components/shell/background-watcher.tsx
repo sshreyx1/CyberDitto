@@ -5,6 +5,7 @@ import { toast } from "@cyberditto/ui";
 import { api, type EmulationRun, type ScanRequest } from "@/lib/api";
 import { useWorkFinishes, type Finish } from "@/lib/background";
 import { useScanFinishes } from "@/lib/scans";
+import { loadMachineDrift } from "@/lib/drift";
 
 function runSummary(run: EmulationRun): string {
   const n: Record<string, number> = {};
@@ -28,6 +29,29 @@ export function BackgroundWatcher() {
   const router = useRouter();
   const pathname = usePathname();
 
+  // A finished scan that finds a fix the twin proved undone (an update, a
+  // policy change or an admin exception put the setting back) gets its own
+  // warning, which links to the machine's "Changes since the last scan".
+  async function warnIfFixUndone(s: ScanRequest, name: string) {
+    try {
+      const drift = await loadMachineDrift(s.asset_id);
+      if (drift.state !== "compared" || drift.undone.length === 0) return;
+      if (s.assessment_id && drift.latest.id !== s.assessment_id) return;
+      const n = drift.undone.length;
+      const first = drift.undone[0]!;
+      toast.error(n === 1 ? `A fix the twin proved was undone on ${name}` : `${n} fixes the twin proved were undone on ${name}`, {
+        description:
+          n === 1
+            ? `"${first.title}" worked in the twin, but this scan finds it back as before.`
+            : `"${first.title}" and ${n - 1} more worked in the twin, but this scan finds them back as before.`,
+        action: { label: "See changes", onClick: () => router.push(`/assets/${s.asset_id}#changes`) },
+        duration: 20000,
+      });
+    } catch {
+      // The scan's own toast already went out; the machine page shows the changes.
+    }
+  }
+
   useScanFinishes(async (s: ScanRequest) => {
     const name = await api
       .getAsset(s.asset_id)
@@ -38,6 +62,7 @@ export function BackgroundWatcher() {
         description: s.score != null ? `Checked: ${Math.round(s.score)}/100.` : "Stored as a new snapshot.",
         action: { label: "Open", onClick: () => router.push(s.assessment_id ? `/assessments/${s.assessment_id}` : `/assets/${s.asset_id}`) },
       });
+      void warnIfFixUndone(s, name);
     } else {
       toast.error(`Scan of ${name} didn't finish`, {
         description: s.detail || undefined,
