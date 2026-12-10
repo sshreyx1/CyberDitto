@@ -106,6 +106,235 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/me/password:
+    post:
+      operationId: postMePassword
+      summary: >
+        Change the signed-in user's password (session only; an API token
+        gets 403). Every other session of the user is signed out; the
+        current one stays. Shares the sign-in rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 12
+      responses:
+        "204":
+          description: Changed.
+        "401":
+          description: No valid session, or the current password is wrong (title "wrong password").
+        "403":
+          description: Called with an API token.
+        "422":
+          description: New password shorter than 12 characters.
+        "429":
+          description: Rate limited.
+  /api/v1/members:
+    get:
+      operationId: getMembers
+      summary: >
+        The workspace's members (owner, admin, analyst, viewer, then by
+        email) and, for callers who can manage members, its open invites
+        (otherwise `invites` is an empty array).
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, invites]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+                  invites:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Invite"
+  /api/v1/members/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    patch:
+      operationId: patchMember
+      summary: >
+        Change a member's role and/or approver flag (members:manage, session
+        only). Nobody can change their own membership; only an owner can
+        grant the owner role or change an owner; the workspace always keeps
+        at least one owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum: [owner, admin, analyst, viewer]
+                approver:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "403":
+          description: Not allowed (see detail), or called with an API token.
+        "404":
+          description: Not a member of this workspace.
+        "409":
+          description: Would leave the workspace without an owner.
+        "422":
+          description: Invalid role, or nothing to change.
+    delete:
+      operationId: deleteMember
+      summary: >
+        Remove a member (members:manage, session only; same rules as PATCH).
+        Their sessions and API tokens are revoked.
+      responses:
+        "204":
+          description: Removed.
+        "403":
+          description: Not allowed (see detail), or called with an API token.
+        "404":
+          description: Not a member of this workspace.
+        "409":
+          description: Would leave the workspace without an owner.
+  /api/v1/invites:
+    post:
+      operationId: postInvite
+      summary: >
+        Create an invite link (members:manage, session only). The plaintext
+        token is returned once; the console shows it as /invite#<token>.
+        Invites expire after 7 days. Only an owner can invite an owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email:
+                  type: string
+                  format: email
+                role:
+                  type: string
+                  enum: [owner, admin, analyst, viewer]
+                approver:
+                  type: boolean
+      responses:
+        "201":
+          description: Created. `token` is shown only in this response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invite, token]
+                properties:
+                  invite:
+                    $ref: "#/components/schemas/Invite"
+                  token:
+                    type: string
+        "403":
+          description: An admin inviting an owner, or called with an API token.
+        "409":
+          description: The email already has an account, or an open invite in this workspace.
+        "422":
+          description: Invalid email or role.
+  /api/v1/invites/{id}:
+    delete:
+      operationId: deleteInvite
+      summary: Revoke an open invite (members:manage).
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Revoked.
+        "404":
+          description: No open invite with this id in the workspace.
+  /api/v1/invites/lookup:
+    post:
+      operationId: postInviteLookup
+      summary: >
+        Public. Preview an invite by its token. Unknown, expired, revoked
+        and used invites all get the same 404. Shares the sign-in rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, role, workspace_name, expires_at]
+                properties:
+                  email:
+                    type: string
+                  role:
+                    type: string
+                    enum: [owner, admin, analyst, viewer]
+                  workspace_name:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        "404":
+          description: Not a usable invite.
+        "429":
+          description: Rate limited.
+  /api/v1/invites/accept:
+    post:
+      operationId: postInviteAccept
+      summary: >
+        Public. Accept an invite: creates the account (email from the
+        invite) with the invite's role, signs it in (session cookie set, as
+        for login) and uses the invite up. Shares the sign-in rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  minLength: 12
+      responses:
+        "200":
+          description: Signed in; same body as login.
+        "404":
+          description: Not a usable invite.
+        "409":
+          description: The email has meanwhile got an account.
+        "422":
+          description: Password shorter than 12 characters.
+        "429":
+          description: Rate limited.
   /api/v1/assets:
     post:
       operationId: postAssets
@@ -890,6 +1119,13 @@ components:
       schema:
         type: string
         format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TwinId:
       name: id
       in: path
@@ -1200,6 +1436,46 @@ components:
         message:
           type: string
         created_at:
+          type: string
+          format: date-time
+    Member:
+      type: object
+      required: [user_id, email, role, approver, joined_at, you]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, admin, analyst, viewer]
+        approver:
+          type: boolean
+        joined_at:
+          type: string
+          format: date-time
+        you:
+          type: boolean
+          description: True for the caller's own membership.
+    Invite:
+      type: object
+      required: [id, email, role, approver, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, admin, analyst, viewer]
+        approver:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
           type: string
           format: date-time
     ApiToken:

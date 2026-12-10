@@ -209,12 +209,14 @@ func (s *Service) Logout(ctx context.Context, rawToken string) error {
 
 // AuthContext is what middleware attaches to an authenticated request.
 // Scope is iam.ScopeFull for a browser session and the token's scope for
-// an API token; TokenID is set only for API tokens.
+// an API token; TokenID is set only for API tokens and SessionID only for
+// a browser session.
 type AuthContext struct {
 	User       iam.User
 	Membership iam.Membership
 	Scope      iam.Scope
 	TokenID    *uuid.UUID
+	SessionID  uuid.UUID
 }
 
 // Authenticate resolves a raw session-cookie token to the user and their
@@ -245,7 +247,7 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (*AuthConte
 		return nil, err
 	}
 
-	return &AuthContext{User: user, Membership: membership}, nil
+	return &AuthContext{User: user, Membership: membership, SessionID: sess.ID}, nil
 }
 
 // primaryMembership returns the first workspace a user belongs to. Phase 1

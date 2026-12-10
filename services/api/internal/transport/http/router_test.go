@@ -33,7 +33,8 @@ func testDeps() Deps {
 // testDepsWithIAMRepo wires every service against fake adapters and also
 // returns the fake IAM repo, so tests can change a membership's role.
 func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
-	iamRepo := fake.NewIAMRepo()
+	apiTokens := fake.NewAPITokenRepo()
+	iamRepo := fake.NewIAMRepo().LinkAPITokens(apiTokens)
 	audit := fake.NewAuditRepo()
 	assetRepo := fake.NewAssetRepo()
 	twinRepo := fake.NewTwinRepo()
@@ -55,7 +56,7 @@ func testDepsWithIAMRepo() (Deps, *fake.IAMRepo) {
 		Runs: emulationSvc, Twins: twinsSvc, Assets: assetsSvc, Catalog: catalog, Starter: emulationSvc,
 	}, appcopilot.Config{Enabled: true, RateLimit: 1000})
 	return Deps{
-		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(fake.NewAPITokenRepo()),
+		IAM:            appiam.NewService(iamRepo, audit, argon2.New(), token.New()).WithAPITokens(apiTokens),
 		Assets:         assetsSvc,
 		Twins:          twinsSvc,
 		Assessments:    assessmentsSvc,

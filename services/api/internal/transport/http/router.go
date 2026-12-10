@@ -97,6 +97,20 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", auth.logout)
 	mux.Handle("GET /api/v1/me", requireAuth(http.HandlerFunc(auth.me)))
 
+	// Password change, members and invite links. Changing a password and
+	// managing members need a signed-in session (the app layer refuses an
+	// API token); opening and accepting an invite link is public and
+	// shares the sign-in rate limit.
+	mh := &memberHandlers{svc: deps.IAM, secure: deps.Secure}
+	mux.Handle("POST /api/v1/me/password", requireAuth(rateLimit(authLimiter, deps.TrustedProxies, mh.changePassword)))
+	mux.Handle("GET /api/v1/members", requireCapability(iam.CapViewWorkspace)(http.HandlerFunc(mh.list)))
+	mux.Handle("PATCH /api/v1/members/{user_id}", requireCapability(iam.CapManageMembers)(http.HandlerFunc(mh.update)))
+	mux.Handle("DELETE /api/v1/members/{user_id}", requireCapability(iam.CapManageMembers)(http.HandlerFunc(mh.remove)))
+	mux.Handle("POST /api/v1/invites", requireCapability(iam.CapManageMembers)(http.HandlerFunc(mh.createInvite)))
+	mux.Handle("DELETE /api/v1/invites/{id}", requireCapability(iam.CapManageMembers)(http.HandlerFunc(mh.revokeInvite)))
+	mux.HandleFunc("POST /api/v1/invites/lookup", rateLimit(authLimiter, deps.TrustedProxies, mh.lookupInvite))
+	mux.HandleFunc("POST /api/v1/invites/accept", rateLimit(authLimiter, deps.TrustedProxies, mh.acceptInvite))
+
 	as := &assetHandlers{svc: deps.Assets, assessments: deps.Assessments}
 	mux.Handle("POST /api/v1/assets", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.create)))
 	mux.Handle("GET /api/v1/assets", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.list)))
