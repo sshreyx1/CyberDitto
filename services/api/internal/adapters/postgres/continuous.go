@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,9 +15,18 @@ import (
 
 // ContinuousRepo is ports.ContinuousRepository on the tables of migration
 // 0022 (docs/adr/0024).
-type ContinuousRepo struct{ pool *pgxpool.Pool }
+type ContinuousRepo struct {
+	pool *pgxpool.Pool
+	// ScanQueuedTimeout matches ScanQueue.QueuedTimeout: a scheduled scan
+	// nothing picked up in this long is failed before finished scans are
+	// claimed. Otherwise stale requests expire only when someone reads the
+	// queue, and an unattended schedule would never conclude.
+	ScanQueuedTimeout time.Duration
+}
 
-func NewContinuousRepo(pool *pgxpool.Pool) *ContinuousRepo { return &ContinuousRepo{pool: pool} }
+func NewContinuousRepo(pool *pgxpool.Pool) *ContinuousRepo {
+	return &ContinuousRepo{pool: pool, ScanQueuedTimeout: NewScanQueue(nil).QueuedTimeout}
+}
 
 var _ ports.ContinuousRepository = (*ContinuousRepo)(nil)
 
@@ -210,6 +220,10 @@ func (r *ContinuousRepo) CheckScheduledScan(ctx context.Context, s ports.Schedul
 }
 
 func (r *ContinuousRepo) ClaimFinishedScheduledScans(ctx context.Context, lease time.Duration, limit int) ([]ports.Due, error) {
+	// cd_expire_scans is SECURITY DEFINER and not workspace-scoped.
+	if _, err := r.pool.Exec(ctx, `SELECT cd_expire_scans($1)`, seconds(r.ScanQueuedTimeout)); err != nil {
+		return nil, fmt.Errorf("expire stale scans: %w", err)
+	}
 	return r.claim(ctx, `SELECT scan_request_id, workspace_id FROM cd_claim_finished_scheduled_scans($1, $2)`, seconds(lease), limit)
 }
 

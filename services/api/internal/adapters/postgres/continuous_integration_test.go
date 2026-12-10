@@ -98,6 +98,23 @@ func TestContinuousRepo(t *testing.T) {
 		t.Fatalf("ListScheduledScans = %+v", list)
 	}
 
+	// A scheduled scan nothing picked up is failed by the worker's own
+	// claim, without anyone reading the scan queue, so it still concludes.
+	stale, _ := scans.Request(ctx, ws.ID, a.ID, user.ID)
+	if err := repo.RecordScheduledScan(ctx, ports.ScheduledScan{ScanRequestID: stale.ID, WorkspaceID: ws.ID, ScheduleID: &s.ID, AssetID: a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	repo.ScanQueuedTimeout = time.Second // the shortest the queue allows
+	time.Sleep(1100 * time.Millisecond)
+	fin, err = repo.ClaimFinishedScheduledScans(ctx, time.Minute, 10)
+	repo.ScanQueuedTimeout = 2 * time.Minute
+	if err != nil || len(fin) != 1 || fin[0].ID != stale.ID {
+		t.Fatalf("stale scan: ClaimFinishedScheduledScans = %+v, %v", fin, err)
+	}
+	if r, _ := scans.Get(ctx, ws.ID, stale.ID); r.Status != "failed" {
+		t.Fatalf("stale scan status = %q, want failed", r.Status)
+	}
+
 	// ---- standing authorisation ----
 	day := continuous.PerDay
 	past := now.Add(-time.Minute)
