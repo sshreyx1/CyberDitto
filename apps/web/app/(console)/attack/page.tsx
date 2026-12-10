@@ -29,6 +29,7 @@ import { formatDateTime, formatRelative, newestFirst, plural } from "@/lib/forma
 import { OUTCOME, OUTCOME_RANK, OutcomePill, SeverityLabel } from "@/lib/status";
 import { downloadReport } from "@/components/report-export";
 import { Page, PageHeader } from "@/components/page";
+import { CoverageTabs } from "@/components/coverage-tabs";
 
 interface Observation {
   runId: string;
@@ -449,6 +450,7 @@ function AttackMatrix() {
         }
       />
 
+      <CoverageTabs />
       {errors.length > 0 && <ErrorNotice className="mb-4">{errors.join(" · ")}</ErrorNotice>}
 
       {!loading && (

@@ -36,6 +36,7 @@ import { OutcomeSummary } from "@/components/outcome-summary";
 import { Page, PageHeader } from "@/components/page";
 import { AttackWarning } from "@/components/shell/authorised-notice";
 import { announceWork } from "@/lib/background";
+import { PickedTests } from "@/components/picked-tests";
 
 function ReadyItem({ ok, children, pending }: { ok: boolean; pending?: boolean; children: ReactNode }) {
   return (
@@ -66,6 +67,9 @@ export default function EmulationPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openTest, setOpenTest] = useState<string | null>(null);
+  // Tests preselected by a threat group or a run's "Tests to run next".
+  const [pickedGuids, setPickedGuids] = useState<string[]>([]);
+  const [pickSource, setPickSource] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([api.getAttackCatalog(), api.listTwins(), api.listRuns()])
@@ -81,18 +85,21 @@ export default function EmulationPage() {
         const pick = built.find((x) => x.id === wanted) ?? (built.length === 1 ? built[0] : undefined);
         if (pick) setTwinId(pick.id);
         const asked = (q.get("scenario") ?? "").split(",").filter((id) => c.scenarios.some((s) => s.id === id));
-        setScenarioIds(asked.length ? asked : c.scenarios[0] ? [c.scenarios[0].id] : []);
+        const picked = [...new Set((q.get("tests") ?? "").split(","))].filter((g) => c.tests.some((t) => t.guid === g));
+        setPickedGuids(picked);
+        setPickSource(q.get("source"));
+        setScenarioIds(asked.length || picked.length ? asked : c.scenarios[0] ? [c.scenarios[0].id] : []);
         if (q.get("verify") === "1") setVerifyFixes(true);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load emulation data."));
   }, []);
 
-  const scenario = scenarioIds.length > 0;
+  const scenario = scenarioIds.length > 0 || pickedGuids.length > 0;
   const scenarioTests = useMemo(() => {
     if (!catalog) return [];
-    const guids = [...new Set(scenarioIds.flatMap((id) => catalog.scenarios.find((s) => s.id === id)?.test_guids ?? []))];
+    const guids = [...new Set([...scenarioIds.flatMap((id) => catalog.scenarios.find((s) => s.id === id)?.test_guids ?? []), ...pickedGuids])];
     return guids.map((g) => catalog.tests.find((t) => t.guid === g)).filter((t) => !!t);
-  }, [scenarioIds, catalog]);
+  }, [scenarioIds, pickedGuids, catalog]);
   const toggleScenario = (id: string) => setScenarioIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   // A scenario with a "-broad" version is one card with a Focused / Broad
@@ -118,7 +125,8 @@ export default function EmulationPage() {
     setError(null);
     try {
       const pick = scenarioIds.length === 1 ? { scenario_id: scenarioIds[0] } : { scenario_ids: scenarioIds };
-      const run = await api.startRun({ twin_id: twinId, ...pick, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
+      const tests = pickedGuids.length ? { test_guids: pickedGuids } : {};
+      const run = await api.startRun({ twin_id: twinId, ...pick, ...tests, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
       announceWork();
       router.push(`/emulation/runs/${run.id}`);
     } catch (err) {
@@ -216,6 +224,13 @@ export default function EmulationPage() {
               )}
             </div>
           </Panel>
+
+          <PickedTests
+            tests={pickedGuids.map((g) => catalog.tests.find((t) => t.guid === g)).filter((t) => !!t)}
+            source={pickSource}
+            onRemove={(g) => setPickedGuids((ids) => ids.filter((x) => x !== g))}
+            onClear={() => setPickedGuids([])}
+          />
 
           <Panel aria-labelledby="scenario-h">
             <PanelHeader
