@@ -21,7 +21,7 @@ stack running behind Caddy over HTTPS.
 
 | Area | Result | Notes |
 |---|---|---|
-| V2 Authentication | Pass, with accepted gaps | Argon2id (19 MiB, t=2, p=1); 12-character minimum; per-IP and per-account rate limits; atomic first-run setup; constant work for unknown emails. No MFA, passkeys or breached-password check yet (A1). |
+| V2 Authentication | Pass, with accepted gaps | Argon2id (19 MiB, t=2, p=1); 12-character minimum; per-IP and per-account rate limits; atomic first-run setup; constant work for unknown emails. Passkeys (WebAuthn, user verification required) can replace the password ([ADR 0021](adr/0021-passkeys.md)). No MFA enforcement or breached-password check yet (A1). |
 | V3 Session management | Pass | 256-bit random tokens stored as SHA-256; `__Host-` cookie, HttpOnly, Secure, SameSite=Lax; new session at login; server-side logout; 12 h absolute and 30 min idle timeouts. |
 | V4 Access control | Pass | One policy check on every route (`requireCapability` → `CanScoped`); approver gating in RBAC and again in preflight; Postgres row-level security on every workspace table, with the API connecting as a non-owner role. |
 | V5 Validation and injection | Pass | All SQL through sqlc with bind parameters; 1 MiB body limit (5 MiB for snapshots); strict JSON decoding; `exec.Command` only with fixed programs and argument lists; PowerShell literals escaped, including typographic quotes. |
@@ -43,7 +43,7 @@ No high-severity issue was found.
 | F3 | Sessions lasted 30 days with no idle timeout. | Medium | V3.3.2 | **Fixed.** 12 h absolute, 30 min idle (migration 0007 adds `sessions.last_seen_at`, refreshed at most once a minute). An idle session is revoked, not just refused. |
 | F4 | The sign-in rate limit keyed only on the TCP peer, so behind a reverse proxy every user shared one budget, and anyone could lock everyone out; there was no per-account limit. | Medium | V2.2.1 | **Fixed.** `CD_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` is believed (only the entry the proxy appended is used; spoofed entries are ignored); a second limit applies per account. |
 | F5 | Failed sign-ins, authorisation refusals and server errors left no record. | Medium | V7.1.3, V7.2 | **Fixed.** Failed sign-ins for real accounts are written to the audit log; 401, 403, 415, 429 and 5xx responses are logged with a request id (also returned as `X-Request-Id`). |
-| F6 | No MFA, passkeys, breached-password check or password change. | Low | V2.1.5, V2.1.7, V2.8 | **Accepted for 2.0** (A1). |
+| F6 | No MFA, passkeys, breached-password check or password change. | Low | V2.1.5, V2.1.7, V2.8 | **Partly fixed.** Password change (December 2026) and passkeys ([ADR 0021](adr/0021-passkeys.md): discoverable, user-verified, origin-bound, single-use challenges, clone detection) are done. MFA enforcement and a breached-password check remain open (A1). |
 | F7 | The CSRF check allowed requests with no `Origin`, and request bodies were parsed whatever their `Content-Type`. | Low | V13.2.5 | **Fixed.** With a session cookie, a body must be JSON (415 otherwise) and a request without `Origin` must not be marked cross-site by `Sec-Fetch-Site`. |
 | F8 | Sign-in returned faster for unknown emails, and emails were case-sensitive. | Low | V2.2 | **Fixed.** Unknown emails are verified against a dummy Argon2id hash; emails are trimmed and lower-cased and matched case-insensitively. |
 | F9 | labd listened on all interfaces by default; only the compose file restricted it. | Low | V9.2.2 | **Fixed.** The binary defaults to `127.0.0.1:7070`; the container image sets `:7070` and compose publishes it to loopback only (no published port at all in the self-hosted stack). The channel stays plain HTTP with a bearer token on that private link (A4). |
@@ -84,10 +84,14 @@ Scale-out also closed a safety bug: with two replicas, the kill switch on one co
 
 ## Accepted risks
 
-- **A1. Single-factor sign-in.** Passwords only, with rate limits and
-  Argon2id. Passkeys (WebAuthn) for owners and admins are the planned
-  next step. Mitigation now: deploy on a private network or behind an
-  identity-aware proxy.
+- **A1. Single-factor sign-in.** Passwords with rate limits and
+  Argon2id, or a passkey (WebAuthn) instead
+  ([ADR 0021](adr/0021-passkeys.md)). A passkey needs the device plus its
+  PIN or biometric and cannot be phished to another site, but it is an
+  alternative to the password, not a second factor: requiring MFA for
+  owners and admins, and a breached-password check, are still open.
+  Mitigation now: deploy on a private network or behind an
+  identity-aware proxy, and use passkeys.
 - **A2. Snapshots unencrypted at rest.** A snapshot holds configuration,
   never passwords; with `-pseudonymise` the collector also replaces the
   hostname and non-built-in account names with placeholders (the map stays

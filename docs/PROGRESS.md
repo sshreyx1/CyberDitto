@@ -328,13 +328,14 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Machines can be deleted** (refused while a twin still exists).
 - **Classifier fix (was next action 0):** a Defender alert that names another test's script is set aside, so a late alert can no longer mark the next test blocked. Kept in the evidence as `foreign_defender_events`.
 - **Team management (part of next action 2):** password change, members (roles, approver mark, removal that revokes sessions and tokens) and invite links (`/invite#<token>`, 7 days, single use), migration 0015. Console: Settings → Account / Members / API tokens.
+- **Passkeys (security assessment A1, ADR 0021):** any signed-in user can add passkeys (Settings → Account) and sign in with one instead of the password ("Sign in with a passkey"). go-webauthn v0.18.2 behind `ports.WebAuthn`; discoverable, user-verified, no attestation; relying party id from the console origin (`CD_WEBAUTHN_RP_ID` overrides). Migration 0016 (`user_passkeys`, single-use `passkey_ceremonies`). Audited (`passkey.register`, `passkey.delete`, `passkey.login`); API tokens get 403. Unit, HTTP and Postgres integration tests drive the real library with a software authenticator. Not yet tried with a real browser authenticator on minikube. MFA enforcement and a breached-password check are still open.
 - **Copilot (next action 4):** citation ranges and lists (`[E2-E7]`, `[E2, E5]`) are expanded and checked one by one; API tokens have a console page.
 - **Console and site:** Focused/Broad depth inside one attack scenario; the coverage map filters by machine; a large brand-led landing hero; the architecture walkthrough holds a clicked step for 12 s; the README banner is drawn in the site's own fonts with a looping mark.
 
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
-2. Passkeys (WebAuthn) for owners and admins (security assessment A1). Password change and member management are done.
+2. Security assessment A1: passkeys, password change and member management are done. Next: try passkeys with a real browser authenticator on minikube, then require a second factor for owners and admins and add a breached-password check.
 3. Envelope encryption for snapshots at rest (A2). (A3 is closed.)
 4. Collector: output signing; read `security.policy`, `audit.policy` and `applocker.policy` on hosts where they come back unknown (they need an elevated run).
 5. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
