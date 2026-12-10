@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { assets, copilotThreads, NOW, runs } from "./fixtures/data";
+import { readFileSync } from "node:fs";
+import { assessments, assets, copilotThreads, NOW, runs } from "./fixtures/data";
 import { mockApi, presetTheme } from "./mock-api";
 import { PAGES } from "./pages";
 
@@ -266,5 +267,72 @@ test.describe("first run", () => {
     await page.reload();
     await expect(page.getByText("Collect: scan the machine").first()).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Welcome guide" })).toBeHidden();
+  });
+});
+
+test.describe("threat groups, tests to run next, D3FEND and exports", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApi(page);
+  });
+
+  test("a threat group is labelled as technique overlap and preselects its tests", async ({ page }) => {
+    await page.goto("/attack/groups");
+    await expect(page.getByText("Technique overlap, not an emulation of this group:").first()).toBeVisible();
+    await page.getByPlaceholder("Name, alias or G-ID").fill("Fancy Bear");
+    await page.getByRole("button", { name: "APT28", exact: true }).click();
+    await expect(page).toHaveURL(/group=G0007/);
+    await expect(page.getByRole("region", { name: "APT28 techniques on the ATT&CK matrix" })).toBeVisible();
+    await page.getByRole("button", { name: "What Catalog can test means" }).click();
+    await expect(page.getByText(/techniques MITRE lists for APT28 have at least one test/)).toBeVisible();
+    await expectNoSeriousViolations(page, "threat group detail");
+    await page.getByRole("link", { name: "Run the tests for this group's techniques" }).click();
+    await expect(page).toHaveURL(/\/emulation\?.*tests=/);
+    const picked = page.getByRole("region", { name: /Picked tests/ });
+    await expect(picked.getByText("technique overlap, not an emulation of the group")).toBeVisible();
+    await expect(picked.getByRole("list", { name: "Picked tests" }).getByRole("listitem").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "attack & verify with picked tests");
+  });
+
+  test("a run suggests tests to run next, each with a reason, and preselects them", async ({ page }) => {
+    const verify = runs.find((r) => r.verify_fixes && r.verification)!;
+    await page.goto(`/emulation/runs/${verify.id}`);
+    const next = page.getByRole("region", { name: "Tests to run next" });
+    await expect(next.getByText("Dump LSASS with comsvcs MiniDump")).toBeVisible();
+    await expect(next.getByText("T1003.001 was blocked after the fixes. Does this variant get past the same defence?")).toBeVisible();
+    await expect(next.getByText(/No result yet for T1110, and CD-ACC-003/)).toBeVisible();
+    await expect(next.getByText("Add a Run key")).toBeVisible();
+    await expectNoSeriousViolations(page, "tests to run next");
+    await next.getByRole("link", { name: /Preselect \d+ tests on Attack & verify/ }).click();
+    await expect(page).toHaveURL(new RegExp(`twin=${verify.twin_id}.*tests=`));
+    await expect(page.getByRole("list", { name: "Picked tests" }).getByText("Dump LSASS with comsvcs MiniDump")).toBeVisible();
+  });
+
+  test("fixes carry D3FEND labels and export a hashed proof pack and issue text", async ({ page }) => {
+    const verify = runs.find((r) => r.verify_fixes && r.verification)!;
+    await page.goto(`/emulation/runs/${verify.id}#fix-plan`);
+    const plan = page.getByRole("region", { name: "What to fix, from this run's attacks" });
+    await expect(plan.getByText(/Implements D3FEND/).first()).toBeVisible();
+    await expect(plan.getByText("D3-KBPI").first()).toBeVisible();
+
+    const [pack] = await Promise.all([page.waitForEvent("download"), plan.getByRole("button", { name: "Proof pack" }).click()]);
+    expect(pack.suggestedFilename()).toMatch(/^cyberditto-proof-run-.*\.json$/);
+    const json = JSON.parse(readFileSync((await pack.path())!, "utf-8"));
+    expect(json.format).toBe("cyberditto.proof-pack/v1");
+    expect(json.hashes.pack_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(json.evidence.length).toBeGreaterThan(0);
+    expect(json.evidence[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(json.rollback.script.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(json.fixes.find((f: { control_id: string }) => f.control_id === "CD-LSA-001").d3fend.techniques[0].id).toBe("D3-KBPI");
+
+    const [csv] = await Promise.all([page.waitForEvent("download"), plan.getByRole("button", { name: "Issues (CSV)" }).click()]);
+    const text = readFileSync((await csv.path())!, "utf-8");
+    expect(text.split("\r\n")[0]).toBe('"Summary","Description","Labels","Issue Type","Control","ATT&CK","D3FEND"');
+    expect(text).toContain("Apply proven fix CD-LSA-001");
+
+    await page.goto(`/assessments/${assessments[0]!.id}#remediation`);
+    await expect(page.getByRole("button", { name: "Proof pack for CD-LSA-001" })).toBeVisible();
+    await expect(page.getByText(/Implements D3FEND/).first()).toBeVisible();
+    await expectNoSeriousViolations(page, "remediation with D3FEND and exports");
   });
 });
