@@ -29,6 +29,7 @@ const width = (key, size) => (G[key].width * size) / 1000;
 const STEPS = ["scan", "twin", "attack", "fix", "re-test"];
 const CYCLE = 6.4; // seconds for one pass along the step rail
 const RAIL_START = 2.5; // after the mark and wordmark have built in
+const DITTO_CYCLE = 9.6; // two builds of the mark's twin (4.8 s each)
 const RAIL_DRAW = 0.7; // share of the cycle the pulse takes to cross
 
 export function bannerSVG(theme) {
@@ -60,22 +61,31 @@ export function bannerSVG(theme) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack your twin, not your production. Scan, twin, attack, fix, re-test.">
 <style>${LOGO_CSS}${LOOP_CSS}
   .wm-c { animation: rise .7s var(--ease) 1.3s both; }
-  .wm-d { animation: twinfill 1.2s var(--ease) 1.55s both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-  @keyframes twinfill {
-    0% { opacity: 0; fill: transparent; stroke: ${t.fg}; }
-    45% { opacity: 1; fill: transparent; stroke: ${t.fg}; }
-    100% { fill: ${t.fg}; stroke: transparent; }
+  /* "Ditto" is the twin, so it is built like one: its outline is traced,
+     it fills, and every two builds of the mark it is erased and rebuilt. */
+  .wm-d .fill { fill: ${t.fg}; fill-opacity: 0; animation: twinfill ${DITTO_CYCLE}s ease 1.55s infinite; }
+  .wm-d .edge { fill: none; stroke: ${t.fg}; stroke-dasharray: 1; stroke-dashoffset: 1; animation: twintrace ${DITTO_CYCLE}s cubic-bezier(.45,0,.25,1) 1.55s infinite; }
+  @keyframes twintrace {
+    0% { stroke-dashoffset: 1; stroke-opacity: 1; }
+    14% { stroke-dashoffset: 0; stroke-opacity: 1; }
+    22%, 86% { stroke-dashoffset: 0; stroke-opacity: 0; }
+    90% { stroke-dashoffset: 0; stroke-opacity: 1; }
+    100% { stroke-dashoffset: -1; stroke-opacity: 1; }
   }
+  @keyframes twinfill { 0%, 13% { fill-opacity: 0; } 21%, 86% { fill-opacity: 1; } 90%, 100% { fill-opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
   .tag { animation: rise .7s var(--ease) 1.9s both; }
   .rail { animation: fade .6s ease 2.2s both; }
   .pulse { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pulse ${CYCLE}s cubic-bezier(.45,0,.25,1) ${RAIL_START}s infinite; }
   @keyframes pulse { 0% { stroke-dashoffset: 1; opacity: 1; } ${RAIL_DRAW * 100}% { stroke-dashoffset: 0; opacity: 1; } 86% { stroke-dashoffset: 0; opacity: 1; } 95%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-  ${keys}@media (prefers-reduced-motion: reduce) { .n0, .n1, .n2, .n3, .n4 { opacity: 1; } .pulse { stroke-dashoffset: 0; } }
+  ${keys}@media (prefers-reduced-motion: reduce) { .wm-d .fill { animation: none; fill-opacity: 1; } .wm-d .edge { animation: none; stroke-opacity: 0; } .n0, .n1, .n2, .n3, .n4 { opacity: 1; } .pulse { stroke-dashoffset: 0; } }
 </style>
 <svg x="34" y="36" width="228" height="228" viewBox="0 0 64 64" overflow="visible">${logoMark(pal, { uid: theme, animate: true, loop: true })}</svg>
 <g class="wm-c">${glyphs("cyber", X, 140, WM, `fill="${t.fg}"`)}</g>
-<g class="wm-d" fill="${t.fg}" stroke-width="${(1.3 / (WM / 1000)).toFixed(1)}">${glyphs("ditto", dittoX, 140, WM)}</g>
+<g class="wm-d" transform="translate(${dittoX.toFixed(1)} 140) scale(${WM / 1000})" stroke-width="${(1.4 / (WM / 1000)).toFixed(1)}" stroke-linejoin="round">
+  <path class="fill" d="${G.ditto.d}"/>
+  ${G.ditto.d.split(/(?=M)/).map((sub) => `<path class="edge" pathLength="1" d="${sub}"/>`).join("")}
+</g>
 <g class="tag">${glyphs("tagline", X + 3, 186, 25, `fill="${t.muted}"`)}</g>
 <g class="rail">
   <path d="M${x0} ${ry}H${x1}" stroke="${t.line}" stroke-width="1.5"/>
