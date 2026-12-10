@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/argon2"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/atomic"
+	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/envelope"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/fake"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/localscan"
 	"github.com/sshreyx1/cyberditto/services/api/internal/adapters/ollama"
@@ -85,6 +86,7 @@ func main() {
 		slog.Error("invalid CD_TRUSTED_PROXIES (comma-separated IPs or CIDRs)", "error", err)
 		os.Exit(1)
 	}
+	snapshotKeys := loadSnapshotKeys(env)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -109,7 +111,7 @@ func main() {
 		WithAPITokens(postgres.NewAPITokenRepo(pool)).
 		WithSetupCode(setupCode(ctx, secure, role, pool))
 
-	assetRepo := postgres.NewAssetRepo(pool)
+	assetRepo := postgres.NewAssetRepo(pool).WithSnapshotKeys(snapshotKeys)
 	assetsSvc := appassets.NewService(assetRepo, auditRepo)
 
 	// CD_LAB_PROVIDER: "fake" (default; CI, demo mode, no VMs) or "qemu"
@@ -314,6 +316,29 @@ func setupCode(ctx context.Context, secure bool, role string, pool interface {
 		}
 	}
 	return code
+}
+
+// loadSnapshotKeys reads the snapshot key-encryption keys (docs/adr/0021).
+// Outside dev and test the API refuses to start without one; in dev and
+// test it stores new snapshots in plaintext and says so once.
+func loadSnapshotKeys(env string) *envelope.Keyring {
+	keys, err := envelope.FromEnv(os.Getenv)
+	if err != nil {
+		slog.Error("invalid snapshot encryption keys", "error", err)
+		os.Exit(1)
+	}
+	if keys == nil {
+		if envelope.Required(env) {
+			slog.Error("snapshot encryption key required: set CD_SNAPSHOT_KEYS (k1:<openssl rand -base64 32>) or CD_SNAPSHOT_KEYS_FILE; see docs/deploy.md",
+				"env", env)
+			os.Exit(1)
+		}
+		slog.Warn("no snapshot encryption key configured: new snapshots are stored UNENCRYPTED (allowed only in dev and test); set CD_SNAPSHOT_KEYS to encrypt them",
+			"env", env)
+		return nil
+	}
+	slog.Info("snapshots are encrypted at rest", "primary_key_id", keys.PrimaryID())
+	return keys
 }
 
 // appDatabaseURLFromParts builds the cyberditto_app connection from
