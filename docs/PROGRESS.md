@@ -3,7 +3,7 @@
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
 **Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). The phase branches are all merged into `main`; later work lands on `main` directly (see "Session 2026-12-08 (evening)"). What is still not built is listed under "Next action".
-**Last updated:** 2026-12-10.
+**Last updated:** 2026-12-11.
 
 ## Phase 0 checklist
 
@@ -355,6 +355,11 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
 - **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
+### Session 2026-12-11
+
+- **Kill-chain campaigns (research roadmap 4, ADR 0024):** ordered chains in the pinned catalog where each step is an existing curated test that declares the typed facts it needs and produces. Facts are extracted from the step's output/evidence by a declared one-group regexp, validated against a strict type pattern (`path`, `account`, `task`, `service`, `hostname`: no spaces or shell metacharacters), and passed **only** as a declared `input_argument` of the next test through its own `#{input}` placeholder — never spliced into a command. `CompileCampaign` validates the whole chain in the importer and on catalog load; an invalid chain makes the catalog unverified. A step runs only if its prerequisite facts exist and no earlier step was blocked; a blocked/failed step stops the chain and the rest are `skipped`. A campaign is an ordinary run (same preflight, per-step kill switch, closing revert); verify-fixes re-runs the chain. Three Windows campaigns ship (`chain-credential-raid`, `chain-rogue-account`, `chain-evasion-execution`); the catalog SHA is re-pinned. The production fake provider still reports `not_executed` (ADR 0014); the chain report is computed on read, never persisted (no migration).
+- **Attack-path view and chain breakers (research roadmap 5):** the run page draws the chain in order (tactic labels, per-step outcome, the facts passed between steps, where it broke and the control credited) and ranks fixes by how many campaigns/steps each closes ("Turning on X breaks N of M campaigns at step K"), from the control → technique mapping and the run's verify results. Campaigns are on the Attack & verify picker with a plain explanation. Demo data (two campaign runs, one complete, one broken) and smoke tests added. Not verified on a real twin: whether the campaigns' fact-extraction patterns match real Windows output, and whether each step's outcome matches a real run.
+
 ## Next action
 
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
@@ -362,4 +367,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 3. ~~Envelope encryption for snapshots at rest (A2).~~ Done (ADR 0021). (A3 is closed.)
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
-6. Attack-validation roadmap items 3 to 10 in `docs/research-attack-validation.md`, starting with replaying detection rules against the twin's own events.
+6. Attack-validation roadmap in `docs/research-attack-validation.md`: items 1, 2, 2a, 2b, 4 and 5 are done. Remaining: 3 (replay SigmaHQ detection rules against the twin's own events), 6 (scheduled re-collection), 7–10. On a real twin, verify the campaigns' fact-extraction patterns and per-step outcomes.
