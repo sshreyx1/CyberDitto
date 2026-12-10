@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -40,7 +39,7 @@ var telemetrySettle = 5 * time.Second
 // name carries the run marker so process-creation events can be tied to
 // this test.
 func RunTest(ctx context.Context, sys System, workDir string, p protocol.RunTest, now func() time.Time) protocol.RunTestResult {
-	marker := fmt.Sprintf("cdrun-%s-%s", p.RunID, strings.ToLower(p.TestGUID[:8]))
+	marker := p.Marker()
 	ext := ".ps1"
 	if p.Executor == "command_prompt" {
 		ext = ".cmd"

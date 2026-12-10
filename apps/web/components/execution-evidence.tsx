@@ -91,6 +91,15 @@ export function ExecutionEvidenceSheet({ execution, onClose }: { execution: Exec
                   <Events events={ev.defender_events!} />
                 </SheetSection>
               )}
+              {(ev.foreign_defender_events?.length ?? 0) > 0 && (
+                <SheetSection title={`Set aside: another test's alerts (${ev.foreign_defender_events!.length})`}>
+                  <p className="mb-2 text-xs text-subtle">
+                    These Defender events fell inside this test&apos;s time window but name another test&apos;s script, usually an earlier test&apos;s alert logged late. They
+                    did not count towards this outcome.
+                  </p>
+                  <Events events={ev.foreign_defender_events!} />
+                </SheetSection>
+              )}
               {(ev.script_block_events?.length ?? 0) > 0 && (
                 <SheetSection title={`PowerShell script blocks (${ev.script_block_events!.length})`}>
                   <Events events={ev.script_block_events!} />

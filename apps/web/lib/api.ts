@@ -271,6 +271,8 @@ export interface ExecutionEvidence {
   stderr?: string;
   cleanup_exit?: number;
   defender_events?: LabEvent[];
+  /** In the window, but naming another test's script: not counted. */
+  foreign_defender_events?: LabEvent[];
   process_events?: LabEvent[];
   script_block_events?: LabEvent[];
   telemetry_errors?: string[];

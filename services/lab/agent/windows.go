@@ -223,8 +223,15 @@ func queryLog(ctx context.Context, log string, ids []int, start, end time.Time) 
 	for _, e := range evs.Events {
 		t, _ := time.Parse(time.RFC3339Nano, e.System.TimeCreated.SystemTime)
 		msg := strings.TrimSpace(e.Message)
-		if len(msg) > 512 {
-			msg = msg[:512]
+		// Defender's message names the file (Path:) after a long help
+		// link, so keep more of it: the classifier ties a detection to
+		// its test by the script path.
+		limit := 512
+		if strings.Contains(log, "Defender") {
+			limit = 2048
+		}
+		if len(msg) > limit {
+			msg = msg[:limit]
 		}
 		recs = append(recs, protocol.EventRecord{Log: log, EventID: e.System.EventID, Time: t, Summary: msg})
 	}

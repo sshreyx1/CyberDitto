@@ -16,6 +16,8 @@ For each test, inside the twin:
 
 The window starts one second before the test and ends two seconds after it; the agent waits five seconds before reading so the logs have flushed.
 
+**Which Defender events count.** Each test's script is named after a marker unique to that test (`cdrun-<run>-<guid8>`), and Defender's message names the file it acted on. A Defender event in the window that names *another* test's script, typically an earlier test's alert logged late, is set aside: it is kept in the evidence as `foreign_defender_events` and shown in the console, but it does not count, and the reason says how many were set aside. An event that names no script at all still counts, because Defender doesn't always give the path and dropping it could turn a real detection into a "missed". (Found on the real lab: a late `HackTool:PowerShell/Lsassdump.A` alert from T1003 marked the following T1112 test "blocked".)
+
 ## Rules (first match wins)
 
 | Outcome | Rule | Meaning |

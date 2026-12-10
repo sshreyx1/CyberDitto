@@ -557,7 +557,7 @@ func (p *Provider) Execute(ctx context.Context, id uuid.UUID, t emulation.Test) 
 	if err := json.Unmarshal(res.Data, &r); err != nil {
 		return done(emulation.OutcomeError, "agent returned an unreadable result")
 	}
-	c, ev := emulation.Classify(r)
+	c, ev := emulation.Classify(payload, r)
 	e.Evidence, _ = json.Marshal(ev)
 	e.StartedAt = r.StartedAt
 	out := done(c.Outcome, c.Reason)

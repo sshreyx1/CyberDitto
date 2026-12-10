@@ -177,6 +177,17 @@ type RunTest struct {
 }
 
 var guidPattern = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
+
+// MarkerPrefix starts every test's run marker.
+const MarkerPrefix = "cdrun-"
+
+// Marker is the name the agent gives a test's script, so the twin's logs
+// can be tied to that one test: process-creation events and Defender
+// detections name the script's path. RunID is unique per test.
+func (p RunTest) Marker() string {
+	return MarkerPrefix + p.RunID + "-" + strings.ToLower(p.TestGUID[:8])
+}
+
 var techniquePattern = regexp.MustCompile(`^T\d{4}(\.\d{3})?$`)
 
 func (p RunTest) Validate() error {
@@ -236,7 +247,7 @@ type EventRecord struct {
 	Log     string    `json:"log"`
 	EventID int       `json:"event_id"`
 	Time    time.Time `json:"time"`
-	Summary string    `json:"summary"` // first 512 chars of the rendered message
+	Summary string    `json:"summary"` // the rendered message: first 512 chars (2048 for Defender)
 }
 
 // ---- apply_config ----------------------------------------------------------

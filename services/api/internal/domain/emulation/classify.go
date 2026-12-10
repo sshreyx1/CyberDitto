@@ -18,16 +18,20 @@ type Classification struct {
 
 // Evidence is what gets stored with an execution and shown in the console.
 type Evidence struct {
-	ExitCode          int                    `json:"exit_code"`
-	TimedOut          bool                   `json:"timed_out"`
-	Stdout            string                 `json:"stdout,omitempty"`
-	Stderr            string                 `json:"stderr,omitempty"`
-	CleanupExit       *int                   `json:"cleanup_exit,omitempty"`
-	DefenderEvents    []protocol.EventRecord `json:"defender_events,omitempty"`
-	ProcessEvents     []protocol.EventRecord `json:"process_events,omitempty"`
-	ScriptBlockEvents []protocol.EventRecord `json:"script_block_events,omitempty"`
-	TelemetryErrors   []string               `json:"telemetry_errors,omitempty"`
-	Rule              string                 `json:"rule"`
+	ExitCode       int                    `json:"exit_code"`
+	TimedOut       bool                   `json:"timed_out"`
+	Stdout         string                 `json:"stdout,omitempty"`
+	Stderr         string                 `json:"stderr,omitempty"`
+	CleanupExit    *int                   `json:"cleanup_exit,omitempty"`
+	DefenderEvents []protocol.EventRecord `json:"defender_events,omitempty"`
+	// ForeignDefenderEvents fell in this test's window but name another
+	// test's script, typically an earlier test's alert logged late. They
+	// are kept for the record and play no part in the outcome.
+	ForeignDefenderEvents []protocol.EventRecord `json:"foreign_defender_events,omitempty"`
+	ProcessEvents         []protocol.EventRecord `json:"process_events,omitempty"`
+	ScriptBlockEvents     []protocol.EventRecord `json:"script_block_events,omitempty"`
+	TelemetryErrors       []string               `json:"telemetry_errors,omitempty"`
+	Rule                  string                 `json:"rule"`
 }
 
 // amsiBlocked and osDenied are the error texts Windows prints when a
@@ -47,6 +51,24 @@ func containsAny(s string, needles []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// attribute splits the Defender events in a test's window into the ones
+// that may belong to this test and the ones that name another test's
+// script (a "cdrun-" marker that isn't this test's). An event that names
+// no marker at all is kept: Defender doesn't always give the script's
+// path, and dropping it could turn a real detection into a "missed".
+func attribute(evs []protocol.EventRecord, marker string) (own, foreign []protocol.EventRecord) {
+	m := strings.ToLower(marker)
+	for _, e := range evs {
+		l := strings.ToLower(e.Summary)
+		if marker != "" && !strings.Contains(l, m) && strings.Contains(l, protocol.MarkerPrefix) {
+			foreign = append(foreign, e)
+			continue
+		}
+		own = append(own, e)
+	}
+	return own, foreign
 }
 
 func defenderAction(evs []protocol.EventRecord) (detected, acted bool) {
@@ -74,18 +96,30 @@ func defenderAction(evs []protocol.EventRecord) (detected, acted bool) {
 //	           silent.
 //	error    – it failed for a reason that is not a security control, or
 //	           the evidence needed to call it missed was unavailable.
-func Classify(r protocol.RunTestResult) (Classification, Evidence) {
+//
+// Only Defender events that can belong to this test count: one that names
+// another test's script (see attribute) is set aside, so an earlier
+// test's late alert can't mark this one blocked or detected.
+func Classify(p protocol.RunTest, r protocol.RunTestResult) (Classification, Evidence) {
+	marker := ""
+	if len(p.TestGUID) >= 8 && p.RunID != "" {
+		marker = p.Marker()
+	}
+	own, foreign := attribute(r.Telemetry.DefenderEvents, marker)
 	ev := Evidence{
 		ExitCode: r.ExitCode, TimedOut: r.TimedOut, Stdout: r.Stdout, Stderr: r.Stderr, CleanupExit: r.CleanupExit,
-		DefenderEvents: r.Telemetry.DefenderEvents, ProcessEvents: r.Telemetry.ProcessEvents,
+		DefenderEvents: own, ForeignDefenderEvents: foreign, ProcessEvents: r.Telemetry.ProcessEvents,
 		ScriptBlockEvents: r.Telemetry.ScriptBlockEvents, TelemetryErrors: r.Telemetry.Errors,
 	}
-	detected, acted := defenderAction(r.Telemetry.DefenderEvents)
+	detected, acted := defenderAction(own)
 	completed := r.ExitCode == 0 && !r.TimedOut
 	out := r.Stdout + "\n" + r.Stderr
 
 	c := func(o Outcome, rule, reason string) (Classification, Evidence) {
 		ev.Rule = rule
+		if len(foreign) > 0 {
+			reason += fmt.Sprintf(" (%d Defender event(s) in the window named another test's script and were not counted)", len(foreign))
+		}
 		return Classification{Outcome: o, Reason: reason}, ev
 	}
 
@@ -93,7 +127,7 @@ func Classify(r protocol.RunTestResult) (Classification, Evidence) {
 		return c(OutcomeBlocked, "amsi", fmt.Sprintf("blocked: antimalware scan refused the script (%q)", msg))
 	}
 	if acted {
-		return c(OutcomeBlocked, "defender_action", fmt.Sprintf("blocked: Microsoft Defender took action (%d Defender event(s) in the test window)", len(r.Telemetry.DefenderEvents)))
+		return c(OutcomeBlocked, "defender_action", fmt.Sprintf("blocked: Microsoft Defender took action (%d Defender event(s) in the test window)", len(own)))
 	}
 	if detected && !completed {
 		return c(OutcomeBlocked, "defender_detect_failed", "blocked: Microsoft Defender detected it and the command did not complete")
