@@ -255,7 +255,8 @@ func queryEvents(ctx context.Context, log string, ids []int, start, end time.Tim
 		for _, d := range e.Data {
 			data[d.Name] = strings.TrimSpace(d.Value)
 		}
-		recs = append(recs, loggedEvent{rec: protocol.EventRecord{Log: log, EventID: e.System.EventID, Time: t, Summary: msg}, data: data})
+		rec := protocol.EventRecord{Log: log, EventID: e.System.EventID, Time: t, Summary: msg, Fields: EventFields(log, data)}
+		recs = append(recs, loggedEvent{rec: rec, data: data})
 	}
 	return recs, nil
 }

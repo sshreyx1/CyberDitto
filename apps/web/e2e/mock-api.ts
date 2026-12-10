@@ -98,6 +98,7 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
         return json(route, data.catalog);
       case "runs":
         if (seg.length === 1) return json(route, { runs: empty ? [] : data.runs });
+        if (seg[2] === "detections") return json(route, data.demoDetections(data.runs.find((r) => r.id === seg[1]) ?? data.runs[0]!));
         return json(route, data.runs.find((r) => r.id === seg[1]) ?? data.runs[0]);
       case "twins":
         if (seg.length === 1) return json(route, { twins: empty ? [] : data.twins });

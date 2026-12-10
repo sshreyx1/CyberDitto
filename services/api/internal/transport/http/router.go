@@ -202,6 +202,11 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/copilot/approvals/{id}/approve", decideRun(cp.approve))
 	mux.Handle("POST /api/v1/copilot/approvals/{id}/deny", decideRun(cp.deny))
 
+	// Public detection rules replayed on a run's evidence, and time to
+	// alert (docs/adr/0024).
+	dh := newDetectionHandlers(deps.Emulation)
+	mux.Handle("GET /api/v1/runs/{id}/detections", requireCapability(iam.CapViewEmulation)(http.HandlerFunc(dh.forRun)))
+
 	var handler http.Handler = mux
 	handler = sessionAuth(deps.IAM, deps.Secure)(handler)
 	handler = csrfOriginCheck(deps.AllowedOrigins)(handler)

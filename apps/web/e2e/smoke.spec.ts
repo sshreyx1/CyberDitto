@@ -170,6 +170,24 @@ test.describe("console interactions", () => {
     await expectNoSeriousViolations(page, "evidence drawer");
   });
 
+  test("a run shows the public detection rules that fire on the twin's events, and time to alert", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
+    const rules = page.getByRole("region", { name: "Public detection rules on this twin's events" });
+    await expect(rules.getByText("1 of 3 attacks that raised no alert would have been caught by at least one public rule.")).toBeVisible();
+    await expect(rules.getByText("3 public detection rules would have caught this on your twin.")).toBeVisible();
+    await expect(rules.getByText("Suspicious Encoded PowerShell Command Line")).toBeVisible();
+    await expect(rules.getByText("No rule could check this attack: the twin recorded no events for it.").first()).toBeVisible();
+    await expect(rules.getByText("CD-AUD-001").first()).toBeVisible();
+    await rules.getByRole("button", { name: "Show rule" }).first().click();
+    await expect(rules.getByText(/^Sigma rule/)).toBeVisible();
+    await page.getByRole("button", { name: "What public detection rules means" }).click();
+    await expect(page.getByRole("link", { name: /Detection Rule License 1\.1/ })).toBeVisible();
+    const alarm = page.getByRole("region", { name: "How fast the twin raised the alarm" });
+    await expect(alarm.getByText("2 s").first()).toBeVisible();
+    await expect(alarm.getByText("Microsoft Defender Antivirus").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "detection rules");
+  });
+
   test("a verify run's fix plan ties each attack to its fixes, and the rates explain themselves", async ({ page }) => {
     const verify = runs.find((r) => r.verify_fixes && r.verification)!;
     await page.goto(`/emulation/runs/${verify.id}#fix-plan`);

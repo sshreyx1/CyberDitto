@@ -362,6 +362,12 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **D3FEND and exports (item 10):** fixes in the run fix plan and the remediation view say which D3FEND 1.6.0 technique they implement and, where D3FEND agrees, which ATT&CK technique it counters. Both places export a JSON proof pack with SHA-256 hashes (per run, or per proven fix) and Markdown / Jira CSV issue text; nothing is sent anywhere.
 - **Found:** ATT&CK 20.1 retired T1562.001, T1562.004 and T1562.010 (now T1685, T1686, T1689), which CD-AV-001, CD-FW-001 and CD-PSV-001 still link; the catalog uses the new IDs, so those controls don't match the catalog's tests for them. Not changed here.
 - **Verified:** web typecheck, lint, production build and the full smoke suite (both themes, axe) with new tests; Go compliance tests including a drift test for the D3FEND file. **Not verified:** the views against a real API and real twin runs (fixtures only); Jira's CSV importer and GitHub with the exported files.
+### Session 2026-12-11: detection rules on the twin's events, time to alert
+
+- **Roadmap item 3 (`docs/research-attack-validation.md`):** 1,195 SigmaHQ rules (r2026-07-01, `sigma_core+`; Detection Rule License 1.1, ADR 0025, `THIRD_PARTY_NOTICES.md`) are vendored verbatim, pinned by SHA-256, and replayed offline by a new Go Sigma evaluator (`internal/domain/sigma`) on each test's recorded events. `GET /api/v1/runs/{id}/detections` returns, per test, the rules that fire (title, level, author, link, copyable rule) and what evidence was missing (CD-AUD-001/002, CD-LOG-001); the run page lists them under each missed and logged attack.
+- **Time to alert (VECTR-style):** first alert source and seconds from the test's start for blocked and detected attacks; median and "caught by" on the run page. Missing timestamps are said, not estimated.
+- **Agent:** events now carry the fields the rules need (`EventRecord.fields`, ≤ 8 KiB each, no account names); older evidence falls back to the summaries, flagged as possibly truncated.
+- **Verified:** Go build/vet/test (api, lab; lab also with `GOOS=windows vet`), real SigmaHQ rules against synthetic twin-shaped events, web typecheck, lint, build and the smoke suite including axe. **Not verified:** on a real twin (the new agent fields, Defender EventData names, and which rules fire on the real scenario tests). Rebuild the golden image's agent to get the full fields.
 
 ## Next action
 
@@ -371,3 +377,4 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 4. Collector follow-ups (signing and elevation are done, ADR 0023): add an audited "trust the new key" action for machines shown as "key changed" after a reinstall; check `--elevate` and the first-run key on a real elevated run.
 5. Mobile Lighthouse performance ≥ 95 on `/` (server-render the animated marketing sections to cut client JavaScript); demo video. Scorecard is in place.
 6. Attack-validation roadmap items 3 to 7 in `docs/research-attack-validation.md` (8 to 10 are done), starting with replaying detection rules against the twin's own events. Relink CD-AV-001, CD-FW-001 and CD-PSV-001 to the ATT&CK 20.1 IDs (T1685, T1686, T1689).
+6. Attack-validation roadmap items 4 to 10 in `docs/research-attack-validation.md` (item 3, detection-rule replay, is done; check which rules fire on a real twin run).

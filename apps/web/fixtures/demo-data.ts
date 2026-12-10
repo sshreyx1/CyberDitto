@@ -20,6 +20,7 @@ import type {
   SnapshotSummary,
   Twin,
 } from "../lib/api";
+import type { ExecutionDetections, RunDetections } from "../lib/api";
 
 export const NOW = "2026-12-07T10:00:00Z";
 
@@ -656,3 +657,619 @@ catalog.tests.push(
   test(12, "T1021.001", "Remote Services: Remote Desktop Protocol", "Change the RDP port", "intrusive", true),
   test(13, "T1113", "Screen Capture", "Capture the screen", "benign"),
 );
+// ---- Detection rules replayed on runs' evidence (docs/adr/0024) -------------
+// Produced by the API's real evaluator (internal/domain/detection) from
+// synthetic events for runs r1 and r5; the rule texts are SigmaHQ's, under
+// the Detection Rule License, with each author and link kept.
+type DemoDetections = RunDetections;
+type DemoReplay = Omit<ExecutionDetections, "index" | "test_guid" | "technique_id" | "test_name" | "outcome" | "phase">;
+
+export const detectionRuleSet: DemoDetections["rule_set"] = {
+  "source": "SigmaHQ",
+  "repository": "https://github.com/SigmaHQ/sigma",
+  "release": "r2026-07-01",
+  "commit": "552f3fee420ef232a8e5790c4fae591847e32347",
+  "license": "DRL-1.1",
+  "license_url": "https://github.com/SigmaHQ/Detection-Rule-License",
+  "loaded": 1191,
+  "by_source": {
+    "process_creation": 1038,
+    "ps_script": 139,
+    "windefend": 14
+  },
+  "skipped": 4,
+  "skipped_reasons": {
+    "modifier \"base64offset\"": 4
+  },
+  "need_sysmon": 77
+};
+
+const replayed: Record<string, { executions: DemoReplay[]; summaries: DemoDetections["summaries"] }> = {
+  [id("r", 1)]: {
+    "executions": [
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 2,
+        "script_block_events": 0,
+        "defender_events": 1,
+        "command_lines": true,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "fd877b94-9bb5-4191-bb25-d79cbd93c167",
+            "title": "Dumping of Sensitive Hives Via Reg.EXE",
+            "level": "high",
+            "status": "test",
+            "author": "Teymur Kheirkhabarov, Endgame, JHasenbusch, Daniil Yugoslavskiy, oscd.community, frack113",
+            "description": "Detects the usage of \"reg.exe\" in order to dump sensitive registry hives. This includes SAM, SYSTEM and SECURITY hives.",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/process_creation/proc_creation_win_reg_dumping_sensitive_hives.yml",
+            "log_source": "process_creation",
+            "techniques": [
+              "T1003.002",
+              "T1003.004",
+              "T1003.005"
+            ],
+            "rule": "title: Dumping of Sensitive Hives Via Reg.EXE\nid: fd877b94-9bb5-4191-bb25-d79cbd93c167\nrelated:\n    - id: 038cd51c-3ad8-41c5-ba8f-5d1c92f3cc1e\n      type: obsolete\n    - id: 4d6c9da1-318b-4edf-bcea-b6c93fa98fd0\n      type: obsolete\nstatus: test\ndescription: Detects the usage of \"reg.exe\" in order to dump sensitive registry hives. This includes SAM, SYSTEM and SECURITY hives.\nreferences:\n    - https://www.slideshare.net/heirhabarov/hunting-for-credentials-dumping-in-windows-environment\n    - https://eqllib.readthedocs.io/en/latest/analytics/aed95fc6-5e3f-49dc-8b35-06508613f979.html\n    - https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1003/T1003.md\n    - https://www.wietzebeukema.nl/blog/windows-command-line-obfuscation\n    - https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1003.002/T1003.002.md#atomic-test-1---registry-dump-of-sam-creds-and-secrets\nauthor: Teymur Kheirkhabarov, Endgame, JHasenbusch, Daniil Yugoslavskiy, oscd.community, frack113\ndate: 2019-10-22\nmodified: 2023-12-13\ntags:\n    - attack.credential-access\n    - attack.t1003.002\n    - attack.t1003.004\n    - attack.t1003.005\n    - car.2013-07-001\nlogsource:\n    category: process_creation\n    product: windows\ndetection:\n    selection_img:\n        - Image|endswith: '\\reg.exe'\n        - OriginalFileName: 'reg.exe'\n    selection_cli_flag:\n        CommandLine|contains:\n            - ' save '\n            - ' export '\n            - ' ˢave '\n            - ' eˣport '\n    selection_cli_hklm:\n        CommandLine|contains:\n            - 'hklm'\n            - 'hk˪m'\n            - 'hkey_local_machine'\n            - 'hkey_˪ocal_machine'\n            - 'hkey_loca˪_machine'\n            - 'hkey_˪oca˪_machine'\n    selection_cli_hive:\n        CommandLine|contains:\n            - '\\system'\n            - '\\sam'\n            - '\\security'\n            - '\\ˢystem'\n            - '\\syˢtem'\n            - '\\ˢyˢtem'\n            - '\\ˢam'\n            - '\\ˢecurity'\n    condition: all of selection_*\nfalsepositives:\n    - Dumping hives for legitimate purpouse i.e. backup or forensic investigation\nlevel: high\n",
+            "events": 1,
+            "example": "Process created: C:\\Windows\\System32\\reg.exe (started by C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe); command line: \"C:\\Windows\\system32\\reg.exe\" save HKLM\\SAM C:\\Windows\\Temp\\sam.save"
+          },
+          {
+            "id": "57b649ef-ff42-4fb0-8bf6-62da243a1708",
+            "title": "Windows Defender Threat Detected",
+            "level": "high",
+            "status": "stable",
+            "author": "Ján Trenčanský",
+            "description": "Detects actions taken by Windows Defender malware detection engines",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/builtin/windefend/win_defender_threat.yml",
+            "log_source": "windefend",
+            "techniques": [
+              "T1059"
+            ],
+            "rule": "title: Windows Defender Threat Detected\nid: 57b649ef-ff42-4fb0-8bf6-62da243a1708\nstatus: stable\ndescription: Detects actions taken by Windows Defender malware detection engines\nreferences:\n    - https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus\nauthor: Ján Trenčanský\ndate: 2020-07-28\ntags:\n    - attack.execution\n    - attack.t1059\nlogsource:\n    product: windows\n    service: windefend\ndetection:\n    selection:\n        EventID:\n            - 1006 # The antimalware engine found malware or other potentially unwanted software.\n            - 1015 # The antimalware platform detected suspicious behavior.\n            - 1116 # The antimalware platform detected malware or other potentially unwanted software.\n            - 1117 # he antimalware platform performed an action to protect your system from malware or other potentially unwanted software.\n    condition: selection\nfalsepositives:\n    - Unlikely\nlevel: high\n",
+            "events": 1,
+            "example": "Microsoft Defender Antivirus has detected malware or other potentially unwanted software."
+          }
+        ],
+        "gaps": [
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ],
+        "alert": {
+          "source": "defender_av",
+          "label": "Microsoft Defender Antivirus",
+          "event_id": 1116,
+          "at": "2026-12-06T17:00:17Z",
+          "seconds": 2
+        }
+      },
+      {
+        "ran": true,
+        "process_events": 2,
+        "script_block_events": 1,
+        "defender_events": 0,
+        "command_lines": true,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "ca2092a1-c273-4878-9b4b-0d60115bf5ea",
+            "title": "Suspicious Encoded PowerShell Command Line",
+            "level": "high",
+            "status": "test",
+            "author": "Florian Roth (Nextron Systems), Markus Neis, Jonhnathan Ribeiro, Daniil Yugoslavskiy, Anton Kutepov, oscd.community",
+            "description": "Detects suspicious powershell process starts with base64 encoded commands (e.g. Emotet)",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/process_creation/proc_creation_win_powershell_base64_encoded_cmd.yml",
+            "log_source": "process_creation",
+            "techniques": [
+              "T1059.001"
+            ],
+            "rule": "title: Suspicious Encoded PowerShell Command Line\nid: ca2092a1-c273-4878-9b4b-0d60115bf5ea\nstatus: test\ndescription: Detects suspicious powershell process starts with base64 encoded commands (e.g. Emotet)\nreferences:\n    - https://app.any.run/tasks/6217d77d-3189-4db2-a957-8ab239f3e01e\nauthor: Florian Roth (Nextron Systems), Markus Neis, Jonhnathan Ribeiro, Daniil Yugoslavskiy, Anton Kutepov, oscd.community\ndate: 2018-09-03\nmodified: 2023-04-06\ntags:\n    - attack.execution\n    - attack.t1059.001\nlogsource:\n    category: process_creation\n    product: windows\ndetection:\n    selection_img:\n        - Image|endswith:\n              - '\\powershell.exe'\n              - '\\pwsh.exe'\n        - OriginalFileName:\n              - 'PowerShell.EXE'\n              - 'pwsh.dll'\n    selection_cli_enc:\n        CommandLine|contains: ' -e' # covers -en and -enc\n    selection_cli_content:\n        CommandLine|contains:\n            - ' JAB'\n            - ' SUVYI'\n            - ' SQBFAFgA'\n            - ' aQBlAHgA'\n            - ' aWV4I'\n            - ' IAA'\n            - ' IAB'\n            - ' UwB'\n            - ' cwB'\n    selection_standalone:\n        CommandLine|contains:\n            - '.exe -ENCOD '\n            - ' BA^J e-' # Reversed\n    filter_optional_remote_signed:\n        CommandLine|contains: ' -ExecutionPolicy remotesigned '\n    condition: selection_img and (all of selection_cli_* or selection_standalone) and not 1 of filter_optional_*\nlevel: high\n",
+            "events": 1,
+            "example": "Process created: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe (started by C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe); command line: powershell.exe -NoProfile -EncodedCommand JABzAD0AJwBoAGUAbABsAG8AJwA7ACAAVwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAkAHMA"
+          },
+          {
+            "id": "b9d9cc83-380b-4ba3-8d8f-60c0e7e2930c",
+            "title": "Suspicious PowerShell Encoded Command Patterns",
+            "level": "high",
+            "status": "test",
+            "author": "Florian Roth (Nextron Systems)",
+            "description": "Detects PowerShell command line patterns in combincation with encoded commands that often appear in malware infection chains",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/process_creation/proc_creation_win_powershell_base64_encoded_cmd_patterns.yml",
+            "log_source": "process_creation",
+            "techniques": [
+              "T1059.001"
+            ],
+            "rule": "title: Suspicious PowerShell Encoded Command Patterns\nid: b9d9cc83-380b-4ba3-8d8f-60c0e7e2930c\nstatus: test\ndescription: Detects PowerShell command line patterns in combincation with encoded commands that often appear in malware infection chains\nreferences:\n    - https://app.any.run/tasks/b9040c63-c140-479b-ad59-f1bb56ce7a97/\nauthor: Florian Roth (Nextron Systems)\ndate: 2022-05-24\nmodified: 2023-01-05\ntags:\n    - attack.execution\n    - attack.t1059.001\nlogsource:\n    category: process_creation\n    product: windows\ndetection:\n    selection_img:\n        - Image|endswith:\n              - '\\powershell.exe'\n              - '\\pwsh.exe'\n        - OriginalFileName:\n              - 'PowerShell.Exe'\n              - 'pwsh.dll'\n    selection_flags:\n        CommandLine|contains:\n            - ' -e '\n            - ' -en '\n            - ' -enc '\n            - ' -enco'\n    selection_encoded:\n        CommandLine|contains:\n            - ' JAB'\n            - ' SUVYI'\n            - ' SQBFAFgA'\n            - ' aWV4I'\n            - ' IAB'\n            - ' PAA'\n            - ' aQBlAHgA'\n    filter_gcworker:\n        ParentImage|contains:\n            - 'C:\\Packages\\Plugins\\Microsoft.GuestConfiguration.ConfigurationforWindows\\'\n            - '\\gc_worker.exe'\n    condition: all of selection_* and not 1 of filter_*\nfalsepositives:\n    - Other tools that work with encoded scripts in the command line instead of script files\nlevel: high\n",
+            "events": 1,
+            "example": "Process created: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe (started by C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe); command line: powershell.exe -NoProfile -EncodedCommand JABzAD0AJwBoAGUAbABsAG8AJwA7ACAAVwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAkAHMA"
+          },
+          {
+            "id": "fb843269-508c-4b76-8b8d-88679db22ce7",
+            "title": "Suspicious Execution of Powershell with Base64",
+            "level": "medium",
+            "status": "test",
+            "author": "frack113",
+            "description": "Commandline to launch powershell with a base64 payload",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/process_creation/proc_creation_win_powershell_encode.yml",
+            "log_source": "process_creation",
+            "techniques": [
+              "T1059.001"
+            ],
+            "rule": "title: Suspicious Execution of Powershell with Base64\nid: fb843269-508c-4b76-8b8d-88679db22ce7\nstatus: test\ndescription: Commandline to launch powershell with a base64 payload\nreferences:\n    - https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1059.001/T1059.001.md#atomic-test-20---powershell-invoke-known-malicious-cmdlets\n    - https://unit42.paloaltonetworks.com/unit42-pulling-back-the-curtains-on-encodedcommand-powershell-attacks/\n    - https://mikefrobbins.com/2017/06/15/simple-obfuscation-with-powershell-using-base64-encoding/\nauthor: frack113\ndate: 2022-01-02\nmodified: 2023-01-05\ntags:\n    - attack.execution\n    - attack.t1059.001\nlogsource:\n    category: process_creation\n    product: windows\ndetection:\n    selection:\n        Image|endswith:\n            - \\powershell.exe\n            - \\pwsh.exe\n        CommandLine|contains:\n            - ' -e '\n            - ' -en '\n            - ' -enc '\n            - ' -enco'\n            - ' -ec '\n    filter_encoding:\n        CommandLine|contains: ' -Encoding '\n    filter_azure:\n        ParentImage|contains:\n            - 'C:\\Packages\\Plugins\\Microsoft.GuestConfiguration.ConfigurationforWindows\\'\n            - '\\gc_worker.exe'\n    condition: selection and not 1 of filter_*\nfalsepositives:\n    - Unknown\nlevel: medium\n",
+            "events": 1,
+            "example": "Process created: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe (started by C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe); command line: powershell.exe -NoProfile -EncodedCommand JABzAD0AJwBoAGUAbABsAG8AJwA7ACAAVwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAkAHMA"
+          }
+        ],
+        "gaps": []
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": false,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": []
+      }
+    ],
+    "summaries": [
+      {
+        "phase": "before",
+        "ran": 4,
+        "with_matches": 2,
+        "unalerted": 3,
+        "unalerted_with_matches": 1,
+        "distinct_rules": 5,
+        "alerted": 1,
+        "timed": 1,
+        "median_seconds": 2,
+        "caught_by": [
+          {
+            "source": "defender_av",
+            "label": "Microsoft Defender Antivirus",
+            "tests": 1
+          }
+        ]
+      }
+    ]
+  },
+  [id("r", 5)]: {
+    "executions": [
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 1,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "57b649ef-ff42-4fb0-8bf6-62da243a1708",
+            "title": "Windows Defender Threat Detected",
+            "level": "high",
+            "status": "stable",
+            "author": "Ján Trenčanský",
+            "description": "Detects actions taken by Windows Defender malware detection engines",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/builtin/windefend/win_defender_threat.yml",
+            "log_source": "windefend",
+            "techniques": [
+              "T1059"
+            ],
+            "rule": "title: Windows Defender Threat Detected\nid: 57b649ef-ff42-4fb0-8bf6-62da243a1708\nstatus: stable\ndescription: Detects actions taken by Windows Defender malware detection engines\nreferences:\n    - https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus\nauthor: Ján Trenčanský\ndate: 2020-07-28\ntags:\n    - attack.execution\n    - attack.t1059\nlogsource:\n    product: windows\n    service: windefend\ndetection:\n    selection:\n        EventID:\n            - 1006 # The antimalware engine found malware or other potentially unwanted software.\n            - 1015 # The antimalware platform detected suspicious behavior.\n            - 1116 # The antimalware platform detected malware or other potentially unwanted software.\n            - 1117 # he antimalware platform performed an action to protect your system from malware or other potentially unwanted software.\n    condition: selection\nfalsepositives:\n    - Unlikely\nlevel: high\n",
+            "events": 1,
+            "example": "Microsoft Defender Antivirus has detected malware or other potentially unwanted software."
+          }
+        ],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ],
+        "alert": {
+          "source": "defender_av",
+          "label": "Microsoft Defender Antivirus",
+          "event_id": 1116,
+          "at": "2026-12-07T08:00:18Z",
+          "seconds": 3
+        }
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ],
+        "alert": {
+          "source": "windows",
+          "label": "Windows (access denied)",
+          "note": "Windows refused the operation. That stops the attack but raises no alert, so there is no time to alert."
+        }
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 1,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "57b649ef-ff42-4fb0-8bf6-62da243a1708",
+            "title": "Windows Defender Threat Detected",
+            "level": "high",
+            "status": "stable",
+            "author": "Ján Trenčanský",
+            "description": "Detects actions taken by Windows Defender malware detection engines",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/builtin/windefend/win_defender_threat.yml",
+            "log_source": "windefend",
+            "techniques": [
+              "T1059"
+            ],
+            "rule": "title: Windows Defender Threat Detected\nid: 57b649ef-ff42-4fb0-8bf6-62da243a1708\nstatus: stable\ndescription: Detects actions taken by Windows Defender malware detection engines\nreferences:\n    - https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus\nauthor: Ján Trenčanský\ndate: 2020-07-28\ntags:\n    - attack.execution\n    - attack.t1059\nlogsource:\n    product: windows\n    service: windefend\ndetection:\n    selection:\n        EventID:\n            - 1006 # The antimalware engine found malware or other potentially unwanted software.\n            - 1015 # The antimalware platform detected suspicious behavior.\n            - 1116 # The antimalware platform detected malware or other potentially unwanted software.\n            - 1117 # he antimalware platform performed an action to protect your system from malware or other potentially unwanted software.\n    condition: selection\nfalsepositives:\n    - Unlikely\nlevel: high\n",
+            "events": 1,
+            "example": "Microsoft Defender Antivirus has detected malware or other potentially unwanted software."
+          }
+        ],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ],
+        "alert": {
+          "source": "defender_av",
+          "label": "Microsoft Defender Antivirus",
+          "event_id": 1116,
+          "at": "2026-12-07T08:10:17Z",
+          "seconds": 2
+        }
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 1,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "57b649ef-ff42-4fb0-8bf6-62da243a1708",
+            "title": "Windows Defender Threat Detected",
+            "level": "high",
+            "status": "stable",
+            "author": "Ján Trenčanský",
+            "description": "Detects actions taken by Windows Defender malware detection engines",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/builtin/windefend/win_defender_threat.yml",
+            "log_source": "windefend",
+            "techniques": [
+              "T1059"
+            ],
+            "rule": "title: Windows Defender Threat Detected\nid: 57b649ef-ff42-4fb0-8bf6-62da243a1708\nstatus: stable\ndescription: Detects actions taken by Windows Defender malware detection engines\nreferences:\n    - https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus\nauthor: Ján Trenčanský\ndate: 2020-07-28\ntags:\n    - attack.execution\n    - attack.t1059\nlogsource:\n    product: windows\n    service: windefend\ndetection:\n    selection:\n        EventID:\n            - 1006 # The antimalware engine found malware or other potentially unwanted software.\n            - 1015 # The antimalware platform detected suspicious behavior.\n            - 1116 # The antimalware platform detected malware or other potentially unwanted software.\n            - 1117 # he antimalware platform performed an action to protect your system from malware or other potentially unwanted software.\n    condition: selection\nfalsepositives:\n    - Unlikely\nlevel: high\n",
+            "events": 1,
+            "example": "Microsoft Defender Antivirus has detected malware or other potentially unwanted software."
+          }
+        ],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ],
+        "alert": {
+          "source": "defender_behavior",
+          "label": "Defender behaviour monitoring",
+          "event_id": 1015,
+          "at": "2026-12-07T08:10:29Z",
+          "seconds": 4
+        }
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 3,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [
+          {
+            "id": "4fdc44df-bfe9-4fcc-b041-68f5a2d3031c",
+            "title": "Powershell LocalAccount Manipulation",
+            "level": "medium",
+            "status": "test",
+            "author": "frack113",
+            "description": "Adversaries may manipulate accounts to maintain access to victim systems.\nAccount manipulation may consist of any action that preserves adversary access to a compromised account, such as modifying credentials or permission groups",
+            "link": "https://github.com/SigmaHQ/sigma/blob/552f3fee420ef232a8e5790c4fae591847e32347/rules/windows/powershell/powershell_script/posh_ps_localuser.yml",
+            "log_source": "ps_script",
+            "techniques": [
+              "T1098"
+            ],
+            "rule": "title: Powershell LocalAccount Manipulation\nid: 4fdc44df-bfe9-4fcc-b041-68f5a2d3031c\nstatus: test\ndescription: |\n    Adversaries may manipulate accounts to maintain access to victim systems.\n    Account manipulation may consist of any action that preserves adversary access to a compromised account, such as modifying credentials or permission groups\nreferences:\n    - https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1098/T1098.md#atomic-test-1---admin-account-manipulate\n    - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/?view=powershell-5.1\nauthor: frack113\ndate: 2021-12-28\ntags:\n    - attack.privilege-escalation\n    - attack.persistence\n    - attack.t1098\nlogsource:\n    product: windows\n    category: ps_script\n    definition: 'Requirements: Script Block Logging must be enabled'\ndetection:\n    selection:\n        ScriptBlockText|contains:\n            - 'Disable-LocalUser'\n            - 'Enable-LocalUser'\n            - 'Get-LocalUser'\n            - 'Set-LocalUser'\n            - 'New-LocalUser'\n            - 'Rename-LocalUser'\n            - 'Remove-LocalUser'\n    condition: selection\nfalsepositives:\n    - Legitimate administrative script\nlevel: medium\n",
+            "events": 1,
+            "example": "Creating Scriptblock text (1 of 1):\r\nGet-LocalUser | Select-Object Name, Enabled, LastLogon"
+          }
+        ],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          }
+        ]
+      },
+      {
+        "ran": true,
+        "process_events": 0,
+        "script_block_events": 0,
+        "defender_events": 0,
+        "command_lines": false,
+        "truncated": false,
+        "matches": [],
+        "gaps": [
+          {
+            "log_source": "process_creation",
+            "control": "CD-AUD-001",
+            "detail": "Windows recorded no process-creation events (Security 4688) for this test, so the process-creation rules had nothing to check. Turn on process-creation auditing.",
+            "rules": 1038
+          },
+          {
+            "log_source": "ps_script",
+            "control": "CD-LOG-001",
+            "detail": "No PowerShell script blocks (event 4104) were recorded, so the script-block rules had nothing to check. Without script block logging Windows records only some blocks it thinks are suspicious.",
+            "rules": 139
+          }
+        ]
+      }
+    ],
+    "summaries": [
+      {
+        "phase": "before",
+        "ran": 5,
+        "with_matches": 1,
+        "unalerted": 4,
+        "unalerted_with_matches": 0,
+        "distinct_rules": 1,
+        "alerted": 1,
+        "timed": 1,
+        "median_seconds": 3,
+        "caught_by": [
+          {
+            "source": "defender_av",
+            "label": "Microsoft Defender Antivirus",
+            "tests": 1
+          }
+        ]
+      },
+      {
+        "phase": "after",
+        "ran": 5,
+        "with_matches": 3,
+        "unalerted": 2,
+        "unalerted_with_matches": 1,
+        "distinct_rules": 2,
+        "alerted": 3,
+        "timed": 2,
+        "median_seconds": 3,
+        "caught_by": [
+          {
+            "source": "defender_av",
+            "label": "Microsoft Defender Antivirus",
+            "tests": 1
+          },
+          {
+            "source": "defender_behavior",
+            "label": "Defender behaviour monitoring",
+            "tests": 1
+          },
+          {
+            "source": "windows",
+            "label": "Windows (access denied)",
+            "tests": 1
+          }
+        ]
+      }
+    ]
+  },
+};
+
+/** The detections report for a demo run: the replayed fixture, or, for a run with no recorded events, an honest empty one. */
+export function demoDetections(run: EmulationRun): DemoDetections {
+  const fx = replayed[run.id];
+  const executions = run.executions.map((e, index) => {
+    const r = fx?.executions[index];
+    return {
+      index,
+      test_guid: e.test_guid,
+      technique_id: e.technique_id,
+      test_name: e.test_name,
+      outcome: e.outcome,
+      phase: e.phase ?? ("before" as const),
+      ...(r ?? { ran: false, process_events: 0, script_block_events: 0, defender_events: 0, command_lines: false, truncated: false, matches: [], gaps: [] }),
+    };
+  });
+  const empty = (phase: "before" | "after") => ({ phase, ran: 0, with_matches: 0, unalerted: 0, unalerted_with_matches: 0, distinct_rules: 0, alerted: 0, timed: 0, caught_by: [] });
+  return { run_id: run.id, rule_set: detectionRuleSet, executions, summaries: fx?.summaries ?? [empty("before")] };
+}

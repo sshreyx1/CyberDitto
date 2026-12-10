@@ -928,3 +928,101 @@ export const api = {
   passkeyLoginFinish: (credential: PasskeyCredentialJSON) =>
     request<LoginResult>("/api/v1/auth/passkey/finish", { method: "POST", body: JSON.stringify({ credential }) }),
 };
+
+// ---- Detection rules replayed on a run's evidence (docs/adr/0024) ----------
+
+export type DetectionLogSource = "process_creation" | "ps_script" | "windefend";
+
+/** The pinned SigmaHQ rule set, with what could and could not be checked. */
+export interface DetectionRuleSet {
+  source: string;
+  repository: string;
+  release: string;
+  commit: string;
+  license: string;
+  license_url: string;
+  loaded: number;
+  by_source: Partial<Record<DetectionLogSource, number>>;
+  skipped: number;
+  skipped_reasons: Record<string, number>;
+  /** Process-creation rules that need fields only Sysmon records. */
+  need_sysmon: number;
+  /** Set when the pinned file failed verification: nothing was checked. */
+  error?: string;
+}
+
+/** A public rule that fires on a test's recorded events. Author and link travel with it (Detection Rule License). */
+export interface DetectionMatch {
+  id: string;
+  title: string;
+  level: string;
+  status: string;
+  author: string;
+  description: string;
+  link: string;
+  log_source: DetectionLogSource;
+  techniques: string[];
+  /** The rule as its author published it. */
+  rule: string;
+  events: number;
+  example: string;
+}
+
+/** Evidence the rules needed that the twin didn't record. */
+export interface DetectionGap {
+  log_source: DetectionLogSource;
+  control: string;
+  detail: string;
+  rules: number;
+}
+
+/** The first alert for a blocked or detected test. */
+export interface DetectionAlert {
+  source: string;
+  label: string;
+  event_id?: number;
+  at?: string;
+  /** Seconds from the test's start to the alert; absent when it can't be measured. */
+  seconds?: number;
+  note?: string;
+}
+
+export interface ExecutionDetections {
+  index: number;
+  test_guid: string;
+  technique_id: string;
+  test_name: string;
+  outcome: Outcome;
+  phase: "before" | "after";
+  ran: boolean;
+  process_events: number;
+  script_block_events: number;
+  defender_events: number;
+  command_lines: boolean;
+  truncated: boolean;
+  matches: DetectionMatch[];
+  gaps: DetectionGap[];
+  alert?: DetectionAlert;
+}
+
+export interface DetectionSummary {
+  phase: "before" | "after";
+  ran: number;
+  with_matches: number;
+  unalerted: number;
+  unalerted_with_matches: number;
+  distinct_rules: number;
+  alerted: number;
+  timed: number;
+  median_seconds?: number;
+  caught_by: { source: string; label: string; tests: number }[];
+}
+
+export interface RunDetections {
+  run_id: string;
+  rule_set: DetectionRuleSet;
+  executions: ExecutionDetections[];
+  summaries: DetectionSummary[];
+}
+
+export const getRunDetections = (runId: string) => request<RunDetections>(`/api/v1/runs/${runId}/detections`);

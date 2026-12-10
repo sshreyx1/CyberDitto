@@ -27,6 +27,7 @@ import { EfficacyPanel } from "@/components/efficacy-panel";
 import { DetectionHint } from "@/components/detection-hint";
 import { RunFixPlan } from "@/components/run-fix-plan";
 import { NextTests } from "@/components/next-tests";
+import { RunDetections } from "@/components/run-detections";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -265,6 +266,7 @@ export default function RunDetailPage() {
           {run.verify_fixes && run.executions.some((e) => e.phase === "after") && (
             <EfficacyPanel executions={run.executions.filter((e) => e.phase === "after")} title="After the fixes: the same attacks again" />
           )}
+          <RunDetections run={run} />
           <RunConsole run={run} />
 
           <Panel aria-labelledby="tests-h">
