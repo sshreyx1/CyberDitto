@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ClipboardCheck, FileCode, GitCompareArrows, History, Layers, MonitorSmartphone, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Check, ClipboardCheck, FileCode, GitCompareArrows, History, Layers, MonitorSmartphone, Pencil, Trash2, Upload, X } from "lucide-react";
 import {
   Badge,
   Button,
@@ -15,6 +15,8 @@ import {
   DialogHeader,
   EmptyState,
   ErrorNotice,
+  IconButton,
+  Input,
   Panel,
   PanelHeader,
   Skeleton,
@@ -168,7 +170,7 @@ export default function AssetDetailPage() {
   return (
     <Page>
       <PageHeader
-        title={asset ? asset.name : error ? "Asset" : <Skeleton className="h-6 w-48" />}
+        title={asset ? <MachineName asset={asset} onRenamed={setAsset} /> : error ? "Asset" : <Skeleton className="h-6 w-48" />}
         description={<IdText label="asset" id={id} full />}
         actions={uploadButton}
       />
@@ -350,5 +352,76 @@ export default function AssetDetailPage() {
         </Panel>
       </div>
     </Page>
+  );
+}
+
+/**
+ * The machine's name, with a pencil to rename it in place. A machine "Scan
+ * this PC" made takes the computer's name from its first scan; this is for
+ * anything clearer ("Finance laptop").
+ */
+function MachineName({ asset, onRenamed }: { asset: Asset; onRenamed: (a: Asset) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(asset.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function start() {
+    setValue(asset.name);
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    const name = value.trim();
+    if (!name || name === asset.name) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const a = await api.renameAsset(asset.id, name);
+      onRenamed(a);
+      setEditing(false);
+      toast.success(`Renamed to ${a.name}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail || err.message : "Could not rename the machine.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <span className="group inline-flex items-center gap-1.5">
+        <span className="break-all">{asset.name}</span>
+        <IconButton size="sm" aria-label="Rename this machine" title="Rename" onClick={start} className="text-subtle opacity-70 group-hover:opacity-100">
+          <Pencil />
+        </IconButton>
+      </span>
+    );
+  }
+  return (
+    <form onSubmit={save} className="flex flex-wrap items-center gap-1.5 text-base font-normal">
+      <Input
+        autoFocus
+        aria-label="Machine name"
+        value={value}
+        maxLength={200}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        className="h-9 w-[min(22rem,70vw)] text-lg font-semibold"
+        aria-invalid={error ? true : undefined}
+      />
+      <IconButton type="submit" aria-label="Save name" title="Save" disabled={saving}>
+        <Check />
+      </IconButton>
+      <IconButton type="button" aria-label="Cancel renaming" title="Cancel" onClick={() => setEditing(false)} disabled={saving}>
+        <X />
+      </IconButton>
+      {error && <p role="alert" className="basis-full text-sm text-danger">{error}</p>}
+    </form>
   );
 }

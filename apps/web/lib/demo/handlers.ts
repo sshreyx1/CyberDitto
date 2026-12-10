@@ -233,6 +233,14 @@ async function route(request: Request): Promise<Response> {
       if (seg.length === 1) return json({ assets: s.assets });
       const asset = s.assets.find((a) => a.id === seg[1]);
       if (!asset) return problem(404, "Not Found");
+      if (seg.length === 2 && method === "PATCH") {
+        const { name } = await readJson<{ name?: string }>(request);
+        if (!name?.trim() || name.trim().length > 200) return problem(400, "invalid asset name", "Give the machine a name of 1 to 200 characters.");
+        asset.name = name.trim();
+        asset.updated_at = new Date().toISOString();
+        saveDemoState();
+        return json(asset);
+      }
       if (seg.length === 2 && method === "DELETE") {
         const snaps = new Set((s.snapshots[asset.id] ?? []).map((x) => x.id));
         if (s.twins.some((t) => snaps.has(t.snapshot_id) && t.state !== "destroyed")) {

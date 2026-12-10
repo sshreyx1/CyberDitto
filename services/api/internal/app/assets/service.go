@@ -93,6 +93,49 @@ func (s *Service) GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) (a
 	return s.repo.GetSnapshot(ctx, workspaceID, id)
 }
 
+// DefaultThisPCName is what "Scan this PC" calls a new machine until its
+// first scan says what the computer is called.
+const DefaultThisPCName = "This PC"
+
+// Rename gives a machine a new name.
+func (s *Service) Rename(ctx context.Context, actorID, workspaceID, id uuid.UUID, name string) (asset.Asset, error) {
+	name, err := asset.ValidateName(name)
+	if err != nil {
+		return asset.Asset{}, err
+	}
+	before, err := s.repo.GetAsset(ctx, workspaceID, id)
+	if err != nil {
+		return asset.Asset{}, err
+	}
+	a, _, err := s.repo.RenameAsset(ctx, workspaceID, id, name, "")
+	if err != nil {
+		return asset.Asset{}, err
+	}
+	if before.Name != a.Name {
+		if _, err := s.audit.Record(ctx, workspaceID, &actorID, "asset.rename", "asset", id.String(),
+			map[string]any{"from": before.Name, "to": a.Name}); err != nil {
+			return asset.Asset{}, err
+		}
+	}
+	return a, nil
+}
+
+// NameFromScan renames a machine still called DefaultThisPCName after the
+// computer name in its snapshot. A name someone chose is never replaced.
+func (s *Service) NameFromScan(ctx context.Context, actorID, workspaceID, id uuid.UUID, hostname string) error {
+	name, err := asset.ValidateName(hostname)
+	if err != nil || name == DefaultThisPCName {
+		return nil
+	}
+	a, renamed, err := s.repo.RenameAsset(ctx, workspaceID, id, name, DefaultThisPCName)
+	if err != nil || !renamed {
+		return err
+	}
+	_, err = s.audit.Record(ctx, workspaceID, &actorID, "asset.rename", "asset", id.String(),
+		map[string]any{"from": DefaultThisPCName, "to": a.Name, "source": "scan"})
+	return err
+}
+
 // Delete removes a machine with its snapshots and assessments. It refuses
 // while any of its twins still exists (ports.ErrAssetHasTwins).
 func (s *Service) Delete(ctx context.Context, actorID, workspaceID, id uuid.UUID) error {

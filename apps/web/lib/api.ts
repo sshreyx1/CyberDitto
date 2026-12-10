@@ -617,6 +617,8 @@ export const api = {
     const qs = q.toString();
     return request<{ scans: ScanRequest[] }>(`/api/v1/scans${qs ? `?${qs}` : ""}`);
   },
+  renameAsset: (id: string, name: string) =>
+    request<Asset>(`/api/v1/assets/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteAsset: (id: string) => request<void>(`/api/v1/assets/${id}`, { method: "DELETE" }),
 
   /** The API's address as another machine on the network would use it. */

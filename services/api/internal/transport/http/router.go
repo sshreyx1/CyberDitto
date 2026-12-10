@@ -115,6 +115,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.Handle("POST /api/v1/assets", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.create)))
 	mux.Handle("GET /api/v1/assets", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.list)))
 	mux.Handle("GET /api/v1/assets/{id}", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.get)))
+	mux.Handle("PATCH /api/v1/assets/{id}", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.rename)))
 	mux.Handle("DELETE /api/v1/assets/{id}", requireCapability(iam.CapManageAssets)(http.HandlerFunc(as.delete)))
 	mux.Handle("POST /api/v1/assets/{id}/snapshots", requireCapability(iam.CapUploadSnapshots)(http.HandlerFunc(as.uploadSnapshot)))
 	mux.Handle("GET /api/v1/assets/{id}/snapshots", requireCapability(iam.CapViewAssets)(http.HandlerFunc(as.listSnapshots)))

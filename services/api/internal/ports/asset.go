@@ -26,6 +26,10 @@ type AssetRepository interface {
 	// DeleteAsset removes the asset with its snapshots and assessments.
 	// ErrAssetHasTwins while any of its twins is not destroyed.
 	DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error
+	// RenameAsset sets the asset's name. With onlyIfName set, the name is
+	// changed only while it is still exactly onlyIfName (renamed=false
+	// otherwise), so an automatic rename never overwrites a person's choice.
+	RenameAsset(ctx context.Context, workspaceID, id uuid.UUID, name, onlyIfName string) (a asset.Asset, renamed bool, err error)
 }
 
 // LocalScanner runs the collector on the API's own machine.

@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 	appassessments "github.com/sshreyx1/cyberditto/services/api/internal/app/assessments"
 	appassets "github.com/sshreyx1/cyberditto/services/api/internal/app/assets"
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/ports"
 )
 
@@ -114,6 +115,12 @@ func (s *Service) Complete(ctx context.Context, c ports.ScanClaim, owner string,
 	}
 	sid := snap.ID
 	res := ports.ScanResult{SnapshotID: &sid}
+	// A machine "Scan this PC" created is named after the computer.
+	if doc, err := asset.ParseDocument(data); err == nil {
+		if err := s.Assets.NameFromScan(ctx, c.RequestedBy, c.WorkspaceID, c.AssetID, doc.Hostname); err != nil {
+			s.log().Warn("naming the machine after its scan failed", "asset", c.AssetID, "error", err)
+		}
+	}
 	if s.Assessments != nil {
 		if a, err := s.Assessments.Run(ctx, c.RequestedBy, c.WorkspaceID, appassessments.Target{SnapshotID: &sid}); err != nil {
 			s.log().Warn("automatic assessment failed", "snapshot", sid, "error", err)

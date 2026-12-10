@@ -98,6 +98,22 @@ func (r *AssetRepo) GetSnapshot(ctx context.Context, workspaceID, id uuid.UUID) 
 	return s, nil
 }
 
+func (r *AssetRepo) RenameAsset(ctx context.Context, workspaceID, id uuid.UUID, name, onlyIfName string) (asset.Asset, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.assets[id]
+	if !ok || a.WorkspaceID != workspaceID {
+		return asset.Asset{}, false, ports.ErrNotFound
+	}
+	if onlyIfName != "" && a.Name != onlyIfName {
+		return a, false, nil
+	}
+	a.Name = name
+	a.UpdatedAt = time.Now().UTC()
+	r.assets[id] = a
+	return a, true, nil
+}
+
 func (r *AssetRepo) DeleteAsset(ctx context.Context, workspaceID, id uuid.UUID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

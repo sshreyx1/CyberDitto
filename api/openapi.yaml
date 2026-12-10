@@ -395,6 +395,38 @@ paths:
                 $ref: "#/components/schemas/Asset"
         "404":
           description: Not found (or belongs to another workspace).
+    patch:
+      operationId: renameAsset
+      summary: >
+        Rename an asset (requires assets:manage). A machine created by
+        "Scan this PC" is named after the computer by its first scan,
+        unless someone has renamed it already.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        "400":
+          description: Empty or too long a name.
+        "404":
+          description: Not found (or belongs to another workspace).
   /api/v1/assets/{id}/snapshots:
     post:
       operationId: postAssetSnapshot

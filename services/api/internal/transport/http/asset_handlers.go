@@ -82,6 +82,31 @@ func (h *assetHandlers) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type renameAssetRequest struct {
+	Name string `json:"name"`
+}
+
+func (h *assetHandlers) rename(w http.ResponseWriter, r *http.Request) {
+	ac := authFromContext(r.Context())
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req renameAssetRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid request body", err.Error())
+		return
+	}
+	a, err := h.svc.Rename(r.Context(), ac.User.ID, ac.Membership.WorkspaceID, id, req.Name)
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, assetResponse(a))
+}
+
 func writeAssetError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ports.ErrAssetHasTwins):
