@@ -29,9 +29,19 @@ if command -v minikube >/dev/null 2>&1; then MK=minikube; else MK="/c/Program Fi
 k() { "$MK" kubectl -- "$@"; }
 PF_PID="${TMPDIR:-/tmp}/cyberditto-port-forward.pid"
 PF_LOG="${TMPDIR:-/tmp}/cyberditto-port-forward.log"
+# kill_saved FILE NAME: stops the process whose PID FILE saved, but only if
+# it is still NAME. After a reboot the saved PID may belong to something
+# else entirely (once, this very script), so a bare kill is unsafe.
+kill_saved() {
+  local pid
+  [ -f "$1" ] || return 0
+  pid="$(cat "$1")"
+  if [ -n "$pid" ] && ps -p "$pid" 2>/dev/null | grep -qi -- "$2"; then kill "$pid" 2>/dev/null || true; fi
+  rm -f "$1"
+}
 stop_forward() {
-  for f in "$PF_PID" "$PF_PID.scan"; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done
-  return 0
+  kill_saved "$PF_PID" minikube
+  kill_saved "$PF_PID.scan" minikube
 }
 say() { printf '\n== %s\n' "$*"; }
 rand() { openssl rand -hex 24; }
@@ -87,7 +97,7 @@ on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return
 HELPER_PID="${TMPDIR:-/tmp}/cyberditto-scan-helper.pid"
 HELPER_LOG="${TMPDIR:-/tmp}/cyberditto-scan-helper.log"
 
-stop_helper() { [ -f "$HELPER_PID" ] && kill "$(cat "$HELPER_PID")" 2>/dev/null; rm -f "$HELPER_PID"; return 0; }
+stop_helper() { kill_saved "$HELPER_PID" scan-helper; }
 
 # "Scan this PC" with the API in the cluster: the helper runs here as you,
 # asks the API (over the loopback port-forward) for queued scans, and
