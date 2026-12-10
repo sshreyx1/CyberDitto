@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOGO, LOGO_CSS, LOOP_CSS, logoMark } from "./logo.mjs";
+import { LOGO, LOGO_CSS, logoMark } from "./logo.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -26,10 +26,10 @@ const glyphs = (key, x, y, size, attrs = "") =>
   `<path transform="translate(${x.toFixed(1)} ${y}) scale(${size / 1000})" d="${G[key].d}" ${attrs}/>`;
 const width = (key, size) => (G[key].width * size) / 1000;
 
-const STEPS = ["scan", "twin", "attack", "fix", "re-test"];
+// The loop, as the site, the sign-in page and the console name it.
+const STEPS = ["collect", "twin", "assess", "attack", "fix", "re-test"];
 const CYCLE = 6.4; // seconds for one pass along the step rail
 const RAIL_START = 2.5; // after the mark and wordmark have built in
-const DITTO_CYCLE = 9.6; // two builds of the mark's twin (4.8 s each)
 const RAIL_DRAW = 0.7; // share of the cycle the pulse takes to cross
 
 export function bannerSVG(theme) {
@@ -41,14 +41,18 @@ export function bannerSVG(theme) {
   const dittoX = X + width("cyber", WM) - 0.045 * WM;
 
   // The loop as a rail: a pulse crosses it and lights each step in turn.
-  const x0 = 322, x1 = 876, ry = 240;
+  // Each label is centred under its dot; the rail is inset so the first
+  // label starts at the wordmark's left edge and the last ends at the margin.
+  const label0 = width("01", 12) + 7 + width(STEPS[0], 14);
+  const labelN = width(String(STEPS.length).padStart(2, "0"), 12) + 7 + width(STEPS.at(-1), 14);
+  const x0 = X + label0 / 2, x1 = W - 8 - labelN / 2, ry = 240;
   const gap = (x1 - x0) / (STEPS.length - 1);
   let nodes = "", keys = "";
   STEPS.forEach((k, i) => {
     const cx = x0 + i * gap;
     const n = String(i + 1).padStart(2, "0");
     const lw = width(n, 12) + 7 + width(k, 14);
-    const lx = Math.min(Math.max(cx - lw / 2, x0 - 14), W - 8 - lw);
+    const lx = Math.min(Math.max(cx - lw / 2, X), W - 8 - lw);
     const label = (fill, nfill) => `${glyphs(n, lx, ry + 30, 12, `fill="${nfill}"`)}${glyphs(k, lx + width(n, 12) + 7, ry + 30, 14, `fill="${fill}"`)}`;
     const on = ((RAIL_DRAW * i) / (STEPS.length - 1)) * 100;
     keys += `@keyframes n${i} { 0%, ${on.toFixed(1)}% { opacity: 0; } ${(on + 3).toFixed(1)}%, 86% { opacity: 1; } 95%, 100% { opacity: 0; } }
@@ -58,29 +62,23 @@ export function bannerSVG(theme) {
   <g class="n${i}"><circle cx="${cx}" cy="${ry}" r="11" fill="${t.accent}" opacity=".18"/><circle cx="${cx}" cy="${ry}" r="5" fill="${t.accent}"/>${label(t.fg, t.accent)}</g>`;
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack your twin, not your production. Scan, twin, attack, fix, re-test.">
-<style>${LOGO_CSS}${LOOP_CSS}
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="CyberDitto: attack your twin, not your production. Collect, twin, assess, attack, fix, re-test.">
+<style>${LOGO_CSS}
   .wm-c { animation: rise .7s var(--ease) 1.3s both; }
   /* "Ditto" is the twin, so it is built like one: its outline is traced,
-     it fills, and every two builds of the mark it is erased and rebuilt. */
-  .wm-d .fill { fill: ${t.fg}; fill-opacity: 0; animation: twinfill ${DITTO_CYCLE}s ease 1.55s infinite; }
-  .wm-d .edge { fill: none; stroke: ${t.fg}; stroke-dasharray: 1; stroke-dashoffset: 1; animation: twintrace ${DITTO_CYCLE}s cubic-bezier(.45,0,.25,1) 1.55s infinite; }
-  @keyframes twintrace {
-    0% { stroke-dashoffset: 1; stroke-opacity: 1; }
-    14% { stroke-dashoffset: 0; stroke-opacity: 1; }
-    22%, 86% { stroke-dashoffset: 0; stroke-opacity: 0; }
-    90% { stroke-dashoffset: 0; stroke-opacity: 1; }
-    100% { stroke-dashoffset: -1; stroke-opacity: 1; }
-  }
-  @keyframes twinfill { 0%, 13% { fill-opacity: 0; } 21%, 86% { fill-opacity: 1; } 90%, 100% { fill-opacity: 0; } }
+     then it fills, once, as in the brand study (docs/brand/logo-cube-twin.html). */
+  .wm-d .fill { fill: ${t.fg}; fill-opacity: 0; animation: twinfill .6s ease 2.6s both; }
+  .wm-d .edge { fill: none; stroke: ${t.fg}; stroke-dasharray: 1; stroke-dashoffset: 1; animation: twintrace 1.6s cubic-bezier(.45,0,.25,1) 1.55s both; }
+  @keyframes twintrace { 0% { stroke-dashoffset: 1; stroke-opacity: 1; } 65% { stroke-dashoffset: 0; stroke-opacity: 1; } 100% { stroke-dashoffset: 0; stroke-opacity: 0; } }
+  @keyframes twinfill { to { fill-opacity: 1; } }
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
   .tag { animation: rise .7s var(--ease) 1.9s both; }
   .rail { animation: fade .6s ease 2.2s both; }
   .pulse { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pulse ${CYCLE}s cubic-bezier(.45,0,.25,1) ${RAIL_START}s infinite; }
   @keyframes pulse { 0% { stroke-dashoffset: 1; opacity: 1; } ${RAIL_DRAW * 100}% { stroke-dashoffset: 0; opacity: 1; } 86% { stroke-dashoffset: 0; opacity: 1; } 95%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-  ${keys}@media (prefers-reduced-motion: reduce) { .wm-d .fill { animation: none; fill-opacity: 1; } .wm-d .edge { animation: none; stroke-opacity: 0; } .n0, .n1, .n2, .n3, .n4 { opacity: 1; } .pulse { stroke-dashoffset: 0; } }
+  ${keys}@media (prefers-reduced-motion: reduce) { .wm-d .fill { animation: none; fill-opacity: 1; } .wm-d .edge { animation: none; stroke-opacity: 0; } ${STEPS.map((_, i) => `.n${i}`).join(", ")} { opacity: 1; } .pulse { stroke-dashoffset: 0; } }
 </style>
-<svg x="34" y="36" width="228" height="228" viewBox="0 0 64 64" overflow="visible">${logoMark(pal, { uid: theme, animate: true, loop: true })}</svg>
+<svg x="34" y="36" width="228" height="228" viewBox="0 0 64 64" overflow="visible">${logoMark(pal, { uid: theme, animate: true })}</svg>
 <g class="wm-c">${glyphs("cyber", X, 140, WM, `fill="${t.fg}"`)}</g>
 <g class="wm-d" transform="translate(${dittoX.toFixed(1)} 140) scale(${WM / 1000})" stroke-width="${(1.4 / (WM / 1000)).toFixed(1)}" stroke-linejoin="round">
   <path class="fill" d="${G.ditto.d}"/>

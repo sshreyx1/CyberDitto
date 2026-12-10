@@ -27,7 +27,7 @@ RUNS = {
     "ditto": ("Ditto", 800, -0.045),
     "tagline": ("Attack your twin, not your production.", 600, -0.03),
 }
-MONO_RUNS = {t.lower(): (t, 500, 0.08) for t in ["SCAN", "TWIN", "ATTACK", "FIX", "RE-TEST", "01", "02", "03", "04", "05"]}
+MONO_RUNS = {t.lower(): (t, 500, 0.08) for t in ["COLLECT", "TWIN", "ASSESS", "ATTACK", "FIX", "RE-TEST", "01", "02", "03", "04", "05", "06"]}
 
 
 def run(font, text, tracking):

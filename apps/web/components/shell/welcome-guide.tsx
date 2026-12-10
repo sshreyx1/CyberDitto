@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Crosshair, Laptop, Layers, MessagesSquare, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, ClipboardCheck, Crosshair, Laptop, Layers, MessagesSquare, RotateCcw, Wrench } from "lucide-react";
 import { Button, cn, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@cyberditto/ui";
 import { api } from "@/lib/api";
 import { isDemoMode } from "@/lib/demo/mode";
@@ -20,31 +20,41 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    icon: <LogoMark motion="loop" className="size-14" />,
+    icon: <LogoMark motion="intro" className="size-14" />,
     title: "Welcome to CyberDitto",
-    body: "CyberDitto copies a Windows machine's security settings into a sealed virtual machine, its twin, attacks the twin, and tells you which fixes actually stop those attacks. Four steps, about ten minutes.",
+    body: "CyberDitto copies a Windows machine's security settings into a sealed virtual machine, its twin, attacks the twin, and tells you which fixes actually stop those attacks. Six steps, about ten minutes.",
   },
   {
     icon: <Laptop className="size-10 text-accent" />,
-    title: "1 · Scan a machine",
+    title: "1 · Collect: scan a machine",
     body: "Start with the PC you're on. One command in PowerShell reads its security settings (nothing is changed, no files or browsing are read) and sends them here. Other machines work the same way.",
   },
   {
     icon: <Layers className="size-10 text-accent" />,
-    title: "2 · Build its twin",
+    title: "2 · Twin: build its copy",
     body: "From the scan, CyberDitto builds a disposable Windows VM with the same settings, on a network that reaches nothing. Every attack runs there, never on the real machine.",
   },
   {
-    icon: <Crosshair className="size-10 text-accent" />,
-    title: "3 · Attack it and prove the fixes",
-    body: "Pick attack scenarios (real MITRE ATT&CK techniques) and approve the run. Each attack is judged blocked, detected, logged or missed, the fixes are applied in the twin, and the same attacks run again.",
+    icon: <ClipboardCheck className="size-10 text-accent" />,
+    title: "3 · Assess: see what's weak",
+    body: "Each setting is checked against a hardening baseline and explained in plain words. Anything CyberDitto couldn't read is shown as unknown, never as a pass.",
   },
   {
-    icon: <ShieldCheck className="size-10 text-accent" />,
-    title: "4 · Fix the real machine",
+    icon: <Crosshair className="size-10 text-accent" />,
+    title: "4 · Attack the twin",
+    body: "Pick attack scenarios (real MITRE ATT&CK techniques) and approve the run. Each attack is judged blocked, detected, logged or missed from the twin's own logs.",
+  },
+  {
+    icon: <Wrench className="size-10 text-accent" />,
+    title: "5 · Fix: in the twin first",
+    body: "The weaknesses the attacks used are ranked, and their fixes are applied inside the twin. Nothing changes on the real machine yet.",
+  },
+  {
+    icon: <RotateCcw className="size-10 text-accent" />,
+    title: "6 · Re-test, then fix the real machine",
     body: (
       <>
-        Download one reviewed PowerShell script with only the fixes the twin proved, each with an undo. Stuck at any point? Ask{" "}
+        The same attacks run again on the fixed twin. Then download one reviewed PowerShell script with only the fixes that proved themselves, each with an undo. Stuck at any point? Ask{" "}
         <span className="inline-flex items-center gap-1 text-fg">
           <MessagesSquare className="size-3.5" aria-hidden />
           Ditto

@@ -60,8 +60,9 @@ function Step({
 const READY: Twin["state"][] = ["ready", "running", "stopped"];
 
 /**
- * The whole job, start to finish, as five steps that tick themselves off:
- * scan → copy → check → attack and prove the fixes → fix the real machine.
+ * The whole job as the six stages the site and README name (Collect, Twin,
+ * Assess, Attack, Fix, Re-test), ticking themselves off. One attack run with
+ * "verify fixes" covers the last three: attack, fix in the twin, attack again.
  */
 export function Journey({
   assessments,
@@ -91,8 +92,10 @@ export function Journey({
   const s1: StepState = latest ? "done" : "current";
   const s2: StepState = ready ? "done" : inProgress ? "working" : latest ? "current" : "waiting";
   const s3: StepState = latest ? "done" : "waiting";
-  const s4: StepState = verified ? "done" : verifying ? "working" : ready ? "current" : "waiting";
-  const s5: StepState = verified ? "current" : "waiting";
+  const attacked = runs.some((r) => r.status === "completed");
+  const s4: StepState = attacked || verified ? "done" : verifying ? "working" : ready ? "current" : "waiting";
+  const s5: StepState = verified ? "done" : verifying ? "working" : "waiting";
+  const s6: StepState = verified ? "current" : verifying ? "working" : "waiting";
 
   async function buildTwin() {
     if (!latest) return;
@@ -117,13 +120,13 @@ export function Journey({
           <h2 id="journey-h" className="font-display text-xl font-semibold tracking-tight text-fg">
             Make this machine harder to attack
           </h2>
-          <p className="mt-0.5 text-sm text-subtle">Five steps. Attacks only ever run on a sealed copy, never on the real machine.</p>
+          <p className="mt-0.5 text-sm text-subtle">Six steps. Attacks only ever run on a sealed copy, never on the real machine.</p>
         </div>
       </div>
       <ol>
         <Step
           n={1}
-          title="Scan the machine"
+          title="Collect: scan the machine"
           state={s1}
           summary={
             latest ? (
@@ -137,7 +140,7 @@ export function Journey({
         </Step>
         <Step
           n={2}
-          title="Build its twin"
+          title="Twin: build its copy"
           state={s2}
           summary={
             ready ? (
@@ -168,7 +171,7 @@ export function Journey({
         </Step>
         <Step
           n={3}
-          title="See what's weak"
+          title="Assess: see what's weak"
           state={s3}
           summary={
             latest ? (
@@ -203,35 +206,25 @@ export function Journey({
         </Step>
         <Step
           n={4}
-          title="Attack the twin and prove the fixes work"
+          title="Attack the twin"
           state={s4}
           summary={
-            verified?.verification ? (
-              <>
-                Score in the twin went from{" "}
-                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_before)}</span> to{" "}
-                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_after)}</span> after the fixes;{" "}
-                {verified.verification.tests.filter((t) => t.improved).length} attacks that got through before were stopped or caught.
-              </>
-            ) : verifying ? (
-              "Running: attacks, then the fixes, then the same attacks again."
+            verifying && !attacked ? (
+              "Running real attacker techniques inside the twin."
+            ) : attacked || verified ? (
+              "Attacked. Each technique was judged blocked, detected, logged or missed from the twin's own logs."
             ) : (
-              "Real attacker techniques run in the twin, the fixes are applied there, and the same attacks run again to show the difference."
+              "Real MITRE ATT&CK techniques run inside the twin, never on the real machine."
             )
           }
         >
-          {verified ? (
-            <Button asChild size="sm" variant="ghost">
-              <Link href={`/emulation/runs/${verified.id}`}>
-                Before and after <ArrowRight aria-hidden />
-              </Link>
-            </Button>
-          ) : verifying ? (
+          {verifying ? (
             <Button asChild size="sm">
               <Link href={`/emulation/runs/${verifying.id}`}>Watch it live</Link>
             </Button>
           ) : (
-            ready && (
+            ready &&
+            !verified && (
               <Button variant="primary" onClick={() => router.push(`/emulation?twin=${ready.id}`)}>
                 Choose attacks <ArrowRight aria-hidden />
               </Button>
@@ -240,17 +233,47 @@ export function Journey({
         </Step>
         <Step
           n={5}
-          title="Fix the real machine"
+          title="Fix: in the twin first"
           state={s5}
+          summary={
+            verified
+              ? "The fixes for the weaknesses the attacks used were applied inside the twin."
+              : verifying
+                ? "When the attacks finish, the fixes are applied inside the twin, not on the real machine."
+                : "Keep \u201cVerify fixes\u201d on when you start the attack: the fixes are then applied inside the twin, not on the real machine."
+          }
+        />
+        <Step
+          n={6}
+          title="Re-test, then fix the real machine"
+          state={s6}
           last
-          summary="Download the fixes that were proven in the twin as one reviewed PowerShell script, with an undo for each change."
+          summary={
+            verified?.verification ? (
+              <>
+                The same attacks ran again: the twin&apos;s score went from{" "}
+                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_before)}</span> to{" "}
+                <span className="font-medium text-fg tabular-nums">{formatScore(verified.verification.score_after)}</span>, and{" "}
+                {verified.verification.tests.filter((t) => t.improved).length} attacks that got through before were stopped or caught.
+              </>
+            ) : verifying ? (
+              "Then the same attacks run again on the fixed twin, to show which fixes worked."
+            ) : (
+              "The same attacks run again on the fixed twin. Then download only the fixes that proved themselves, as one PowerShell script with an undo for each change."
+            )
+          }
         >
-          {latest && (
-            <Button asChild variant="primary">
-              <Link href={`/assessments/${latest.id}#remediation`}>
-                Get the fix script <ArrowRight aria-hidden />
-              </Link>
-            </Button>
+          {verified && (
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="primary">
+                <Link href={latest ? `/assessments/${latest.id}#remediation` : `/emulation/runs/${verified.id}`}>
+                  Get the fix script <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="ghost">
+                <Link href={`/emulation/runs/${verified.id}`}>Before and after</Link>
+              </Button>
+            </div>
           )}
         </Step>
       </ol>

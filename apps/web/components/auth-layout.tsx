@@ -1,13 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ClipboardCheck, Crosshair, Layers, ShieldAlert, Upload } from "lucide-react";
+import { ClipboardCheck, Crosshair, Layers, RotateCcw, ShieldAlert, Upload, Wrench } from "lucide-react";
 import { Wordmark } from "@/components/shell/logo";
 
 const STEPS = [
-  { n: "01", icon: Upload, title: "Collect", body: "Run the read-only collector on a machine you are allowed to assess and upload its snapshot." },
-  { n: "02", icon: Layers, title: "Twin", body: "Build an isolated lab copy of that machine from the snapshot." },
-  { n: "03", icon: Crosshair, title: "Attack", body: "Run curated ATT&CK techniques against the twin. Never against production." },
-  { n: "04", icon: ClipboardCheck, title: "Fix", body: "Rank failed controls by attack evidence and export a reversible remediation bundle." },
+  // The same six stages as the landing page, the README and the console.
+  { n: "01", icon: Upload, title: "Collect", body: "Read a machine's security settings, read-only, with consent." },
+  { n: "02", icon: Layers, title: "Twin", body: "Build an isolated lab copy of that machine." },
+  { n: "03", icon: ClipboardCheck, title: "Assess", body: "Check 28 controls, each backed by the value it saw." },
+  { n: "04", icon: Crosshair, title: "Attack", body: "Run ATT&CK techniques against the twin. Never against production." },
+  { n: "05", icon: Wrench, title: "Fix", body: "Rank gaps by what the attacks proved and apply the fixes in the twin." },
+  { n: "06", icon: RotateCcw, title: "Re-test", body: "Run the same attacks again, then export only the fixes that worked." },
 ];
 
 /** Split layout for sign-in and first-run setup. */
@@ -45,7 +48,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             {STEPS.map((s, i) => {
               const Icon = s.icon;
               return (
-                <li key={s.n} className="relative flex gap-4 pb-7 last:pb-0">
+                <li key={s.n} className="relative flex gap-4 pb-5 last:pb-0">
                   {i < STEPS.length - 1 && <span aria-hidden className="absolute left-[15px] top-9 h-[calc(100%-2.25rem)] w-px bg-line-strong" />}
                   <span className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-line-strong bg-bg text-muted">
                     <Icon className="size-4" aria-hidden />

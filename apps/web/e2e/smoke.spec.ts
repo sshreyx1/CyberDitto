@@ -212,11 +212,11 @@ test.describe("first run", () => {
     const guide = page.getByRole("dialog", { name: "Welcome guide" });
     await expect(guide).toBeVisible();
     await expect(guide.getByRole("heading", { name: "Welcome to CyberDitto" })).toBeVisible();
-    for (let i = 0; i < 4; i++) await guide.getByRole("button", { name: "Next" }).click();
+    for (let i = 0; i < 6; i++) await guide.getByRole("button", { name: "Next" }).click();
     await guide.getByRole("button", { name: "Start with step 1" }).click();
     await expect(guide).toBeHidden();
     await page.reload();
-    await expect(page.getByText("Scan the machine").first()).toBeVisible();
+    await expect(page.getByText("Collect: scan the machine").first()).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Welcome guide" })).toBeHidden();
   });
 });
