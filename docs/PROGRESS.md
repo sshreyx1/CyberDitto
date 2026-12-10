@@ -3,7 +3,7 @@
 > Read this first at the start of every session (per `CLAUDE.md`). Then `docs/BLOCKERS.md` and `docs/OWNER_TODO.md`.
 
 **Current phase:** 8 (hardening and launch) built on branch `phase-8/launch`; every phase 0 to 8 is built. The real lab now exists and is verified on real hardware: QEMU/KVM in Docker (ADR 0017) replaced the Hyper-V plan, so twins, the Fidelity Score, real test execution and outcome classification run end to end (see "Real lab verification" below). The phase branches are all merged into `main`; later work lands on `main` directly (see "Session 2026-12-08 (evening)"). What is still not built is listed under "Next action".
-**Last updated:** 2026-12-09.
+**Last updated:** 2026-12-10.
 
 ## Phase 0 checklist
 
@@ -322,12 +322,19 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
   - The README module diagram now shows only components that exist.
   - The lab compose file accepts the job-key pin.
 
+## Session 2026-12-10: one-click scans, team management, sharper results
+
+- **Scans run in the background.** "Scan this PC" queues a durable scan (`scan_requests`, migration 0014). On minikube the scan helper on the host (`bin/scan-helper.exe`, started by `scripts/k8s-local.sh up`) claims it over the loopback port-forward with `CD_SCAN_HELPER_KEY`, runs the collector through UAC and posts the snapshot. The machine page shows progress; a shell watcher notifies when scans, twin builds and attack runs finish or fail.
+- **Machines can be deleted** (refused while a twin still exists).
+- **Classifier fix (was next action 0):** a Defender alert that names another test's script is set aside, so a late alert can no longer mark the next test blocked. Kept in the evidence as `foreign_defender_events`.
+- **Team management (part of next action 2):** password change, members (roles, approver mark, removal that revokes sessions and tokens) and invite links (`/invite#<token>`, 7 days, single use), migration 0015. Console: Settings → Account / Members / API tokens.
+- **Copilot (next action 4):** citation ranges and lists (`[E2-E7]`, `[E2, E5]`) are expanded and checked one by one; API tokens have a console page.
+- **Console and site:** Focused/Broad depth inside one attack scenario; the coverage map filters by machine; a large brand-led landing hero; the architecture walkthrough holds a clicked step for 12 s; the README banner is drawn in the site's own fonts with a looping mark.
+
 ## Next action
 
-0. Outcome classifier: attribute a Defender event to a test only when it matches that test (threat name, process or path), not merely because it falls in the test's time window (see T1112 above).
 1. **Owner:** tag `v2.0.0` (owner item 11) and check the release with `docs/releases.md`.
-2. Passkeys (WebAuthn) for owners and admins, and a password-change flow (security assessment A1). Member management (invite, change roles).
+2. Passkeys (WebAuthn) for owners and admins (security assessment A1). Password change and member management are done.
 3. Envelope encryption for snapshots at rest (A2). (A3 is closed.)
-4. Copilot: accept range citations such as `[E2-E7]`; console page for API tokens (the API exists).
-5. Collector: output signing; read `security.policy`, `audit.policy` and `applocker.policy` on hosts where they come back unknown (they need an elevated run).
-6. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
+4. Collector: output signing; read `security.policy`, `audit.policy` and `applocker.policy` on hosts where they come back unknown (they need an elevated run).
+5. Mobile Lighthouse performance ≥ 95 on `/`; demo video; Scorecard.
