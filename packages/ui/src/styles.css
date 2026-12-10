@@ -440,6 +440,9 @@ html.cd-theme-fading *::after {
   42%, 100% { color: var(--cd-fg); -webkit-text-stroke-color: transparent; opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .cd-wm-ditto-hero { animation: none; } }
+/* Sign-in snake: a connector draws itself as the pulse runs along it. */
+.cd-snake-draw { animation: cd-snake-draw 1.5s ease-out both; }
+@keyframes cd-snake-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .cd-loader-label::after {
   content: "";
   display: inline-block;
