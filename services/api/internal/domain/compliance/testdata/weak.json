@@ -54,7 +54,7 @@
     "network.listening_ports": {"source": "network.listening_ports", "collected_at": "2026-11-23T06:00:00Z",
       "value": [{"address": "0.0.0.0", "port": 23, "process": "tlntsvr"}]},
     "registry.tree": {"source": "registry.tree", "collected_at": "2026-11-23T06:00:00Z",
-      "value": {"keys": {"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest": {"UseLogonCredential": {"type": "REG_DWORD", "data": "0x1"}}, "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters": {"RequireSecuritySignature": {"type": "REG_DWORD", "data": "0x0"}}}}},
+      "value": {"keys": {"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest": {"UseLogonCredential": {"type": "REG_DWORD", "data": "0x1"}}, "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters": {"RequireSecuritySignature": {"type": "REG_DWORD", "data": "0x0"}}, "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit": {"ProcessCreationIncludeCmdLine_Enabled": {"type": "REG_DWORD", "data": "0x0"}}}}},
     "security.policy": {"source": "security.policy", "collected_at": "2026-11-23T06:00:00Z",
       "value": {"system_access": {"MinimumPasswordLength": "0", "LockoutBadCount": "0"}, "privilege_rights": {}}},
     "audit.policy": {"source": "audit.policy", "collected_at": "2026-11-23T06:00:00Z",
@@ -62,6 +62,6 @@
     "windows.features": {"source": "windows.features", "collected_at": "2026-11-23T06:00:00Z",
       "value": [{"name": "MicrosoftWindowsPowerShellV2Root", "state": 1}, {"name": "MicrosoftWindowsPowerShellV2", "state": 1}]},
     "defender.preferences": {"source": "defender.preferences", "collected_at": "2026-11-23T06:00:00Z",
-      "value": {"disable_realtime_monitoring": true, "disable_ioav_protection": true, "disable_intrusion_prevention_system": true, "asr_rules": []}}
+      "value": {"disable_realtime_monitoring": true, "disable_behavior_monitoring": true, "disable_script_scanning": false, "disable_ioav_protection": true, "disable_intrusion_prevention_system": true, "asr_rules": [{"id": "d1e49aac-8f56-4280-b9ba-993a6d77406c", "action": 2}, {"id": "e6db77e5-3df2-4cf1-b95a-636979351e5b", "action": 0}, {"id": "c0033c00-d16d-4114-a5a0-dc9b3a7d2ceb", "action": 6}]}}
   }
 }

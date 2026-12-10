@@ -19,7 +19,7 @@ A **twin** is a Windows VM configured to match a snapshot, on a network that rea
 
 ## Assessment and posture score
 
-An **assessment** runs the native compliance engine's 28 controls against a snapshot or a built twin. Each verdict is pass, fail, unknown or not applicable, and carries the observed values. Unset policies are judged against Windows' documented defaults.
+An **assessment** runs the native compliance engine's 44 controls against a snapshot or a built twin. Each verdict is pass, fail, unknown or not applicable, and carries the observed values. Unset policies are judged against Windows' documented defaults.
 
 The **posture score** is `100 × (1 − Σ wᵢ·failᵢ / Σ wᵢ)` over pass and fail only, weighted by severity. Unknowns are excluded rather than counted as passes, and the score is empty when nothing is measurable. Two assessments can be compared control by control.
 

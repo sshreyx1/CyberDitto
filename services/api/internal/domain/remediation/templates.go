@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
 	"github.com/sshreyx1/cyberditto/services/lab/protocol"
 )
 
@@ -104,6 +105,7 @@ const (
 	pathWDigest    = `HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest`
 	pathDNSClient  = `HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient`
 	pathLanmanWks  = `HKLM:\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters`
+	pathAuditCmd   = `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit`
 
 	guidProcessCreation = `{0CCE922B-69AE-11D9-BED3-505054503030}`
 	asrLSASS            = `9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2`
@@ -112,6 +114,18 @@ const (
 // secpolGet reads one [System Access] value through a secedit export.
 func secpolGet(name string) string {
 	return `$f = Join-Path $env:TEMP ('cd-secpol-' + [guid]::NewGuid().ToString() + '.inf'); try { secedit.exe /export /cfg $f /areas SECURITYPOLICY /quiet | Out-Null; [int]((Get-Content -LiteralPath $f -Encoding Unicode | Where-Object { $_ -match '^` + name + `\s*=' }) -split '=')[1].Trim() } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }`
+}
+
+// asrTemplate turns one Defender attack surface reduction rule to block
+// mode, saving and restoring the rule's previous action (0 when it was not
+// configured, which Restore writes back as Disabled).
+func asrTemplate(controlID, rule, summary, risk string) Template {
+	return Template{ControlID: controlID, Summary: summary, Script: &ScriptAction{
+		Get:     `$p = Get-MpPreference; $a = 0; $ids = @($p.AttackSurfaceReductionRules_Ids); for ($i = 0; $i -lt $ids.Count; $i++) { if ($ids[$i] -eq '` + rule + `') { $a = [int]@($p.AttackSurfaceReductionRules_Actions)[$i] } }; $a`,
+		Test:    `param($s) [int]$s -eq 1`,
+		Set:     `Add-MpPreference -AttackSurfaceReductionRules_Ids ` + rule + ` -AttackSurfaceReductionRules_Actions Enabled`,
+		Restore: `param($s) Add-MpPreference -AttackSurfaceReductionRules_Ids ` + rule + ` -AttackSurfaceReductionRules_Actions ([int]$s)`,
+	}, Twin: []protocol.Setting{{Op: protocol.OpDefenderASR, Name: rule, Value: "1"}}, Risk: risk}
 }
 
 // Templates returns every automated fix, keyed by control ID. A failed
@@ -233,13 +247,33 @@ Get-LocalUser | Where-Object { $_.SID.Value -like '*-500' } | Disable-LocalUser`
 			Restore: `param($s) $v = [int]$s; auditpol.exe /set /subcategory:'` + guidProcessCreation + `' /success:$(if ($v -band 1) { 'enable' } else { 'disable' }) /failure:$(if ($v -band 2) { 'enable' } else { 'disable' }) | Out-Null`,
 		}, Twin: []protocol.Setting{{Op: protocol.OpAuditPolicy, Name: strings.ToLower(strings.Trim(guidProcessCreation, "{}")), Value: "1"}},
 			Risk: "Adds event 4688 for every program started; size the Security log accordingly."},
-		{ControlID: "CD-ASR-001", Summary: "Turn on the Defender rule that blocks credential theft from LSASS.", Script: &ScriptAction{
-			Get:     `$p = Get-MpPreference; $a = 0; $ids = @($p.AttackSurfaceReductionRules_Ids); for ($i = 0; $i -lt $ids.Count; $i++) { if ($ids[$i] -eq '` + asrLSASS + `') { $a = [int]@($p.AttackSurfaceReductionRules_Actions)[$i] } }; $a`,
-			Test:    `param($s) [int]$s -eq 1`,
-			Set:     `Add-MpPreference -AttackSurfaceReductionRules_Ids ` + asrLSASS + ` -AttackSurfaceReductionRules_Actions Enabled`,
-			Restore: `param($s) Add-MpPreference -AttackSurfaceReductionRules_Ids ` + asrLSASS + ` -AttackSurfaceReductionRules_Actions ([int]$s)`,
-		}, Twin: []protocol.Setting{{Op: protocol.OpDefenderASR, Name: asrLSASS, Value: "1"}},
-			Risk: "Needs Defender as the active antivirus. A few management or backup tools that read LSASS are blocked; check the Defender event log and add a per-rule exclusion for them."},
+		asrTemplate("CD-ASR-001", asrLSASS, "Turn on the Defender rule that blocks credential theft from LSASS.",
+			"Needs Defender as the active antivirus. A few management or backup tools that read LSASS are blocked; check the Defender event log and add a per-rule exclusion for them."),
+		{ControlID: "CD-AUD-002", Summary: "Record the command line in process-creation events (ProcessCreationIncludeCmdLine_Enabled = 1).",
+			Registry: []RegSetting{{Path: pathAuditCmd, Name: "ProcessCreationIncludeCmdLine_Enabled", Value: 1}},
+			Risk:     "Only takes effect with Process Creation auditing on (CD-AUD-001). Command lines are stored in clear text in the Security log, so passwords typed on a command line become readable by anyone who can read that log; it also makes each 4688 event larger."},
+		{ControlID: "CD-AV-003", Summary: "Turn Defender behaviour monitoring, script scanning and download (IOAV) scanning on.", Script: &ScriptAction{
+			Get:     `$p = Get-MpPreference; [pscustomobject]@{ Behavior = [bool]$p.DisableBehaviorMonitoring; Script = [bool]$p.DisableScriptScanning; IOAV = [bool]$p.DisableIOAVProtection }`,
+			Test:    `param($s) -not ([bool]$s.Behavior -or [bool]$s.Script -or [bool]$s.IOAV)`,
+			Set:     `Set-MpPreference -DisableBehaviorMonitoring $false -DisableScriptScanning $false -DisableIOAVProtection $false`,
+			Restore: `param($s) Set-MpPreference -DisableBehaviorMonitoring ([bool]$s.Behavior) -DisableScriptScanning ([bool]$s.Script) -DisableIOAVProtection ([bool]$s.IOAV)`,
+		}, Twin: []protocol.Setting{
+			{Op: protocol.OpDefenderSet, Name: "DisableBehaviorMonitoring", Value: "false"},
+			{Op: protocol.OpDefenderSet, Name: "DisableScriptScanning", Value: "false"},
+			{Op: protocol.OpDefenderSet, Name: "DisableIOAVProtection", Value: "false"},
+		}, Risk: "Fails if another antivirus product is primary, or Tamper Protection or Group Policy holds the setting; change it there instead."},
+		asrTemplate("CD-ASR-002", compliance.ASRPsExecWMI, "Turn on the Defender rule that blocks programs started through PsExec or WMI.",
+			"Not compatible with Configuration Manager clients and other management tools that start programs through WMI or PsExec; run the rule in audit mode first and check Defender event 1122 for what it would block."),
+		asrTemplate("CD-ASR-003", compliance.ASRWMIPersistence, "Turn on the Defender rule that blocks persistence through WMI event subscriptions.",
+			"Management software that registers its own WMI event subscriptions can be blocked; check Defender event 1121 after applying."),
+		asrTemplate("CD-ASR-004", compliance.ASRObfuscatedScripts, "Turn on the Defender rule that blocks potentially obfuscated scripts.",
+			"Needs cloud-delivered protection to work, so it has no effect in an isolated lab twin. Some legitimately minified or packed scripts can be blocked."),
+		asrTemplate("CD-ASR-005", compliance.ASRVulnerableDrivers, "Turn on the Defender rule that blocks known-vulnerable signed drivers being written.",
+			"Old hardware utilities that install a driver on Microsoft's vulnerable list can no longer install it. Drivers already on the machine still load."),
+		asrTemplate("CD-ASR-006", compliance.ASRScriptDownloads, "Turn on the Defender rule that stops JavaScript and VBScript launching downloaded programs.",
+			"Line-of-business installers that use a script to download and start a setup program are blocked."),
+		asrTemplate("CD-ASR-007", compliance.ASRCopiedSystemTools, "Turn on the Defender rule that blocks copied or renamed Windows system tools.",
+			"Software that ships or runs its own copy of a system program from outside System32 can be blocked; add a per-rule exclusion once it is confirmed legitimate. Needs a current Defender platform."),
 	}
 	out := make(map[string]Template, len(list))
 	for _, t := range list {

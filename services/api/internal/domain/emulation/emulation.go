@@ -270,13 +270,19 @@ func loggedBy(raw json.RawMessage) []string {
 }
 
 // The logs that can turn a missed attack into a logged one, and the
-// control whose fix turns each on.
+// controls whose fixes produce each: process-creation auditing (4688), and
+// the command line recorded in those events once that policy is on too
+// (its fix only applies alongside CD-AUD-001, and only counts here when it
+// passed after the fixes); script block logging (4104).
 const (
 	LogProcessCreation = "process_creation"
 	LogScriptBlock     = "script_block"
 )
 
-var logControl = map[string]string{LogProcessCreation: "CD-AUD-001", LogScriptBlock: "CD-LOG-001"}
+var logControls = map[string][]string{
+	LogProcessCreation: {"CD-AUD-001", "CD-AUD-002"},
+	LogScriptBlock:     {"CD-LOG-001"},
+}
 
 // LinkFixes fills each test's Fixes: the automated fixes that passed their
 // check after being applied and whose control targets the test's
@@ -288,7 +294,9 @@ func LinkFixes(tests []TestChange, controls []ControlChange, techniques map[stri
 		// fix that turned that log on, whatever its technique.
 		visible := map[string]bool{}
 		for _, l := range tests[i].LoggedBy {
-			visible[logControl[l]] = true
+			for _, id := range logControls[l] {
+				visible[id] = true
+			}
 		}
 		for _, c := range controls {
 			if !c.Automated || c.After != "pass" {

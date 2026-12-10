@@ -20,7 +20,7 @@ import (
 // what it accepts.
 const (
 	EngineName    = "native"
-	EngineVersion = "2026.11.1"
+	EngineVersion = "2026.12.1"
 )
 
 type Severity string

@@ -119,6 +119,8 @@ func TestEvaluate_WeakFixtureFailsExpectedControls(t *testing.T) {
 		"CD-ACC-003", "CD-ACC-004", "CD-UPD-001", "CD-BOOT-001", "CD-BOOT-002", "CD-DISK-001",
 		"CD-WINRM-001", "CD-AUTO-001", "CD-NET-001", "CD-WDIG-001", "CD-LLMNR-001", "CD-SMB-003",
 		"CD-PSV-001", "CD-PWD-001", "CD-LOCK-001", "CD-AUD-001", "CD-ASR-001",
+		"CD-AUD-002", "CD-AV-003", "CD-ASR-002", "CD-ASR-003", "CD-ASR-004", "CD-ASR-005",
+		"CD-ASR-006", "CD-ASR-007",
 	}
 	for _, id := range wantFail {
 		if f := got[id]; f.Status != StatusFail {

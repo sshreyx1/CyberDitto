@@ -40,7 +40,7 @@ Scanners tell you what is misconfigured. CyberDitto shows what an attacker can a
 |:-:|---|---|
 | **1** | **Collect** | A read-only collector reads about 950 security settings: policy, services, firewall, Defender, patches. Never file content or credentials. |
 | **2** | **Twin** | The lab boots a copy-on-write Windows 11 VM, applies the settings that differ, re-reads them inside the VM and reports a **Fidelity Score**: matched ÷ compared. |
-| **3** | **Assess** | 28 controls, each verdict backed by the observed value. Unknown is reported as unknown, never as a pass. |
+| **3** | **Assess** | 44 controls, each verdict backed by the observed value. Unknown is reported as unknown, never as a pass. |
 | **4** | **Attack** | 549 MITRE ATT&CK tests across 127 techniques, in 13 scenarios, from a pinned Atomic Red Team catalog, run inside the twin. Pick several scenarios for one run. Each is classified **blocked**, **detected**, **logged** or **missed** from the twin's own logs. |
 | **5** | **Fix** | Gaps are ranked by how the attacks used them, and the fixes are applied to the twin, never to the real machine. |
 | **6** | **Re-test** | The same attacks run again on the fixed twin. Only the fixes that proved themselves go into a reversible PowerShell script for the real machine. |

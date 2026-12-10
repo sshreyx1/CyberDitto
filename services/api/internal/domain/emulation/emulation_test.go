@@ -164,3 +164,42 @@ func TestPreflight_NonApproverBlocks(t *testing.T) {
 		t.Fatal("a non-approver passed preflight")
 	}
 }
+
+// TestLinkFixes credits the fixes that can explain a changed outcome: an
+// ASR rule by its technique, and the logging fixes through the log that
+// recorded the attack (process creation credits both the auditing fix and
+// the command-line fix), never a fix whose check still failed.
+func TestLinkFixes(t *testing.T) {
+	controls := []ControlChange{
+		{ControlID: "CD-AUD-001", Automated: true, After: "pass"},
+		{ControlID: "CD-AUD-002", Automated: true, After: "pass"},
+		{ControlID: "CD-ASR-002", Automated: true, After: "pass"},
+		{ControlID: "CD-ASR-003", Automated: true, After: "fail"},
+		{ControlID: "CD-LOG-001", Automated: true, After: "pass"},
+	}
+	techniques := map[string][]string{
+		"CD-AUD-001": {"T1059", "T1204"},
+		"CD-AUD-002": {"T1059", "T1003.002", "T1112", "T1047"},
+		"CD-ASR-002": {"T1047", "T1569.002"},
+		"CD-ASR-003": {"T1546.003"},
+		"CD-LOG-001": {"T1059.001"},
+	}
+	tests := []TestChange{
+		{TechniqueID: "T1047", Before: OutcomeMissed, After: OutcomeBlocked, Improved: true},
+		{TechniqueID: "T1003.002", Before: OutcomeMissed, After: OutcomeLogged, NowLogged: true, LoggedBy: []string{LogProcessCreation}},
+		{TechniqueID: "T1546.003", Before: OutcomeMissed, After: OutcomeMissed},
+		{TechniqueID: "T1087.001", Before: OutcomeMissed, After: OutcomeLogged, NowLogged: true, LoggedBy: []string{LogScriptBlock}},
+	}
+	LinkFixes(tests, controls, techniques)
+	want := []string{
+		"CD-AUD-002,CD-ASR-002",
+		"CD-AUD-001,CD-AUD-002",
+		"",
+		"CD-LOG-001",
+	}
+	for i, tc := range tests {
+		if got := strings.Join(tc.Fixes, ","); got != want[i] {
+			t.Errorf("%s: fixes = %q, want %q", tc.TechniqueID, got, want[i])
+		}
+	}
+}

@@ -7,12 +7,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/asset"
 	"github.com/sshreyx1/cyberditto/services/api/internal/domain/compliance"
+	"github.com/sshreyx1/cyberditto/services/lab/protocol"
 )
 
 func controlsByID() map[string]compliance.Control {
@@ -51,6 +54,7 @@ var pathCategory = map[string]string{
 	pathWDigest:    "registry.tree",
 	pathDNSClient:  "registry.tree",
 	pathLanmanWks:  "registry.tree",
+	pathAuditCmd:   "registry.tree",
 }
 
 // factsWithRegistry builds a snapshot containing only the given registry
@@ -173,6 +177,79 @@ func TestRegistryTemplates_AgreeWithControlOnEveryValue(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestDefenderTemplates_TwinFixMakesTheControlPass: for the Defender
+// fixes, a defender.preferences reading that reflects exactly what the
+// twin form sets (every switch off before, then the template's values)
+// must turn the control to pass, and the same reading without the fix
+// must fail. This ties each ASR template to the very rule its control
+// checks, so a GUID typo in either place fails here.
+func TestDefenderTemplates_TwinFixMakesTheControlPass(t *testing.T) {
+	controls := controlsByID()
+	tried := 0
+	for id, tpl := range Templates() {
+		var asr []map[string]any
+		prefs := map[string]any{
+			"disable_realtime_monitoring": true, "disable_behavior_monitoring": true,
+			"disable_script_scanning": true, "disable_ioav_protection": true,
+		}
+		defenderOnly := len(tpl.Twin) > 0
+		for _, s := range tpl.Twin {
+			if s.Op != protocol.OpDefenderASR && s.Op != protocol.OpDefenderSet {
+				defenderOnly = false
+			}
+		}
+		if !defenderOnly || !slices.Equal(controls[id].Reads, []string{"defender.preferences"}) {
+			continue // CD-AV-001 is judged from defender.status
+		}
+		tried++
+		before := factsWithDefender(t, prefs, nil)
+		if got := controls[id].Check(before); got.Status != compliance.StatusFail {
+			t.Errorf("%s: control is %s before the fix, want fail", id, got.Status)
+		}
+		for _, s := range tpl.Twin {
+			switch s.Op {
+			case protocol.OpDefenderASR:
+				n, err := strconv.Atoi(s.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				asr = append(asr, map[string]any{"id": s.Name, "action": n})
+			case protocol.OpDefenderSet:
+				key := map[string]string{
+					"DisableRealtimeMonitoring": "disable_realtime_monitoring", "DisableBehaviorMonitoring": "disable_behavior_monitoring",
+					"DisableScriptScanning": "disable_script_scanning", "DisableIOAVProtection": "disable_ioav_protection",
+				}[s.Name]
+				if key == "" {
+					t.Fatalf("%s: no collector field for %s", id, s.Name)
+				}
+				prefs[key] = s.Value == "true"
+			}
+		}
+		if got := controls[id].Check(factsWithDefender(t, prefs, asr)); got.Status != compliance.StatusPass {
+			t.Errorf("%s: after the twin fix the control is %s (%s)", id, got.Status, got.Reason)
+		}
+	}
+	if tried < 8 {
+		t.Errorf("only %d Defender templates checked; expected the ASR rules and CD-AV-003", tried)
+	}
+}
+
+func factsWithDefender(t *testing.T, prefs map[string]any, asr []map[string]any) compliance.Facts {
+	t.Helper()
+	v := map[string]any{}
+	for k, x := range prefs {
+		v[k] = x
+	}
+	if asr == nil {
+		asr = []map[string]any{}
+	}
+	v["asr_rules"] = asr
+	raw, _ := json.Marshal(v)
+	return compliance.NewFacts(asset.Document{SchemaVersion: "1", Fields: map[string]asset.Field{
+		"defender.preferences": {Source: "defender.preferences", Value: raw},
+	}}, time.Now())
 }
 
 func weakFindings(t *testing.T) []compliance.Finding {

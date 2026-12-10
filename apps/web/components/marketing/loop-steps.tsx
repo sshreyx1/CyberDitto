@@ -23,7 +23,7 @@ export const LOOP_STEPS: LoopStep[] = [
   {
     id: "assess",
     title: "Assess",
-    summary: "Check 28 controls, each with evidence.",
+    summary: "Check 44 controls, each with evidence.",
     detail:
       "The native engine judges controls against the observed values, with unset policies compared to Windows' documented defaults. The posture score weights controls by severity and excludes unknowns rather than counting them as passes.",
     preview: <AssessPreview />,

@@ -52,4 +52,12 @@ var plain = map[string]Plain{
 	"CD-LOCK-001":  {"Accounts don't lock after repeated wrong passwords.", "Attackers can keep guessing passwords forever."},
 	"CD-AUD-001":   {"Windows doesn't record which programs start.", "After an incident you can't tell what the attacker ran."},
 	"CD-ASR-001":   {"Defender doesn't block programs from reading sign-in secrets.", "Password-stealing tools can grab credentials from memory."},
+	"CD-AUD-002":   {"Windows records that a program started, but not what it was told to do.", "After an incident you can't see the commands an attacker ran, such as copying the password database."},
+	"CD-AV-003":    {"Parts of Defender that watch running programs and scripts are switched off.", "Attacks that never write a known-bad file to disk go unnoticed."},
+	"CD-ASR-002":   {"Defender doesn't stop programs being started through WMI or PsExec.", "Attackers can launch programs in a way that hides where they came from."},
+	"CD-ASR-003":   {"Defender doesn't stop WMI being used to make attacks restart by themselves.", "An attacker's command can run again and again, even after a reboot, with nothing in the usual startup places."},
+	"CD-ASR-004":   {"Defender doesn't block scrambled (obfuscated) scripts.", "Malicious PowerShell disguised to dodge signatures can run."},
+	"CD-ASR-005":   {"Defender doesn't stop known-vulnerable drivers being dropped onto the PC.", "An attacker with admin rights can use one to reach the core of Windows and switch off security software."},
+	"CD-ASR-006":   {"Scripts are allowed to start programs they downloaded.", "A malicious script attachment can fetch and run malware."},
+	"CD-ASR-007":   {"Copies of Windows' own tools can run from any folder.", "Attackers rename or copy system programs to slip past security rules."},
 }

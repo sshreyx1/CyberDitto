@@ -71,15 +71,19 @@ func attribute(evs []protocol.EventRecord, marker string) (own, foreign []protoc
 	return own, foreign
 }
 
-func defenderAction(evs []protocol.EventRecord) (detected, acted bool) {
+// defenderAction sorts a test's own Defender events: acted (1117 action
+// taken, 1121 ASR rule blocked), detected (1116 detection, 1015 behaviour
+// detection), audited (1122: an ASR rule in audit mode matched, which
+// records the attempt and never stops it).
+func defenderAction(evs []protocol.EventRecord) (detected, acted, audited bool) {
 	for _, e := range evs {
 		switch e.EventID {
 		case 1116, 1015:
 			detected = true
 		case 1117, 1121:
 			detected, acted = true, true
-		case 1122: // ASR audit mode: seen, not stopped
-			detected = true
+		case 1122:
+			audited = true
 		}
 	}
 	return
@@ -111,7 +115,7 @@ func Classify(p protocol.RunTest, r protocol.RunTestResult) (Classification, Evi
 		DefenderEvents: own, ForeignDefenderEvents: foreign, ProcessEvents: r.Telemetry.ProcessEvents,
 		ScriptBlockEvents: r.Telemetry.ScriptBlockEvents, TelemetryErrors: r.Telemetry.Errors,
 	}
-	detected, acted := defenderAction(own)
+	detected, acted, audited := defenderAction(own)
 	completed := r.ExitCode == 0 && !r.TimedOut
 	out := r.Stdout + "\n" + r.Stderr
 
@@ -135,9 +139,16 @@ func Classify(p protocol.RunTest, r protocol.RunTestResult) (Classification, Evi
 	if detected {
 		return c(OutcomeDetected, "defender_detect_completed", "detected: Microsoft Defender raised an alert, but the command completed")
 	}
+	if audited && completed {
+		return c(OutcomeDetected, "asr_audit", "detected: a Defender attack surface reduction rule in audit mode recorded it (event 1122), but audit mode doesn't stop anything and the command completed")
+	}
 	if !completed {
 		if msg, ok := containsAny(out, osDenied); ok {
 			return c(OutcomeBlocked, "os_denied", fmt.Sprintf("blocked: Windows denied the operation (%q) with no antivirus alert", msg))
+		}
+		// An audit-mode rule can't have stopped it, but it did see it.
+		if audited {
+			return c(OutcomeDetected, "asr_audit", "detected: a Defender attack surface reduction rule in audit mode recorded it (event 1122); the command then failed for a reason audit mode cannot cause (see stderr)")
 		}
 		if r.TimedOut {
 			return c(OutcomeError, "timeout", "error: the test exceeded its time limit and was stopped; no security control is known to have intervened")

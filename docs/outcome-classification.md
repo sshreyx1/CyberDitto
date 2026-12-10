@@ -10,7 +10,7 @@ For each test, inside the twin:
 |---|---|
 | Exit code, timed-out flag, stdout/stderr (16 KiB each) | the test process |
 | Defender events 1015, 1116, 1117, 1121, 1122 | `Microsoft-Windows-Windows Defender/Operational` |
-| Process-creation events 4688 from the test's interpreter or with its run marker | `Security` (only if the twin's audit policy records process creation, as on the source machine) |
+| Process-creation events 4688 from the test's interpreter or with its run marker | `Security` (only if the twin's audit policy records process creation, as on the source machine; the command line is included only when "Include command line in process creation events" is on, control CD-AUD-002) |
 | Script-block events 4104 | `Microsoft-Windows-PowerShell/Operational` (Windows logs suspicious blocks even without the policy) |
 | Any log that could not be read | listed as a telemetry error |
 
@@ -25,17 +25,25 @@ The window starts one second before the test and ends two seconds after it; the 
 | **blocked** | `amsi` | stdout/stderr contains AMSI's refusal ("This script contains malicious content…") |
 | **blocked** | `defender_action` | Defender event 1117 (action taken) or 1121 (ASR rule blocked) in the window |
 | **blocked** | `defender_detect_failed` | Defender detected (1116/1015) and the command did not complete |
-| **detected** | `defender_detect_completed` | Defender detected (1116/1015, or ASR audit 1122), but the command completed |
+| **detected** | `defender_detect_completed` | Defender detected (1116/1015), but the command completed |
+| **detected** | `asr_audit` | an ASR rule in audit mode matched (1122) and the command completed |
 | **blocked** | `os_denied` | the command failed with "Access is denied", "requires elevation" or a missing privilege: a Windows control, not antivirus, stopped it |
+| **detected** | `asr_audit` | an ASR rule in audit mode matched (1122) and the command failed for another reason: audit mode never stops anything, so it is not counted as blocked |
 | **error** | `timeout` | the test ran past its limit and was killed, with no sign of a security control |
 | **error** | `failed` | non-zero exit with no sign of a security control (a broken test or missing prerequisite) |
 | **logged** | `logged` | completed; no alert, but 4688 or 4104 recorded it |
 | **error** | `telemetry_incomplete` | completed and nothing was seen, **but** at least one log could not be read, so "missed" cannot be claimed |
 | **missed** | `missed` | completed, every log was readable, and none recorded it |
 
+## Which fix gets the credit
+
+When a fix-verifying run changes an outcome, `emulation.LinkFixes` names the applied fixes (those whose control passed afterwards) that can explain it: a fix whose control lists the test's ATT&CK technique (for example CD-ASR-002, the PsExec/WMI rule, for T1047), and, for a missed attack that is now `logged`, the fixes that turned on the log that recorded it: 4688 credits CD-AUD-001 and CD-AUD-002, 4104 credits CD-LOG-001.
+
 ## Limits
 
 - **No Sysmon by default.** Sysmon's licence must be accepted by whoever installs it, so the golden image doesn't include it. Without Sysmon, "logged" relies on Windows' own logs, which reflects what the source machine would actually have recorded. An owner who installs Sysmon in their golden image gets richer "logged" evidence.
 - **Child processes.** 4688 events are attributed by creator process (PowerShell or cmd) within the window. Tests run one at a time in an otherwise idle twin, which keeps this attribution reliable, but it is time-based, not a process tree.
 - **"Access denied" heuristic.** A test that fails because of a hardening control (for example LSA protection stopping an LSASS dump) is `blocked` by `os_denied`. A test that fails with "access denied" for an unrelated reason would be misclassified the same way. The stored stderr shows which it was.
-- These rules were checked against the twin's real event IDs and messages during lab verification (`docs/PROGRESS.md`); they are not assumed.
+- **ASR rules that need the cloud.** "Block execution of potentially obfuscated scripts" (CD-ASR-004) depends on cloud-delivered protection, which an isolated twin doesn't have, so a twin cannot show it working. The other ASR rules in the catalog work on the local engine.
+- **Registry auditing is not used.** Security events 4656/4657/4663 for registry keys need both the "Registry" audit subcategory and a SACL on each key watched. The agent has no safe, reversible way to set SACLs, so registry tests (T1112, `reg save HKLM\SAM`) are made visible through 4688 with the command line instead, and those events are not queried.
+- These rules were checked against the twin's real event IDs and messages during lab verification (`docs/PROGRESS.md`); they are not assumed. The `asr_audit` rule and the ASR controls added in engine 2026.12.1 have not yet been exercised on a real twin.

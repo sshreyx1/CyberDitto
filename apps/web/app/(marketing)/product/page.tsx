@@ -126,7 +126,7 @@ export default function ProductPage() {
       <Feature
         id="assess"
         eyebrow="Assessment"
-        title="28 controls, each with the evidence behind it."
+        title="44 controls, each with the evidence behind it."
         body="The native engine judges each control against the observed values. Unset policies are compared to Windows' documented defaults, and unknowns are excluded from the score rather than counted as passes."
         points={[
           "Posture score weighted by severity, with the formula shown",

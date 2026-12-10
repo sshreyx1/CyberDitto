@@ -25,7 +25,7 @@ const (
 )
 
 func extendedControls() []Control {
-	return []Control{
+	return append([]Control{
 		{
 			ID: "CD-WDIG-001", Title: "Windows doesn't keep sign-in passwords in memory in plain text (WDigest)", Category: "Credential protection",
 			Severity:    SeverityHigh,
@@ -135,7 +135,7 @@ func extendedControls() []Control {
 			Reads:       []string{"defender.preferences"},
 			Check:       checkASRLSASS,
 		},
-	}
+	}, counterControls()...)
 }
 
 type treeValue struct {
