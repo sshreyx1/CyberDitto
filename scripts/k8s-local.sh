@@ -3,8 +3,9 @@
 # local model outside the cluster (docs/deploy.md, "Kubernetes and minikube").
 #
 #   scripts/k8s-local.sh up      build images, write secrets, deploy, open the console
-#   scripts/k8s-local.sh open    (re)start the port-forward to https://cyberditto.localhost
-#                                and the scan helper ("Scan this PC")
+#   scripts/k8s-local.sh open    start minikube if it stopped, (re)start the self-healing
+#                                port-forward to https://cyberditto.localhost and the scan
+#                                helper ("Scan this PC"); run it after a reboot
 #   scripts/k8s-local.sh helper  (re)start only the scan helper
 #   scripts/k8s-local.sh status  pods, jobs and the setup code
 #   scripts/k8s-local.sh reset   wipe the cluster's data (fresh first-run setup)
@@ -39,9 +40,38 @@ kill_saved() {
   if [ -n "$pid" ] && ps -p "$pid" 2>/dev/null | grep -qi -- "$2"; then kill "$pid" 2>/dev/null || true; fi
   rm -f "$1"
 }
+# forward NAME ARGS...: keeps one kubectl port-forward up. A port-forward
+# ends whenever its pod restarts or the cluster stops (a Docker restart
+# does both), which took https://cyberditto.localhost down in the middle of
+# a twin build; this loop starts it again until stop_forward retires it.
+# Each loop runs while the generation file still holds its own id, so a
+# retired loop can never race a new one for the port.
+forward() {
+  local name=$1 gen
+  shift
+  gen="$(date +%s%N)-$RANDOM"
+  echo "$gen" > "$PF_PID.$name.gen"
+  nohup bash -c '
+    gen=$1 genfile=$2 child=$3 mk=$4; shift 4
+    while [ "$(cat "$genfile" 2>/dev/null)" = "$gen" ]; do
+      "$mk" kubectl -- "$@" & echo $! > "$child"; wait $!
+      sleep 2
+    done' _ "$gen" "$PF_PID.$name.gen" "$PF_PID.$name" "$MK" "$@" >"$PF_LOG.$name" 2>&1 &
+}
 stop_forward() {
-  kill_saved "$PF_PID" minikube
-  kill_saved "$PF_PID.scan" minikube
+  local name
+  for name in web scan; do
+    rm -f "$PF_PID.$name.gen"
+    kill_saved "$PF_PID.$name" minikube
+  done
+  kill_saved "$PF_PID" minikube # the layout before the keep-alive loop
+}
+# ensure_cluster: minikube stops when Docker restarts; start it again.
+ensure_cluster() {
+  if ! "$MK" status --format '{{.APIServer}}' 2>/dev/null | grep -q Running; then
+    say "Cluster: minikube is stopped, starting it"
+    "$MK" start
+  fi
 }
 say() { printf '\n== %s\n' "$*"; }
 rand() { openssl rand -hex 24; }
@@ -166,11 +196,9 @@ deploy() {
 open_console() {
   say "Console"
   stop_forward
-  nohup "$MK" kubectl -- -n ingress-nginx port-forward svc/ingress-nginx-controller 443:443 >"$PF_LOG" 2>&1 &
-  echo $! > "$PF_PID"
+  forward web -n ingress-nginx port-forward svc/ingress-nginx-controller 443:443
   # "Scan this PC" uploads here: the API on loopback only (CD_THIS_PC_URL).
-  nohup "$MK" kubectl -- -n "$NS" port-forward --address 127.0.0.1 svc/api 18080:8080 >"$PF_LOG.scan" 2>&1 &
-  echo $! > "$PF_PID.scan"
+  forward scan -n "$NS" port-forward --address 127.0.0.1 svc/api 18080:8080
   sleep 3
   echo "  https://cyberditto.localhost  (self-signed certificate: accept it once)"
   echo "  http://127.0.0.1:18080        (this PC only: where \"Scan this PC\" uploads)"
@@ -184,8 +212,8 @@ status() {
 
 case "${1:-up}" in
   up)
-    ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; start_helper; status ;;
-  open) ensure_secrets; snat_external; open_console; start_helper ;;
+    ensure_cluster; ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; start_helper; status ;;
+  open) ensure_cluster; ensure_secrets; wire_lab; snat_external; open_console; start_helper ;;
   helper) ensure_secrets; start_helper ;;
   status) status ;;
   reset)
