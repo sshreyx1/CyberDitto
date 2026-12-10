@@ -199,11 +199,29 @@ type renderedEvents struct {
 				SystemTime string `xml:"SystemTime,attr"`
 			} `xml:"TimeCreated"`
 		} `xml:"System"`
+		Data []struct {
+			Name  string `xml:"Name,attr"`
+			Value string `xml:",chardata"`
+		} `xml:"EventData>Data"`
 		Message string `xml:"RenderingInfo>Message"`
 	} `xml:"Event"`
 }
 
 func queryLog(ctx context.Context, log string, ids []int, start, end time.Time) ([]protocol.EventRecord, error) {
+	evs, err := queryEvents(ctx, log, ids, start, end)
+	recs := make([]protocol.EventRecord, 0, len(evs))
+	for _, e := range evs {
+		recs = append(recs, e.rec)
+	}
+	return recs, err
+}
+
+type loggedEvent struct {
+	rec  protocol.EventRecord
+	data map[string]string
+}
+
+func queryEvents(ctx context.Context, log string, ids []int, start, end time.Time) ([]loggedEvent, error) {
 	var idExpr []string
 	for _, id := range ids {
 		idExpr = append(idExpr, "EventID="+strconv.Itoa(id))
@@ -219,7 +237,7 @@ func queryLog(ctx context.Context, log string, ids []int, start, end time.Time) 
 	if err := xml.Unmarshal(out, &evs); err != nil {
 		return nil, fmt.Errorf("%s: parse: %v", log, err)
 	}
-	var recs []protocol.EventRecord
+	var recs []loggedEvent
 	for _, e := range evs.Events {
 		t, _ := time.Parse(time.RFC3339Nano, e.System.TimeCreated.SystemTime)
 		msg := strings.TrimSpace(e.Message)
@@ -233,7 +251,11 @@ func queryLog(ctx context.Context, log string, ids []int, start, end time.Time) 
 		if len(msg) > limit {
 			msg = msg[:limit]
 		}
-		recs = append(recs, protocol.EventRecord{Log: log, EventID: e.System.EventID, Time: t, Summary: msg})
+		data := map[string]string{}
+		for _, d := range e.Data {
+			data[d.Name] = strings.TrimSpace(d.Value)
+		}
+		recs = append(recs, loggedEvent{rec: protocol.EventRecord{Log: log, EventID: e.System.EventID, Time: t, Summary: msg}, data: data})
 	}
 	return recs, nil
 }
@@ -245,18 +267,22 @@ func (Windows) Telemetry(ctx context.Context, start, end time.Time, marker strin
 	} else {
 		t.DefenderEvents = recs
 	}
-	if recs, err := queryLog(ctx, "Security", []int{4688}, start, end); err != nil {
+	if evs, err := queryEvents(ctx, "Security", []int{4688}, start, end); err != nil {
 		t.Errors = append(t.Errors, err.Error())
 	} else {
-		for _, r := range recs {
-			l := strings.ToLower(r.Summary)
-			// The test's own process (its script path carries the marker)
-			// or anything it spawned (creator is its interpreter).
-			if strings.Contains(l, strings.ToLower(marker)) ||
-				strings.Contains(l, `creator process name:		c:\windows\system32\windowspowershell\v1.0\powershell.exe`) ||
-				strings.Contains(l, `creator process name:		c:\windows\system32\cmd.exe`) {
-				t.ProcessEvents = append(t.ProcessEvents, r)
-			}
+		procs := make([]ProcessCreation, 0, len(evs))
+		for _, e := range evs {
+			procs = append(procs, ProcessCreation{
+				Time: e.rec.Time, PID: e.data["NewProcessId"], ParentPID: e.data["ProcessId"],
+				Image: e.data["NewProcessName"], ParentImage: e.data["ParentProcessName"], CommandLine: e.data["CommandLine"],
+			})
+		}
+		// Only the test's own interpreter and what it started count:
+		// never the cleanup script or the agent's own log reads.
+		for _, i := range TestProcesses(procs, marker) {
+			r := evs[i].rec
+			r.Summary = procs[i].Summary()
+			t.ProcessEvents = append(t.ProcessEvents, r)
 		}
 	}
 	if recs, err := queryLog(ctx, "Microsoft-Windows-PowerShell/Operational", []int{4104}, start, end); err != nil {
