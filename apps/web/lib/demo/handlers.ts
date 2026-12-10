@@ -423,6 +423,7 @@ async function route(request: Request): Promise<Response> {
       if (seg.length === 1) return json({ runs: s.runs });
       const run = s.runs.find((r) => r.id === seg[1]);
       if (!run) return problem(404, "Not Found");
+      if (seg[2] === "detections") return json(seed.demoDetections(run));
       if (seg[2] === "abort" && method === "POST") {
         if (run.status === "running") {
           const done = new Set(run.executions.map((e) => e.test_guid));
