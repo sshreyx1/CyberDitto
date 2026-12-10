@@ -353,6 +353,7 @@ Owner asked for: a full host scan replicated in the twin (not just the 34 checke
 - **Landing:** the first screen holds only the lockup, tagline, description and the two buttons at any desktop size; the console frame with its breadcrumb is back just below. After the intro the hero loops a rebuild of only the twin cube and the word "Ditto".
 - **Sign-in:** the six steps are a numbered snake (1→2 across, down to 3→4 back, down to 5→6) with glowing dots running along the line.
 - **From the competitor research** (`docs/research-attack-validation.md`): prevention / alerting / visibility rates on the run page and coverage map, and a next step on every missed or logged attack.
+- **Attacks now drive the fixes (owner feedback):** the run page has "What to fix, from this run's attacks" (per attack: counters, twin state, re-test result, credited fix; proven-only script; re-test link), and Home's fix link goes there. Eight new controls give the scenarios' techniques real counters (catalog 36 → 44, engine 2026.12.1); ASR audit events (1122) now classify as detected, never blocked. Machines show drift since the last scan, with undone proven fixes flagged on the machine page, Home and a notification. Rates on the run page and coverage map have plain explanations. Sign-in snake: square elbows, lit step by step. Not verified on a real twin: whether each new ASR rule fires against the scenario tests.
 
 ## Next action
 
