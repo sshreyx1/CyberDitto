@@ -115,12 +115,33 @@ export function startDemoRun(body: {
   twin_id: string;
   scenario_id?: string;
   scenario_ids?: string[];
+  campaign_id?: string;
   test_guids?: string[];
   authorisation_acknowledged: boolean;
 }): EmulationRun {
   const s = demoState();
   const twin = s.twins.find((t) => t.id === body.twin_id);
   const current = twin ? currentTwin(twin) : null;
+
+  // A kill-chain campaign: the demo replays the scripted campaign run for
+  // that chain (its pre-baked attack-path), on the chosen twin.
+  if (body.campaign_id) {
+    const seedRun = seed.runs.find((r) => r.scenario_id === body.campaign_id);
+    if (seedRun) {
+      const now = new Date();
+      const run: EmulationRun = {
+        ...structuredClone(seedRun),
+        id: crypto.randomUUID(),
+        twin_id: body.twin_id,
+        authorisation_statement: body.authorisation_acknowledged ? seed.catalog.authorisation_statement : "",
+        created_at: now.toISOString(),
+        finished_at: now.toISOString(),
+      };
+      s.runs.unshift(run);
+      saveDemoState();
+      return run;
+    }
+  }
   // Several scenarios run as one run, their tests joined (as the API does).
   const scenarioIds = [...new Set([...(body.scenario_ids ?? []), ...(body.scenario_id ? [body.scenario_id] : [])])];
   const fromScenarios = scenarioIds.flatMap((id) => seed.catalog.scenarios.find((x) => x.id === id)?.test_guids ?? []);

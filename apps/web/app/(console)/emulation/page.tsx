@@ -61,6 +61,8 @@ export default function EmulationPage() {
   const [twinId, setTwinId] = useState("");
   // Several scenarios can run as one run, up to the per-run test limit.
   const [scenarioIds, setScenarioIds] = useState<string[]>([]);
+  // A kill-chain campaign is picked on its own (exclusive of scenarios).
+  const [campaignId, setCampaignId] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [verifyFixes, setVerifyFixes] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,13 +89,29 @@ export default function EmulationPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load emulation data."));
   }, []);
 
-  const scenario = scenarioIds.length > 0;
+  const campaign = useMemo(() => catalog?.campaigns?.find((c) => c.id === campaignId), [catalog, campaignId]);
   const scenarioTests = useMemo(() => {
     if (!catalog) return [];
     const guids = [...new Set(scenarioIds.flatMap((id) => catalog.scenarios.find((s) => s.id === id)?.test_guids ?? []))];
     return guids.map((g) => catalog.tests.find((t) => t.guid === g)).filter((t) => !!t);
   }, [scenarioIds, catalog]);
-  const toggleScenario = (id: string) => setScenarioIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  // A campaign's tests, in step order (one row per step).
+  const campaignTests = useMemo(() => {
+    if (!catalog || !campaign) return [];
+    return campaign.steps.map((s) => catalog.tests.find((t) => t.guid === s.test_guid)).filter((t) => !!t);
+  }, [catalog, campaign]);
+  // What will actually run: a campaign's ordered steps, or the picked scenarios.
+  const activeTests = campaignId ? campaignTests : scenarioTests;
+  const hasSelection = scenarioIds.length > 0 || campaignId !== "";
+  // Picking scenarios and a campaign are mutually exclusive.
+  const toggleScenario = (id: string) => {
+    setCampaignId("");
+    setScenarioIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  };
+  const pickCampaign = (id: string) => {
+    setScenarioIds([]);
+    setCampaignId((cur) => (cur === id ? "" : id));
+  };
 
   // A scenario with a "-broad" version is one card with a Focused / Broad
   // choice: the focused set is the few tests that matter most, the broad
@@ -106,18 +124,24 @@ export default function EmulationPage() {
       .map((s) => ({ base: s, broad: byId.get(`${s.id}-broad`) }));
   }, [catalog]);
   // Picking a depth for an already selected card swaps its scenario.
-  const pickDepth = (baseId: string, broadId: string, broad: boolean) =>
+  const pickDepth = (baseId: string, broadId: string, broad: boolean) => {
+    setCampaignId("");
     setScenarioIds((ids) => {
       const without = ids.filter((x) => x !== baseId && x !== broadId);
       return [...without, broad ? broadId : baseId];
     });
+  };
 
   async function onStart(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const pick = scenarioIds.length === 1 ? { scenario_id: scenarioIds[0] } : { scenario_ids: scenarioIds };
+      const pick = campaignId
+        ? { campaign_id: campaignId }
+        : scenarioIds.length === 1
+          ? { scenario_id: scenarioIds[0] }
+          : { scenario_ids: scenarioIds };
       const run = await api.startRun({ twin_id: twinId, ...pick, authorisation_acknowledged: acknowledged, verify_fixes: verifyFixes });
       announceWork();
       router.push(`/emulation/runs/${run.id}`);
@@ -146,8 +170,8 @@ export default function EmulationPage() {
     );
   }
 
-  const withinLimits = scenarioTests.length > 0 && scenarioTests.length <= catalog.limits.max_tests_per_run;
-  const intrusive = scenarioTests.filter((t) => t.risk_tier === "intrusive").length;
+  const withinLimits = activeTests.length > 0 && activeTests.length <= catalog.limits.max_tests_per_run;
+  const intrusive = activeTests.filter((t) => t.risk_tier === "intrusive").length;
 
   return (
     <Page wide>
@@ -275,7 +299,7 @@ export default function EmulationPage() {
                 );
               })}
             </div>
-            {scenario && (
+            {hasSelection && (
               <TableContainer className="border-t border-line">
                 <Table>
                   <THead>
@@ -283,14 +307,14 @@ export default function EmulationPage() {
                       <TH className="w-8">
                         <span className="sr-only">Expand</span>
                       </TH>
-                      <TH>Technique</TH>
+                      <TH>{campaignId ? "Step · Technique" : "Technique"}</TH>
                       <TH>Test</TH>
                       <TH>Tier</TH>
                       <TH>Elevated</TH>
                     </TR>
                   </THead>
                   <TBody>
-                    {scenarioTests.map((t) => {
+                    {activeTests.map((t, idx) => {
                       const open = openTest === t.guid;
                       return (
                         <Fragment key={t.guid}>
@@ -310,8 +334,14 @@ export default function EmulationPage() {
                               </button>
                             </TD>
                             <TD>
-                              <span className="font-mono text-xs text-muted">{t.technique_id}</span>
-                              <span className="block text-xs text-subtle">{t.technique_name}</span>
+                              <span className="font-mono text-xs text-muted">
+                                {campaignId && <span className="mr-1 text-faint">{idx + 1}.</span>}
+                                {t.technique_id}
+                              </span>
+                              <span className="block text-xs text-subtle">
+                                {campaignId && campaign ? `${campaign.steps[idx]?.tactic} · ` : ""}
+                                {t.technique_name}
+                              </span>
                             </TD>
                             <TD className="text-fg">{t.name}</TD>
                             <TD>
@@ -344,6 +374,49 @@ export default function EmulationPage() {
               </TableContainer>
             )}
           </Panel>
+
+          {(catalog.campaigns?.length ?? 0) > 0 && (
+            <Panel aria-labelledby="campaign-h">
+              <PanelHeader
+                id="campaign-h"
+                title="Or run a kill-chain campaign"
+                description="An ordered chain of attacks, the way a real intruder works: each step uses what an earlier step produced (a created file, a new account), so the chain only continues while every link holds. Pick one instead of scenarios; the run page shows the attack path and where it broke."
+              />
+              <div role="radiogroup" aria-label="Kill-chain campaigns" className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                {catalog.campaigns!.map((c) => {
+                  const on = campaignId === c.id;
+                  const tactics = [...new Set(c.steps.map((s) => s.tactic))];
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => pickCampaign(c.id)}
+                      className={cn(
+                        "flex flex-col rounded-md border p-3 text-left transition-colors duration-100",
+                        on ? "border-fg/40 bg-active" : "border-line hover:border-line-strong hover:bg-hover",
+                      )}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-fg">{c.name}</span>
+                        <span className="text-xs tabular-nums text-subtle">{plural(c.steps.length, "step")}</span>
+                      </span>
+                      <span className="mt-1 line-clamp-3 block text-xs text-subtle">{c.description}</span>
+                      <span className="mt-2 flex flex-wrap items-center gap-1 text-2xs text-muted">
+                        {tactics.map((t, i) => (
+                          <Fragment key={t}>
+                            {i > 0 && <ChevronRight aria-hidden className="size-3" />}
+                            <span className="rounded border border-line px-1 py-0.5 uppercase tracking-wide">{t}</span>
+                          </Fragment>
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Panel>
+          )}
         </div>
 
         <Panel className="lg:sticky lg:top-16" aria-labelledby="preflight-h">
@@ -355,13 +428,13 @@ export default function EmulationPage() {
               </ReadyItem>
               <ReadyItem ok={catalog.verified}>Catalog verified</ReadyItem>
               <ReadyItem ok={withinLimits}>
-                {scenarioTests.length} of max {catalog.limits.max_tests_per_run} tests,{" "}
+                {activeTests.length} of max {catalog.limits.max_tests_per_run} {campaignId ? "chain steps" : "tests"},{" "}
                 {Math.round(catalog.limits.max_run_seconds / 60)} min limit
-                {scenarioTests.length > catalog.limits.max_tests_per_run && (
+                {activeTests.length > catalog.limits.max_tests_per_run && (
                   <span className="block text-xs text-subtle">Too many for one run: drop a scenario and run it next.</span>
                 )}
               </ReadyItem>
-              <ReadyItem ok={scenarioTests.length > 0 && scenarioTests.every((t) => t.risk_tier === "benign" || t.risk_tier === "intrusive")}>
+              <ReadyItem ok={activeTests.length > 0 && activeTests.every((t) => t.risk_tier === "benign" || t.risk_tier === "intrusive")}>
                 No destructive tests{intrusive > 0 && <span className="text-subtle"> · {intrusive} intrusive</span>}
               </ReadyItem>
               <ReadyItem ok={acknowledged} pending>
@@ -389,7 +462,7 @@ export default function EmulationPage() {
               run is still recorded, with the reason.
             </p>
             {error && <ErrorNotice className="mt-3">{error}</ErrorNotice>}
-            <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" loading={busy} disabled={!twinId} leadingIcon={<Crosshair />}>
+            <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" loading={busy} disabled={!twinId || !hasSelection} leadingIcon={<Crosshair />}>
               {busy ? "Starting..." : "Run preflight and start"}
             </Button>
           </div>

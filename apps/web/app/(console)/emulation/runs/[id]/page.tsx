@@ -26,6 +26,7 @@ import { RunStages } from "@/components/run-stages";
 import { EfficacyPanel } from "@/components/efficacy-panel";
 import { DetectionHint } from "@/components/detection-hint";
 import { RunFixPlan } from "@/components/run-fix-plan";
+import { AttackPath } from "@/components/attack-path";
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   blocked: "text-blocked",
@@ -243,6 +244,8 @@ export default function RunDetailPage() {
       <RunStages run={run} />
 
       <VerificationView run={run} />
+
+      <AttackPath run={run} />
 
       <RunFixPlan run={run} />
 
