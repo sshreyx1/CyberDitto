@@ -63,7 +63,7 @@ export function NextTests({ run }: { run: EmulationRun }) {
   const rules = (Object.keys(RULE_TEXT) as SuggestionRule[]).filter((r) => suggestions.some((s) => s.rule === r));
 
   return (
-    <Panel id="next-tests" aria-labelledby="next-tests-h" className="mb-4 scroll-mt-28">
+    <Panel id="next-tests" aria-labelledby="next-tests-h" className="mb-4 scroll-mt-20">
       <PanelHeader
         id="next-tests-h"
         title="Tests to run next"

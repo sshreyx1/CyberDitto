@@ -52,7 +52,7 @@ export function Sidebar({
     <aside
       aria-label="Primary"
       className={cn(
-        "sticky top-0 flex h-dvh shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-150",
+        "flex h-full shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-150",
         collapsed ? "w-[52px]" : "w-[228px]",
       )}
     >

@@ -167,7 +167,7 @@ export function RunFixPlan({ run }: { run: EmulationRun }) {
   }
 
   return (
-    <Panel id="fix-plan" aria-labelledby="fix-plan-h" className="mb-4 scroll-mt-28">
+    <Panel id="fix-plan" aria-labelledby="fix-plan-h" className="mb-4 scroll-mt-20">
       <PanelHeader
         id="fix-plan-h"
         title="What to fix, from this run's attacks"

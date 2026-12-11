@@ -131,7 +131,7 @@ export function AppShell({
         >
           Skip to content
         </a>
-        <div className="flex min-h-dvh bg-bg">
+        <div className="cd-app-frame flex h-dvh overflow-hidden bg-bg">
           <Sidebar
             collapsed={collapsed}
             onToggle={toggleSidebar}
@@ -141,7 +141,9 @@ export function AppShell({
             onLogout={onLogout}
             features={features}
           />
-          <div className="flex min-w-0 flex-1 flex-col">
+          {/* The only scroller: the top bar sticks inside it, so the sidebar always
+              fills the window and nothing can scroll the page past its end. */}
+          <div id="cd-scroll" className="flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain [scroll-padding-top:var(--cd-topbar)]">
             <Topbar
               crumbs={crumbs}
               onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -152,7 +154,7 @@ export function AppShell({
                 </>
               }
             />
-            <main id="main" tabIndex={-1} className="flex-1 focus-visible:outline-none">
+            <main id="main" tabIndex={-1} className="flex-1 shrink-0 focus-visible:outline-none">
               {children}
             </main>
           </div>

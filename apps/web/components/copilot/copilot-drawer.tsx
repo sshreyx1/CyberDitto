@@ -85,7 +85,7 @@ export function CopilotDrawer({
     <aside
       id="copilot-panel"
       aria-label="Ditto"
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[420px] flex-col border-l border-line bg-bg shadow-xl 2xl:sticky 2xl:top-0 2xl:h-dvh 2xl:w-[400px] 2xl:shrink-0 2xl:shadow-none"
+      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[420px] flex-col border-l border-line bg-bg shadow-xl 2xl:static 2xl:h-full 2xl:w-[400px] 2xl:shrink-0 2xl:shadow-none"
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
         <MessagesSquare className="size-4 text-subtle" aria-hidden />
