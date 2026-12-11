@@ -137,7 +137,13 @@ func (f baselineFixture) validate(t *testing.T, b baseline.Baseline, scenarios .
 func TestBaseline_GoOnAFixingTwin(t *testing.T) {
 	lab := &fixingLab{weak: loadDoc(t, "weak.json"), hardened: loadDoc(t, "hardened.json")}
 	f := newBaselineFixture(t, lab)
+	if _, pack, err := f.svc.RegressionPack(context.Background(), f.ws, f.twinID); err != nil || len(pack) != 0 {
+		t.Fatalf("before any proof: pack = %v, err = %v", pack, err)
+	}
 	f.prove(t)
+	if proven, pack, err := f.svc.RegressionPack(context.Background(), f.ws, f.twinID); err != nil || len(pack) != 1 || pack[0] != f.guid || len(proven) != 1 {
+		t.Fatalf("after a proof: pack = %v, proven = %+v, err = %v", pack, proven, err)
+	}
 	b := f.templates(t, "CD-AUD-001", "CD-LSA-001")
 	if b.Status != baseline.StatusReady {
 		t.Fatalf("a template baseline should be ready, got %s", b.Status)

@@ -160,6 +160,28 @@ func (h *baselineHandlers) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, baselineResponse(b))
 }
 
+// regressionPack answers which attacks a baseline test on this twin
+// always runs, so the console can say so before anything starts.
+func (h *baselineHandlers) regressionPack(w http.ResponseWriter, r *http.Request) {
+	ac := authFromContext(r.Context())
+	twinID, err := uuid.Parse(r.URL.Query().Get("twin_id"))
+	if err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid twin_id", "twin_id is required and must be a UUID")
+		return
+	}
+	proven, pack, err := h.svc.RegressionPack(r.Context(), ac.Membership.WorkspaceID, twinID)
+	if baselineError(w, err) {
+		return
+	}
+	if proven == nil {
+		proven = []baseline.ProvenFix{}
+	}
+	if pack == nil {
+		pack = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"twin_id": twinID, "test_guids": pack, "proven": proven})
+}
+
 type approveBaselineRequest struct {
 	SHA256 string `json:"sha256"`
 }

@@ -1454,6 +1454,9 @@ export const baselinesApi = {
     request<EmulationRun>(`/api/v1/baselines/${id}/validations`, { method: "POST", body: JSON.stringify(body) }),
 
   listValidations: () => request<{ validations: BaselineValidation[] }>("/api/v1/baselines/validations"),
+  /** The attacks a baseline test on this twin always re-runs: those that proved earlier fixes on its machine. */
+  regressionPack: (twinId: string) =>
+    request<{ twin_id: string; test_guids: string[]; proven: BaselineProvenFix[] }>(`/api/v1/baselines/regression-pack?twin_id=${encodeURIComponent(twinId)}`),
 
   getValidation: (runId: string) => request<BaselineValidation>(`/api/v1/baselines/validations/${runId}`),
 };

@@ -58,6 +58,10 @@ export default function BaselinesPage() {
   const [selected, setSelected] = useState<Baseline | null>(null);
   const [twinId, setTwinId] = useState("");
   const [scenarioIds, setScenarioIds] = useState<string[]>([]);
+  // The attacks that proved earlier fixes on the twin's machine: a baseline
+  // test always re-runs them. null while unknown.
+  const [packFor, setPackFor] = useState<{ twin: string; guids: string[] } | null>(null);
+  const pack = packFor && packFor.twin === twinId ? packFor.guids : null;
   const [acknowledged, setAcknowledged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -78,6 +82,18 @@ export default function BaselinesPage() {
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load baseline testing."));
   }, []);
+
+  useEffect(() => {
+    if (!twinId) return;
+    let live = true;
+    baselinesApi
+      .regressionPack(twinId)
+      .then((r) => live && setPackFor({ twin: twinId, guids: r.test_guids }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [twinId]);
 
   function upsert(b: Baseline) {
     setSelected(b);
@@ -122,6 +138,9 @@ export default function BaselinesPage() {
   }
 
   const runnable = !!selected && selected.status !== "pending_approval" && selected.items.length > 0;
+  const scenarioTests = (catalog?.scenarios ?? []).filter((s) => scenarioIds.includes(s.id)).reduce((n, s) => n + s.test_guids.length, 0);
+  // The server refuses a test with nothing to run: say so before it is pressed.
+  const attacksChosen = (pack?.length ?? 0) + scenarioIds.length > 0;
 
   return (
     <Page wide>
@@ -231,7 +250,15 @@ export default function BaselinesPage() {
                 )}
 
                 <fieldset>
-                  <legend className="text-xs text-subtle">The attacks that proved your fixes always run. Add more sets of attacks (optional):</legend>
+                  <legend className="text-xs text-subtle">
+                    {!twinId
+                      ? "Choose a twin to see which attacks always run. You can add more sets of attacks:"
+                      : pack === null
+                        ? "Checking which attacks proved earlier fixes on this machine..."
+                        : pack.length > 0
+                          ? `${plural(pack.length, "attack")} that proved earlier fixes on this machine always run. Add more sets of attacks (optional):`
+                          : "No fix has been proven on this machine yet, so pick at least one set of attacks to run before and after the baseline:"}
+                  </legend>
                   <div className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1">
                     {catalog.scenarios
                       .filter((s) => !s.id.endsWith("-broad"))
@@ -266,6 +293,9 @@ export default function BaselinesPage() {
                     <ReadyItem ok={twinId !== ""} pending>
                       Twin chosen
                     </ReadyItem>
+                    <ReadyItem ok={attacksChosen} pending>
+                      Attacks to run{twinId && pack !== null && <span className="text-subtle"> · {plural(pack.length + scenarioTests, "test")}</span>}
+                    </ReadyItem>
                     <ReadyItem ok={acknowledged} pending>
                       Authorisation acknowledged
                     </ReadyItem>
@@ -274,7 +304,7 @@ export default function BaselinesPage() {
                 </div>
 
                 {startError && <ErrorNotice>{startError}</ErrorNotice>}
-                <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} disabled={!runnable || !twinId} leadingIcon={<FlaskConical />}>
+                <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} disabled={!runnable || !twinId || !attacksChosen} leadingIcon={<FlaskConical />}>
                   {busy ? "Starting..." : "Test the baseline"}
                 </Button>
               </form>

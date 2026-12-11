@@ -581,6 +581,10 @@ async function baselineRoute(request: Request): Promise<Response | null> {
   if (seg[0] !== "baselines") return null;
 
   if (seg[1] === "templates") return json(seed.baselineTemplates);
+  if (seg[1] === "regression-pack" && method === "GET") {
+    const report = seed.baselineValidations[0]?.report;
+    return json({ twin_id: url.searchParams.get("twin_id") ?? "", test_guids: report?.regression_tests ?? [], proven: report?.proven ?? [] });
+  }
   if (seg[1] === "validations") {
     const withName = (v: BaselineValidation) => ({ ...v, baseline_name: demoBaselines.find((b) => b.id === v.baseline_id)?.name ?? "" });
     if (seg.length === 2) return json({ validations: seed.baselineValidations.map(withName) });

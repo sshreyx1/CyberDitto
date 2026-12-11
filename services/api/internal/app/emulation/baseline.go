@@ -206,6 +206,28 @@ func (s *Service) StartBaseline(ctx context.Context, actorID, workspaceID uuid.U
 	})
 }
 
+// RegressionPack is what a baseline test on this twin always re-runs:
+// the attack tests that proved earlier fixes on its machine (capped at the
+// per-run limit, newest proof first) and the fixes they proved. The
+// console uses it to say how many attacks will run before anything starts.
+func (s *Service) RegressionPack(ctx context.Context, workspaceID, twinID uuid.UUID) ([]baseline.ProvenFix, []string, error) {
+	if s.baselines == nil {
+		return nil, nil, ErrBaselinesUnavailable
+	}
+	tw, err := s.twins.Get(ctx, workspaceID, twinID)
+	if err != nil {
+		return nil, nil, err
+	}
+	proven, pack, err := s.regressionPack(ctx, workspaceID, tw.SnapshotID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(pack) > emulation.MaxTestsPerRun {
+		pack = pack[:emulation.MaxTestsPerRun]
+	}
+	return proven, pack, nil
+}
+
 // regressionPack is every attack test that proved a fix in an earlier
 // fix-verifying run on a twin of the same snapshot (newest run first),
 // and the fixes it proved. Baseline validations are not proof of a fix.

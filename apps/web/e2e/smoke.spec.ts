@@ -471,6 +471,13 @@ test.describe("test a baseline", () => {
     await expect(page.getByRole("heading", { name: "Test a baseline", level: 1 })).toBeVisible();
   });
 
+  test("the start panel says which attacks always run and needs some before it starts", async ({ page }) => {
+    await page.goto("/emulation/baselines");
+    const ready = page.getByRole("list", { name: "Before you start" });
+    await expect(ready.getByText(/Attacks to run/)).toBeVisible();
+    await expect(page.getByText(/that proved earlier fixes on this machine always run|Choose a twin to see which attacks always run/)).toBeVisible();
+  });
+
   test("an uploaded baseline needs approval before it can be tested", async ({ page }) => {
     await page.goto("/emulation/baselines");
     await page.getByRole("button", { name: "Domain GPO export" }).click();
