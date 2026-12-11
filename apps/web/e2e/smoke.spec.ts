@@ -134,11 +134,6 @@ test.describe("console interactions", () => {
     await expect(page.getByRole("button", { name: "Kill switch: abort and revert" })).toBeEnabled();
   });
 
-  test("finished run still shows the kill switch, disabled", async ({ page }) => {
-    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
-    await expect(page.getByRole("button", { name: "Kill switch: abort and revert" })).toBeDisabled();
-  });
-
   test("twin builder walks asset, snapshot and review", async ({ page }) => {
     await page.goto("/twins");
     await page.getByRole("button", { name: "New twin" }).first().click();
@@ -161,6 +156,24 @@ test.describe("console interactions", () => {
     await expectNoSeriousViolations(page, "fidelity drawer");
   });
 
+  test("a finished run offers Run again instead of the kill switch, and splits into sections", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
+    await expect(page.getByRole("button", { name: /Kill switch/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Run again" })).toHaveAttribute("href", /\/emulation\?twin=/);
+    const sections = page.getByRole("tablist", { name: "Run sections" });
+    await expect(sections.getByRole("tab", { name: /^Results/ })).toHaveAttribute("aria-selected", "true");
+    await sections.getByRole("tab", { name: "Log and safety checks" }).click();
+    await expect(page).toHaveURL(/#log$/);
+    await expect(page.getByRole("log", { name: "Run log" })).toBeVisible();
+    await expectNoSeriousViolations(page, "run sections");
+  });
+
+  test("a live run keeps the kill switch on screen", async ({ page }) => {
+    await page.goto(PAGES.find((p) => p.name === "run-live")!.path);
+    await expect(page.getByRole("button", { name: /Kill switch/ })).toBeEnabled();
+    await expect(page.getByRole("link", { name: "Run again" })).toHaveCount(0);
+  });
+
   test("run evidence drawer explains the outcome", async ({ page }) => {
     await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
     await page.getByRole("button", { name: /^Evidence for / }).click();
@@ -171,7 +184,7 @@ test.describe("console interactions", () => {
   });
 
   test("a run shows the public detection rules that fire on the twin's events, and time to alert", async ({ page }) => {
-    await page.goto(PAGES.find((p) => p.name === "run-detail")!.path);
+    await page.goto(`${PAGES.find((p) => p.name === "run-detail")!.path}#detections`);
     const rules = page.getByRole("region", { name: "Public detection rules on this twin's events" });
     await expect(rules.getByText("1 of 3 attacks that raised no alert would have been caught by at least one public rule.")).toBeVisible();
     await expect(rules.getByText("3 public detection rules would have caught this on your twin.")).toBeVisible();
@@ -196,6 +209,8 @@ test.describe("console interactions", () => {
     await expect(plan.getByText("Dump LSASS with a signed helper")).toBeVisible();
     await expect(plan.getByText("credited").first()).toBeVisible();
     await expect(plan.getByRole("button", { name: /Fix script: \d+ proven fix/ })).toBeVisible();
+    // The rates live on the Results tab.
+    await page.getByRole("tab", { name: /^Results/ }).click();
     await page.getByRole("button", { name: "What Visible means" }).first().click();
     await expect(page.getByText("How it is counted").first()).toBeVisible();
     await expectNoSeriousViolations(page, "run fix plan");
@@ -203,7 +218,7 @@ test.describe("console interactions", () => {
 
   test("a campaign run shows the attack path, the facts passed, and chain breakers", async ({ page }) => {
     const campaign = runs.find((r) => r.scenario_id === "chain-foothold")!;
-    await page.goto(`/emulation/runs/${campaign.id}`);
+    await page.goto(`/emulation/runs/${campaign.id}#attack-path`);
     const path = page.getByRole("region", { name: "Attack path" });
     await expect(path).toBeVisible();
     // Steps in order with their tactic labels.
@@ -224,7 +239,7 @@ test.describe("console interactions", () => {
 
   test("a broken campaign chain says where it stopped and which control broke it", async ({ page }) => {
     const broken = runs.find((r) => r.scenario_id === "chain-blindspot")!;
-    await page.goto(`/emulation/runs/${broken.id}`);
+    await page.goto(`/emulation/runs/${broken.id}#attack-path`);
     const path = page.getByRole("region", { name: "Attack path" });
     await expect(path.getByText("The chain stopped here")).toBeVisible();
     await expect(path.getByText("The chain broke at step 2.")).toBeVisible();
@@ -402,7 +417,7 @@ test.describe("threat groups, tests to run next, D3FEND and exports", () => {
 
   test("a run suggests tests to run next, each with a reason, and preselects them", async ({ page }) => {
     const verify = runs.find((r) => r.verify_fixes && r.verification)!;
-    await page.goto(`/emulation/runs/${verify.id}`);
+    await page.goto(`/emulation/runs/${verify.id}#next-tests`);
     const next = page.getByRole("region", { name: "Tests to run next" });
     await expect(next.getByText("Dump LSASS with comsvcs MiniDump")).toBeVisible();
     await expect(next.getByText("T1003.001 was blocked after the fixes. Does this variant get past the same defence?")).toBeVisible();

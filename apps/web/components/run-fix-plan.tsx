@@ -11,6 +11,7 @@ import { saveBlob, plural } from "@/lib/format";
 import { DetectionHint } from "@/components/detection-hint";
 import { D3fendLabel } from "@/components/d3fend-label";
 import { ProofExportButtons } from "@/components/proof-export";
+import { rerunHref } from "@/lib/run-links";
 
 const VERDICT_TONE: Record<Verdict, string> = {
   fixed: "border-blocked/40",
@@ -151,8 +152,9 @@ export function RunFixPlan({ run }: { run: EmulationRun }) {
   const noFix = fp.rows.filter((r) => r.verdict === "no_fix" || r.verdict === "already_on").length;
   const proven = (plan?.automated ?? []).filter((f) => f.proof === "attack" || f.proof === "twin");
   const byAttack = (plan?.automated ?? []).filter((f) => f.proof === "attack");
-  const scenarios = run.scenario_id ? run.scenario_id.split("+").join(",") : "";
-  const retest = `/emulation?twin=${run.twin_id}${scenarios ? `&scenario=${encodeURIComponent(scenarios)}` : ""}&verify=1`;
+  const retest = rerunHref(run, true);
+  // Attacks that produced a real outcome: blocked, detected, logged or missed.
+  const measured = run.executions.filter((e) => e.phase !== "after" && ["blocked", "detected", "logged", "missed"].includes(e.outcome)).length;
 
   async function download() {
     if (!assessment || !plan) return;
@@ -172,9 +174,11 @@ export function RunFixPlan({ run }: { run: EmulationRun }) {
         id="fix-plan-h"
         title="What to fix, from this run's attacks"
         description={
-          through === 0
-            ? "Every attack in this run was blocked before any fix."
-            : `${plural(through, "attack")} got past the twin's defences${fp.blockedAlready ? `, ${fp.blockedAlready} blocked` : ""}. Each one below lists the settings that counter it and what the re-test showed.`
+          measured === 0
+            ? "No attack in this run produced a result (nothing was executed, or every test errored), so there is nothing to fix from it yet."
+            : through === 0
+              ? "Every attack in this run was blocked before any fix."
+              : `${plural(through, "attack")} got past the twin's defences${fp.blockedAlready ? `, ${fp.blockedAlready} blocked` : ""}. Each one below lists the settings that counter it and what the re-test showed.`
         }
       />
       <div className="grid gap-3 border-b border-line px-4 py-3 sm:grid-cols-3">

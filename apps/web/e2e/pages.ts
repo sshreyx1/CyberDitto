@@ -20,7 +20,7 @@ export const PAGES: PageCase[] = [
   { name: "assessment-detail", path: `/assessments/${assessments[0]!.id}`, ready: "CD-LSA-001" },
   { name: "assessment-diff", path: `/assessments/${assessments[0]!.id}/diff?against=${assessments[1]!.id}`, ready: "Controls that changed status" },
   { name: "emulation", path: "/emulation", ready: "3 · Authorise and run" },
-  { name: "run-detail", path: `/emulation/runs/${runs[1]!.id}`, ready: "Run console" },
+  { name: "run-detail", path: `/emulation/runs/${runs[1]!.id}`, ready: "How the twin's defences held up" },
   { name: "run-live", path: `/emulation/runs/${runs[0]!.id}`, ready: "waiting for results" },
   { name: "attack", path: "/attack", ready: "Credential Access" },
   { name: "threat-groups", path: "/attack/groups", ready: "APT28" },

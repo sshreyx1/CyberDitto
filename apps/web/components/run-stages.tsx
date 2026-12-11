@@ -36,19 +36,25 @@ export function runStages(run: EmulationRun): Stage[] {
 
   const stages: Stage[] = [];
   const passed = run.preflight.filter((c) => c.passed).length;
+  // Isolation is proven after the run is recorded: the twin boots first.
+  const checking = running && run.preflight.some((c) => c.pending);
   stages.push({
     key: "safety",
     title: "Safety checks",
-    state: refused ? "failed" : "done",
-    note: refused ? "Refused: nothing ran" : `${passed} of ${run.preflight.length} passed, twin sealed off`,
+    state: refused ? "failed" : checking ? "active" : "done",
+    note: refused
+      ? "Refused: nothing ran"
+      : checking
+        ? "Starting the twin and proving it is sealed off (a few minutes from cold)"
+        : `${passed} of ${run.preflight.length} passed, twin sealed off`,
   });
 
   const attackDone = before >= total || (!running && !refused) || after > 0 || (step !== null && step !== "assess_before");
   stages.push({
     key: "attack",
     title: run.verify_fixes ? "Attack the twin as copied" : "Attack the twin",
-    state: refused ? "skipped" : attackDone ? (ended && run.status !== "completed" && before < total ? "failed" : "done") : "active",
-    note: refused ? "Not started" : step === "assess_before" ? "Reading its settings first" : `${before} of ${plural(total, "attack")} done`,
+    state: refused ? "skipped" : checking ? "pending" : attackDone ? (ended && run.status !== "completed" && before < total ? "failed" : "done") : "active",
+    note: refused ? "Not started" : checking ? `${plural(total, "attack")} waiting for the safety checks` : step === "assess_before" ? "Reading its settings first" : `${before} of ${plural(total, "attack")} done`,
   });
 
   if (run.verify_fixes) {
@@ -108,13 +114,14 @@ const ICON: Record<StageState, ReactNode> = {
 export function RunStages({ run }: { run: EmulationRun }) {
   const stages = runStages(run);
   return (
-    <nav aria-label="Run stages" tabIndex={0} className="mb-4 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg border border-line bg-surface">
-      <ol className="flex min-w-max">
+    <nav aria-label="Run stages" className="mb-4 overflow-hidden rounded-lg border border-line bg-line">
+      {/* A grid that wraps rather than scrolls, so no stage is ever cut off. */}
+      <ol className={cn("grid gap-px sm:grid-cols-2 md:grid-cols-3", stages.length > 4 ? "xl:grid-cols-6" : "xl:grid-cols-4")}>
         {stages.map((s, i) => (
           <li
             key={s.key}
             aria-current={s.state === "active" ? "step" : undefined}
-            className={cn("relative flex min-w-[10.5rem] flex-1 gap-2.5 px-4 py-3", i > 0 && "border-l border-line", s.state === "active" && "bg-accent-soft/40")}
+            className={cn("relative flex min-w-0 gap-2.5 bg-surface px-4 py-3", s.state === "active" && "bg-accent-soft/40")}
           >
             <span
               aria-hidden
@@ -130,12 +137,12 @@ export function RunStages({ run }: { run: EmulationRun }) {
               {ICON[s.state]}
             </span>
             <span className="min-w-0">
-              <span className="block font-mono text-2xs text-faint">
+              <span className={cn("block font-mono text-2xs", s.state === "active" ? "text-muted" : "text-faint")}>
                 {String(i + 1).padStart(2, "0")}
                 <span className="sr-only"> {s.state}</span>
               </span>
               <span className={cn("block text-sm font-medium", s.state === "pending" || s.state === "skipped" ? "text-subtle" : "text-fg")}>{s.title}</span>
-              <span className="block max-w-[14rem] truncate text-2xs text-subtle" title={s.note}>
+              <span className="block text-2xs leading-snug text-subtle">
                 {s.note}
               </span>
             </span>
