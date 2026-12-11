@@ -121,7 +121,7 @@ test.describe("console interactions", () => {
   });
 
   test("ATT&CK heatmap opens a technique drawer", async ({ page }) => {
-    await page.goto("/attack");
+    await page.goto("/attack?view=matrix");
     await page.getByRole("button", { name: /^T1003\.001 .*Missed/ }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer.getByText("Failed controls that enable it (1)")).toBeVisible();
@@ -235,6 +235,7 @@ test.describe("console interactions", () => {
 
   test("the attack & verify picker offers kill-chain campaigns", async ({ page }) => {
     await page.goto("/emulation");
+    await page.getByRole("radiogroup", { name: "Run type" }).getByRole("radio", { name: /Follow an attack chain/ }).click();
     const picker = page.getByRole("radiogroup", { name: "Kill-chain campaigns" });
     await expect(picker).toBeVisible();
     await picker.getByRole("radio", { name: /Foothold to persistence/ }).click();
@@ -477,5 +478,61 @@ test.describe("test a baseline", () => {
     await page.getByRole("button", { name: 'What "Attack outcomes before and after" shows' }).click();
     await expect(page.getByText("The regression pack is the attacks that proved").first()).toBeVisible();
     await expectNoSeriousViolations(page, "baseline result");
+  });
+});
+
+test.describe("attack & verify and coverage layout", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApi(page);
+  });
+
+  test("the console is an app frame: the page never scrolls, the sidebar fills the window", async ({ page }) => {
+    for (const path of ["/emulation", "/emulation/baselines", "/attack", `/emulation/runs/${runs[1]!.id}`]) {
+      await page.goto(path);
+      await page.locator("#main h1").first().waitFor();
+      const m = await page.evaluate(() => {
+        const scroller = document.getElementById("cd-scroll")!;
+        scroller.scrollTop = scroller.scrollHeight;
+        const sidebar = document.querySelector("aside[aria-label=Primary]")!.getBoundingClientRect();
+        return { page: document.documentElement.scrollHeight, vh: innerHeight, sidebarTop: sidebar.top, sidebarBottom: sidebar.bottom };
+      });
+      expect(m.page, path).toBe(m.vh);
+      expect(m.sidebarTop, path).toBe(0);
+      expect(m.sidebarBottom, path).toBe(m.vh);
+    }
+  });
+
+  test("attack & verify starts with what you want to find out, and keeps history apart", async ({ page }) => {
+    await page.goto("/emulation");
+    const types = page.getByRole("radiogroup", { name: "Run type" });
+    await expect(types.getByRole("radio", { name: /Test my defences/ })).toBeChecked();
+    await expect(page.getByRole("group", { name: "Scenarios" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "Kill-chain campaigns" })).toHaveCount(0);
+    await page.getByRole("tab", { name: /Run history/ }).click();
+    const history = page.getByRole("region", { name: "Run history" });
+    await expect(history.getByText("Attack chain").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "run history");
+  });
+
+  test("a campaign link preselects the chain, twin and fix proving", async ({ page }) => {
+    const campaignRun = runs.find((r) => r.scenario_id === "chain-foothold")!;
+    await page.goto(`/emulation?twin=${campaignRun.twin_id}&campaign=chain-foothold&verify=1`);
+    await expect(page.getByRole("radio", { name: /Follow an attack chain/ })).toBeChecked();
+    await expect(page.getByRole("radiogroup", { name: "Kill-chain campaigns" }).getByRole("radio", { checked: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Prove the fixes" })).toBeChecked();
+    await expect(page.getByText("The steps, in order")).toBeVisible();
+  });
+
+  test("the coverage overview lists where attacks got through and opens a technique", async ({ page }) => {
+    await page.goto("/attack");
+    await expect(page.getByRole("navigation", { name: "Coverage views" }).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    const through = page.getByRole("region", { name: "Where attacks got through" });
+    await through.getByRole("button", { name: /T1003\.001/ }).click();
+    await expect(page.getByRole("dialog").getByText("Failed controls that enable it (1)")).toBeVisible();
+    await expect(page).toHaveURL(/technique=T1003\.001/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("region", { name: "Coverage by attack stage" })).toBeVisible();
+    await expectNoSeriousViolations(page, "coverage overview");
   });
 });
