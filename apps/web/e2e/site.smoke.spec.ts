@@ -86,7 +86,7 @@ test.describe("demo", () => {
     await page.waitForURL("**/overview");
     await page.getByRole("button", { name: "Close the tour" }).click();
     await page.goto("/emulation");
-    await expect(page.getByText("3 · Authorise and run")).toBeVisible();
+    await expect(page.getByText("4 · Review and start")).toBeVisible();
     expect(hits).toEqual([]);
   });
 

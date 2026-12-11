@@ -392,7 +392,7 @@ function GroupDetail({ cov, catalog, machineLabel }: { cov: GroupCoverage; catal
         </div>
       </Panel>
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label={`${cov.group.name} techniques on the ATT&CK matrix`} tabIndex={0}>
+      <div className="relative overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label={`${cov.group.name} techniques on the ATT&CK matrix`} tabIndex={0}>
         <div className="flex min-w-max divide-x divide-line">
           {columns.map(({ tactic, cells }) => (
             <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0">

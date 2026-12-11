@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleSlash, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleSlash, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Badge, Button, Checkbox, ErrorNotice, StatusPill, Table, TableContainer, TBody, TD, TH, THead, TR } from "@cyberditto/ui";
 import { ApiError, baselinesApi, type Baseline } from "@/lib/api";
 import { BASELINE_STATUS, FORMAT_LABEL } from "@/lib/baseline";
@@ -40,7 +40,7 @@ export function BaselinePlan({ baseline, canApprove, onApproved }: { baseline: B
 
   return (
     <ExplainedPanel
-      title={`2 · Review: ${baseline.name}`}
+      title={`Review: ${baseline.name}`}
       description={`${FORMAT_LABEL[baseline.format]} · ${plural(baseline.items.length, "setting")} to apply${baseline.not_applied.length ? ` · ${baseline.not_applied.length} not applied` : ""}`}
       actions={<BaselineStatusPill status={baseline.status} />}
       explain={
@@ -82,42 +82,62 @@ export function BaselinePlan({ baseline, canApprove, onApproved }: { baseline: B
           </div>
         )}
 
-        <TableContainer className="max-h-96 rounded-md border border-line">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Setting</TH>
-                <TH>From</TH>
-                <TH>Checks</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {baseline.items.map((it) => (
-                <TR key={`${it.origin}-${it.label}`}>
-                  <TD className="max-w-[28rem] break-words text-fg">{it.label}</TD>
-                  <TD className="font-mono text-xs text-subtle">{it.origin}</TD>
-                  <TD>
-                    {it.controls.length ? (
-                      <span className="flex flex-wrap gap-1">
-                        {it.controls.map((c) => (
-                          <Badge key={c} tone="outline" className="font-mono">
-                            {c}
-                          </Badge>
-                        ))}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-subtle">none</span>
-                    )}
-                  </TD>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
+          {[
+            { label: "Settings to apply", value: baseline.items.length },
+            { label: "Checks affected", value: new Set(baseline.items.flatMap((it) => it.controls)).size },
+            { label: "Warnings", value: warnings.length, tone: warnings.length ? "text-logged" : undefined },
+            { label: "Not applied", value: baseline.not_applied.length },
+          ].map((m) => (
+            <div key={m.label} className="bg-surface px-3 py-2.5">
+              <dt className="text-2xs uppercase tracking-wide text-subtle">{m.label}</dt>
+              <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${m.tone ?? "text-fg"}`}>{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <details className="group/settings rounded-md border border-line" open={baseline.items.length <= 6}>
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-sm text-fg [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 text-subtle transition-transform group-open/settings:rotate-90" aria-hidden />
+            The {plural(baseline.items.length, "setting")} it applies
+          </summary>
+          <TableContainer className="max-h-96 border-t border-line">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Setting</TH>
+                  <TH>From</TH>
+                  <TH>Checks</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        </TableContainer>
+              </THead>
+              <TBody>
+                {baseline.items.map((it) => (
+                  <TR key={`${it.origin}-${it.label}`}>
+                    <TD className="max-w-[28rem] break-words text-fg">{it.label}</TD>
+                    <TD className="font-mono text-xs text-subtle">{it.origin}</TD>
+                    <TD>
+                      {it.controls.length ? (
+                        <span className="flex flex-wrap gap-1">
+                          {it.controls.map((c) => (
+                            <Badge key={c} tone="outline" className="font-mono">
+                              {c}
+                            </Badge>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-subtle">none</span>
+                      )}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableContainer>
+        </details>
 
         {baseline.not_applied.length > 0 && (
           <details className="rounded-md border border-line">
-            <summary className="flex cursor-pointer items-center gap-1.5 px-3 py-2 text-sm text-fg">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-sm text-fg [&::-webkit-details-marker]:hidden">
               <CircleSlash className="size-4 text-subtle" aria-hidden />
               Not applied ({baseline.not_applied.length}): never sent to the twin
             </summary>
@@ -143,9 +163,21 @@ export function BaselinePlan({ baseline, canApprove, onApproved }: { baseline: B
           </ul>
         )}
 
-        <p className="text-xs text-subtle">
-          SHA-256 <span className="break-all font-mono text-muted">{baseline.sha256}</span>
-          {baseline.approved_at && <> · approved {formatDateTime(baseline.approved_at)}</>}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
+          <span>
+            Fingerprint{" "}
+            <span className="font-mono text-muted" title={`SHA-256 ${baseline.sha256}`}>
+              {baseline.sha256.slice(0, 12)}…
+            </span>
+          </span>
+          {baseline.approved_at && <span>· approved {formatDateTime(baseline.approved_at)}</span>}
+          <button
+            type="button"
+            onClick={() => void navigator.clipboard?.writeText(baseline.sha256)}
+            className="text-subtle underline underline-offset-2 hover:text-fg"
+          >
+            Copy full SHA-256
+          </button>
         </p>
 
         {baseline.status === "pending_approval" &&

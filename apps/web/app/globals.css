@@ -3,3 +3,11 @@
 
 /* Tailwind must also see the class names used inside the design system. */
 @source "../../../packages/ui/src";
+
+/* The console is an app frame: its content column scrolls, never the page
+   (components/shell/app-shell.tsx). */
+html:has(.cd-app-frame),
+html:has(.cd-app-frame) body {
+  height: 100%;
+  overflow: hidden;
+}

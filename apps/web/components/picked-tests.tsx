@@ -54,7 +54,7 @@ export function PickedTests({ tests, source, onRemove, onClear }: { tests: Catal
         description={
           <>
             {from ? <>Preselected from {from.label}. </> : "Preselected from another page. "}
-            They run with any scenarios chosen below. Remove any you don&apos;t want.
+            They run together as one run. Remove any you don&apos;t want.
           </>
         }
         actions={

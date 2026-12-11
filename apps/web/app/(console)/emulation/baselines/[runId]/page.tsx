@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { OctagonX, TriangleAlert } from "lucide-react";
+import { CircleHelp, OctagonX, TriangleAlert } from "lucide-react";
 import { Badge, Callout, cn, ErrorNotice, MetaList, Skeleton, Stat, Table, TableContainer, TBody, TD, TH, THead, TR } from "@cyberditto/ui";
 import { ApiError, baselinesApi, type BaselineValidation } from "@/lib/api";
 import { FORMAT_LABEL, VERDICT } from "@/lib/baseline";
@@ -70,6 +70,22 @@ export default function BaselineResultPage() {
   const warnings = r.problems.filter((p) => p.severity === "warning");
   const controls = showAll ? r.controls : r.controls.filter((c) => c.targeted || c.effect !== "unchanged");
   const hidden = r.controls.length - r.controls.filter((c) => c.targeted || c.effect !== "unchanged").length;
+  // The report can repeat one reason as its summary, a bullet and its
+  // detail (a lab with no real machine says the same thing three ways):
+  // show each sentence once.
+  const norm = (x: string) => x.trim().replace(/[.\s]+$/, "").toLowerCase();
+  const seen = new Set([norm(r.summary)]);
+  const reasons = r.reasons.filter((x) => {
+    const k = norm(x);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const detail = r.detail && !seen.has(norm(r.detail)) ? r.detail : null;
+  // Nothing measured: no attack had a before and after, and no check was
+  // compared. Empty sections would read as a clean result, so say so once.
+  const finished = r.verdict !== "pending";
+  const nothingMeasured = finished && r.attacks.length === 0 && r.controls.length === 0;
 
   return (
     <Page wide>
@@ -100,14 +116,14 @@ export default function BaselineResultPage() {
         </div>
         <p className="mt-2 text-sm text-fg">{r.summary}</p>
         <p className="mt-1 text-xs text-subtle">{VERDICT[r.verdict].explain}</p>
-        {r.reasons.length > 0 && (
+        {reasons.length > 0 && (
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-muted">
-            {r.reasons.map((x, i) => (
+            {reasons.map((x, i) => (
               <li key={i}>{x}</li>
             ))}
           </ul>
         )}
-        {r.detail && <p className="mt-2 text-xs text-subtle">{r.detail}</p>}
+        {detail && <p className="mt-2 text-xs text-subtle">{detail}</p>}
         <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-3 sm:grid-cols-4">
           <Stat label="Score before" value={formatScore(r.score_before)} />
           <Stat label="Score after" value={formatScore(r.score_after)} />
@@ -117,6 +133,29 @@ export default function BaselineResultPage() {
       </section>
 
       <div className="space-y-4">
+        {nothingMeasured ? (
+          <section aria-labelledby="unmeasured-h" className="rounded-lg border border-logged/30 bg-logged/[0.06] p-4">
+            <h2 id="unmeasured-h" className="flex items-center gap-2 text-sm font-medium text-fg">
+              <CircleHelp className="size-4 text-logged" aria-hidden />
+              Nothing could be measured
+            </h2>
+            <p className="mt-1.5 text-sm text-muted">
+              No attack produced a before-and-after result and no check was compared, so this test says nothing about whether the baseline
+              is safe to roll out. It is not a clean result.
+            </p>
+            <p className="mt-1.5 text-sm text-muted">
+              Why: <span className="text-fg">{r.summary}</span>
+            </p>
+            <p className="mt-1.5 text-sm text-muted">
+              To get a real answer, test it on a twin built on a lab provider that runs a Windows VM, or{" "}
+              <Link href={`/emulation/runs/${v.run_id}`} className="underline underline-offset-2 hover:text-fg">
+                open the attack run
+              </Link>{" "}
+              to see where it stopped.
+            </p>
+          </section>
+        ) : (
+          <>
         <ExplainedPanel
           title="What the baseline broke or weakened"
           description={r.problems.length ? `${plural(blockers.length, "blocker")} · ${plural(warnings.length, "warning")}` : "Nothing found"}
@@ -135,7 +174,11 @@ export default function BaselineResultPage() {
         >
           {r.problems.length === 0 ? (
             <p className="p-4 text-sm text-muted">
-              {r.verdict === "pending" ? "Results appear when the test finishes." : "Nothing measured got worse with this baseline applied."}
+              {!finished
+                ? "Results appear when the test finishes."
+                : r.attacks.length === 0
+                  ? "No check got worse, but no attack could be compared, so attacks don't confirm it."
+                  : "Nothing measured got worse with this baseline applied."}
             </p>
           ) : (
             <ul className="divide-y divide-line">
@@ -281,6 +324,8 @@ export default function BaselineResultPage() {
             </TableContainer>
           )}
         </ExplainedPanel>
+          </>
+        )}
 
         {(v.baseline?.not_applied.length ?? 0) + r.refused_errors.length > 0 && (
           <ExplainedPanel

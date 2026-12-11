@@ -53,7 +53,7 @@ export function DriftPanel({ assetId, history, snapshots }: { assetId: string; h
       : "Each scan is compared with the one before it, so a setting that changes on its own is caught.";
 
   return (
-    <Panel id={CHANGES_ANCHOR} aria-labelledby="changes-h" className="scroll-mt-20">
+    <Panel id={CHANGES_ANCHOR} aria-labelledby="changes-h" className="scroll-mt-8">
       <PanelHeader
         id="changes-h"
         title="Changes since the last scan"

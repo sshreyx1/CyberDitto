@@ -147,7 +147,7 @@ export function StandingAuthorisationPanel({ assetId, me }: { assetId: string; m
   const twinName = (id: string) => fixes?.twins.find((t) => t.id === id)?.name ?? "a twin";
 
   return (
-    <Panel aria-labelledby="proven-fixes-h" id="proven-fixes" className="scroll-mt-20">
+    <Panel aria-labelledby="proven-fixes-h" id="proven-fixes" className="scroll-mt-8">
       <PanelHeader
         id="proven-fixes-h"
         title="Proven fixes and re-tests"

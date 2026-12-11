@@ -265,7 +265,7 @@ function RulesPanel({ report, run }: { report: Report; run: EmulationRun }) {
       : "Every attack that ran was blocked or raised an alert."
     : "";
   return (
-    <Panel id="detections" aria-labelledby={`${panelId}-h`} className="scroll-mt-28">
+    <Panel id="detections" aria-labelledby={`${panelId}-h`} className="scroll-mt-20">
       <PanelHeader
         id={`${panelId}-h`}
         title="Public detection rules on this twin's events"
