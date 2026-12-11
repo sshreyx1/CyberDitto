@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Circle, CircleCheck, FlaskConical, History, Layers } from "lucide-react";
+import { ArrowLeft, FlaskConical, History, Layers } from "lucide-react";
 import {
   Button,
+  buttonVariants,
   Checkbox,
   cn,
   EmptyState,
@@ -20,6 +21,10 @@ import {
   Skeleton,
   Table,
   TableContainer,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   TBody,
   TD,
   TH,
@@ -36,18 +41,8 @@ import { AttackWarning } from "@/components/shell/authorised-notice";
 import { BaselineSource } from "@/components/baseline/baseline-source";
 import { BaselinePlan, BaselineStatusPill } from "@/components/baseline/baseline-plan";
 import { VerdictPill } from "@/components/baseline/pills";
-
-function Ready({ ok, children }: { ok: boolean; children: React.ReactNode }) {
-  return (
-    <li className="flex items-start gap-2 py-1.5 text-sm">
-      {ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-blocked" aria-hidden /> : <Circle className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden />}
-      <span className={ok ? "text-fg" : "text-muted"}>
-        {children}
-        <span className="sr-only">{ok ? " (done)" : " (not yet)"}</span>
-      </span>
-    </li>
-  );
-}
+import { ReadyItem, Step } from "@/components/attack/flow";
+import { Explain } from "@/components/explain";
 
 export default function BaselinesPage() {
   const router = useRouter();
@@ -67,6 +62,7 @@ export default function BaselinesPage() {
   const [error, setError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"new" | "past">("new");
 
   useEffect(() => {
     Promise.all([baselinesApi.templates(), api.getAttackCatalog(), api.listTwins(), baselinesApi.list(), baselinesApi.listValidations()])
@@ -78,6 +74,7 @@ export default function BaselinesPage() {
         if (built.length === 1) setTwinId(built[0]!.id);
         setBaselines(b.baselines);
         setValidations(v.validations);
+        if (new URLSearchParams(window.location.search).get("view") === "past") setView("past");
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load baseline testing."));
   }, []);
@@ -132,176 +129,197 @@ export default function BaselinesPage() {
         title="Test a baseline"
         description={
           <>
-            Before rolling a new baseline out, apply it to a twin and attack it. CyberDitto applies the baseline inside the twin, checks it
-            again, re-runs the attacks that proved your existing fixes plus any scenario you choose, and tells you what changed, what got
-            worse, and whether it is safe to roll out. Only the twin is ever changed.
+            Planning to roll out a set of settings? Apply them to a twin and attack it first. You get what changed, what got worse, and a go /
+            no-go. Only the twin is ever changed.{" "}
+            <Explain label="How a baseline test works" title="How a baseline test works">
+              CyberDitto applies the baseline inside the twin, checks it again, then re-runs the attacks that proved your existing fixes plus
+              any sets of attacks you add. It compares everything with the twin before the baseline, then puts the twin back as it was copied.
+            </Explain>
           </>
         }
         actions={
-          <Link href="/emulation" className="text-sm text-muted underline underline-offset-2 hover:text-fg">
-            Back to Attack &amp; verify
+          <Link href="/emulation" className={buttonVariants({ variant: "ghost", size: "md" })}>
+            <ArrowLeft className="size-4" aria-hidden />
+            Attack &amp; verify
           </Link>
         }
       />
 
-      <AttackWarning className="mb-4" />
+      <Tabs value={view} onValueChange={(v) => setView(v as "new" | "past")}>
+        <TabsList aria-label="Baseline views">
+          <TabsTrigger value="new">
+            <FlaskConical aria-hidden />
+            New test
+          </TabsTrigger>
+          <TabsTrigger value="past">
+            Past tests
+            <span className="rounded-full bg-inset px-1.5 text-2xs tabular-nums text-subtle">{validations.length}</span>
+          </TabsTrigger>
+        </TabsList>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-4">
-          <BaselineSource templates={templates} onCreated={upsert} />
+        <TabsContent value="new" className="pt-5">
+          <AttackWarning className="mb-4" />
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 space-y-4">
+              <BaselineSource templates={templates} onCreated={upsert} />
 
-          {baselines.length > 0 && (
-            <Panel aria-labelledby="saved-h">
-              <PanelHeader id="saved-h" title="Proposed baselines" description="Pick one to review it and test it." />
+              {baselines.length > 0 && (
+                <Step n={2} id="saved" title="Choose a baseline to test" description="Your proposed baselines. Pick one to review what it would change." done={!!selected}>
+                  <ul aria-label="Proposed baselines" className="divide-y divide-line overflow-hidden rounded-md border border-line">
+                    {baselines.map((b) => {
+                      const on = selected?.id === b.id;
+                      return (
+                        <li key={b.id} className={cn("relative flex items-center gap-3 px-3 py-2.5 transition-colors", on ? "bg-accent-soft" : "hover:bg-hover")}>
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", on ? "bg-accent" : "bg-line-strong")} />
+                          <span className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setSelected(b)}
+                              className="block max-w-full truncate text-left text-sm font-medium text-fg outline-none after:absolute after:inset-0 focus-visible:underline"
+                            >
+                              {b.name}
+                            </button>
+                            <span className="block truncate text-xs text-subtle">
+                              {FORMAT_LABEL[b.format]} · {plural(b.items.length, "setting")} · proposed {formatRelative(b.created_at)}
+                            </span>
+                          </span>
+                          <BaselineStatusPill status={b.status} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Step>
+              )}
+
+              {selected && <BaselinePlan key={selected.id} baseline={selected} canApprove={canApprove} onApproved={upsert} />}
+            </div>
+
+            <Panel className="lg:sticky lg:top-16" aria-labelledby="test-h">
+              <header className="border-b border-line px-4 py-3 sm:px-5">
+                <h2 id="test-h" className="text-sm font-medium text-fg">
+                  3 · Test it on a twin
+                </h2>
+                <p className="mt-0.5 text-xs text-subtle">An attack run with the same preflight, limits and kill switch.</p>
+              </header>
+              <form onSubmit={start} className="space-y-4 p-4 sm:p-5">
+                {twins.length === 0 ? (
+                  <EmptyState
+                    compact
+                    className="px-0 py-2"
+                    icon={<Layers />}
+                    title="No built twins"
+                    description={
+                      <Link href="/assets" className="underline underline-offset-2 hover:text-fg">
+                        Build one from a machine&apos;s scan first.
+                      </Link>
+                    }
+                  />
+                ) : (
+                  <Select value={twinId} onValueChange={setTwinId}>
+                    <SelectTrigger aria-label="Twin to test on">
+                      <SelectValue placeholder="Choose a twin…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {twins.map((t) => (
+                        <SelectItem key={t.id} value={t.id} description={`${t.state} · ${t.provider} · twin ${t.id.slice(0, 8)}`}>
+                          {t.name || t.id.slice(0, 8)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+
+                <fieldset>
+                  <legend className="text-xs text-subtle">The attacks that proved your fixes always run. Add more sets of attacks (optional):</legend>
+                  <div className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1">
+                    {catalog.scenarios
+                      .filter((s) => !s.id.endsWith("-broad"))
+                      .map((s) => (
+                        <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm text-fg hover:bg-hover">
+                          <Checkbox
+                            checked={scenarioIds.includes(s.id)}
+                            onCheckedChange={(v) => setScenarioIds((ids) => (v === true ? [...ids, s.id] : ids.filter((x) => x !== s.id)))}
+                            aria-label={s.name}
+                          />
+                          <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                          <span className="text-xs tabular-nums text-subtle">{s.test_guids.length}</span>
+                        </label>
+                      ))}
+                  </div>
+                </fieldset>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-inset p-3 text-sm text-fg">
+                  <Checkbox checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} className="mt-0.5" aria-label="I acknowledge the authorisation statement" />
+                  <span>{catalog.authorisation_statement}</span>
+                </label>
+
+                <div>
+                  <p className="text-xs font-medium text-muted">Before you start</p>
+                  <ul aria-label="Before you start" className="mt-1">
+                    <ReadyItem ok={!!selected} pending>
+                      Baseline chosen
+                    </ReadyItem>
+                    <ReadyItem ok={runnable} pending>
+                      Baseline ready{selected?.status === "pending_approval" && <span className="text-subtle"> · waiting for approval</span>}
+                    </ReadyItem>
+                    <ReadyItem ok={twinId !== ""} pending>
+                      Twin chosen
+                    </ReadyItem>
+                    <ReadyItem ok={acknowledged} pending>
+                      Authorisation acknowledged
+                    </ReadyItem>
+                  </ul>
+                  <p className="mt-2 text-xs text-subtle">Only approvers can start it. When it ends the twin is put back as it was copied.</p>
+                </div>
+
+                {startError && <ErrorNotice>{startError}</ErrorNotice>}
+                <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} disabled={!runnable || !twinId} leadingIcon={<FlaskConical />}>
+                  {busy ? "Starting..." : "Test the baseline"}
+                </Button>
+              </form>
+            </Panel>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="past" className="pt-5">
+          <Panel aria-labelledby="results-h">
+            <PanelHeader id="results-h" title="Baseline tests" description={validations.length ? `${plural(validations.length, "test")}, newest first` : undefined} />
+            {validations.length === 0 ? (
+              <EmptyState compact icon={<History />} title="No baseline tests yet" description="Tests you start appear here, including ones preflight refused." />
+            ) : (
               <TableContainer>
                 <Table>
                   <THead>
                     <TR>
-                      <TH>Name</TH>
-                      <TH>Source</TH>
-                      <TH className="text-right">Settings</TH>
-                      <TH>Status</TH>
-                      <TH>Proposed</TH>
+                      <TH>Started</TH>
+                      <TH>Baseline</TH>
+                      <TH>Verdict</TH>
+                      <TH>Summary</TH>
                     </TR>
                   </THead>
                   <TBody>
-                    {baselines.map((b) => (
-                      <TR key={b.id} data-interactive="true" aria-selected={selected?.id === b.id} className={cn(selected?.id === b.id && "bg-active")} onClick={() => setSelected(b)}>
+                    {validations.map((v) => (
+                      <TR key={v.run_id} data-interactive="true" onClick={() => router.push(`/emulation/baselines/${v.run_id}`)}>
+                        <TD className="whitespace-nowrap">
+                          <Link href={`/emulation/baselines/${v.run_id}`} className="text-fg hover:underline" onClick={(e) => e.stopPropagation()} title={formatDateTime(v.created_at)}>
+                            {formatRelative(v.created_at)}
+                          </Link>
+                        </TD>
+                        <TD className="text-muted">{v.baseline_name || v.baseline_id.slice(0, 8)}</TD>
                         <TD>
-                          <button type="button" className="text-left text-fg hover:underline" onClick={(e) => (e.stopPropagation(), setSelected(b))}>
-                            {b.name}
-                          </button>
+                          <VerdictPill verdict={v.report.verdict} />
                         </TD>
-                        <TD className="text-xs text-muted">{FORMAT_LABEL[b.format]}</TD>
-                        <TD className="text-right tabular-nums text-muted">{b.items.length}</TD>
-                        <TD>
-                          <BaselineStatusPill status={b.status} />
-                        </TD>
-                        <TD className="text-xs text-subtle" title={formatDateTime(b.created_at)}>
-                          {formatRelative(b.created_at)}
-                        </TD>
+                        <TD className="max-w-md truncate text-xs text-subtle">{v.report.summary}</TD>
                       </TR>
                     ))}
                   </TBody>
                 </Table>
               </TableContainer>
-            </Panel>
-          )}
-
-          {selected && <BaselinePlan key={selected.id} baseline={selected} canApprove={canApprove} onApproved={upsert} />}
-        </div>
-
-        <Panel className="lg:sticky lg:top-16" aria-labelledby="test-h">
-          <PanelHeader id="test-h" title="3 · Test it on a twin" />
-          <form onSubmit={start} className="space-y-3 p-4">
-            {twins.length === 0 ? (
-              <EmptyState
-                compact
-                className="px-0 py-2"
-                icon={<Layers />}
-                title="No built twins"
-                description={
-                  <Link href="/assets" className="underline underline-offset-2 hover:text-fg">
-                    Build one from an asset&apos;s snapshot first.
-                  </Link>
-                }
-              />
-            ) : (
-              <Select value={twinId} onValueChange={setTwinId}>
-                <SelectTrigger aria-label="Twin to test on">
-                  <SelectValue placeholder="Choose a twin…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {twins.map((t) => (
-                    <SelectItem key={t.id} value={t.id} description={`${t.provider} · ${t.state} · twin ${t.id.slice(0, 8)}`}>
-                      {t.name || t.id.slice(0, 8)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             )}
-
-            <fieldset>
-              <legend className="text-xs text-subtle">
-                The attacks that proved your fixes on this twin&apos;s snapshot always run. Add scenarios to test more:
-              </legend>
-              <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
-                {catalog.scenarios
-                  .filter((s) => !s.id.endsWith("-broad"))
-                  .map((s) => (
-                    <label key={s.id} className="flex cursor-pointer items-center gap-2 text-sm text-fg">
-                      <Checkbox
-                        checked={scenarioIds.includes(s.id)}
-                        onCheckedChange={(v) => setScenarioIds((ids) => (v === true ? [...ids, s.id] : ids.filter((x) => x !== s.id)))}
-                        aria-label={s.name}
-                      />
-                      <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                      <span className="text-xs tabular-nums text-subtle">{s.test_guids.length}</span>
-                    </label>
-                  ))}
-              </div>
-            </fieldset>
-
-            <ul aria-label="Before you start">
-              <Ready ok={!!selected}>Baseline chosen</Ready>
-              <Ready ok={runnable}>Baseline ready{selected?.status === "pending_approval" && <span className="text-subtle"> · waiting for approval</span>}</Ready>
-              <Ready ok={twinId !== ""}>Twin selected</Ready>
-              <Ready ok={acknowledged}>Authorisation acknowledged</Ready>
-            </ul>
-
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-inset p-3 text-sm text-fg">
-              <Checkbox checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} className="mt-0.5" aria-label="I acknowledge the authorisation statement" />
-              <span>{catalog.authorisation_statement}</span>
-            </label>
-            <p className="text-xs text-subtle">
-              The test is an attack run with the same preflight, limits and kill switch. Only approvers can start it. When it ends the twin is
-              put back as it was copied.
-            </p>
-            {startError && <ErrorNotice>{startError}</ErrorNotice>}
-            <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} disabled={!runnable || !twinId} leadingIcon={<FlaskConical />}>
-              {busy ? "Starting..." : "Test the baseline"}
-            </Button>
-          </form>
-        </Panel>
-      </div>
-
-      <Panel className="mt-6" aria-labelledby="results-h">
-        <PanelHeader id="results-h" title="Baseline tests" description={validations.length ? plural(validations.length, "test") : undefined} />
-        {validations.length === 0 ? (
-          <EmptyState compact icon={<History />} title="No baseline tests yet" description="Tests you start appear here, including ones preflight refused." />
-        ) : (
-          <TableContainer>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Started</TH>
-                  <TH>Baseline</TH>
-                  <TH>Verdict</TH>
-                  <TH>Summary</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {validations.map((v) => {
-                  return (
-                    <TR key={v.run_id} data-interactive="true" onClick={() => router.push(`/emulation/baselines/${v.run_id}`)}>
-                      <TD>
-                        <Link href={`/emulation/baselines/${v.run_id}`} className="text-fg hover:underline" onClick={(e) => e.stopPropagation()} title={formatDateTime(v.created_at)}>
-                          {formatRelative(v.created_at)}
-                        </Link>
-                      </TD>
-                      <TD className="text-muted">{v.baseline_name || v.baseline_id.slice(0, 8)}</TD>
-                      <TD>
-                        <VerdictPill verdict={v.report.verdict} />
-                      </TD>
-                      <TD className="max-w-md truncate text-xs text-subtle">{v.report.summary}</TD>
-                    </TR>
-                  );
-                })}
-              </TBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Panel>
+          </Panel>
+        </TabsContent>
+      </Tabs>
     </Page>
   );
 }
