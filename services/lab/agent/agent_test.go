@@ -208,3 +208,25 @@ func TestNewRejectsBadKey(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestCollectBudget(t *testing.T) {
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	if got := CollectBudget(context.Background(), now); got != 15*time.Minute {
+		t.Fatalf("no deadline: %s", got)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), now.Add(20*time.Minute))
+	defer cancel()
+	if got := CollectBudget(ctx, now); got != 15*time.Minute {
+		t.Fatalf("20m left: %s", got)
+	}
+	ctx2, cancel2 := context.WithDeadline(context.Background(), now.Add(10*time.Minute))
+	defer cancel2()
+	if got := CollectBudget(ctx2, now); got != 8*time.Minute {
+		t.Fatalf("10m left: %s", got)
+	}
+	ctx3, cancel3 := context.WithDeadline(context.Background(), now.Add(90*time.Second))
+	defer cancel3()
+	if got := CollectBudget(ctx3, now); got != time.Minute {
+		t.Fatalf("90s left: %s", got)
+	}
+}

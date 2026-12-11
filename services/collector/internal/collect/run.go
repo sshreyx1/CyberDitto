@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/sshreyx1/cyberditto/services/collector/internal/snapshot"
@@ -37,7 +38,24 @@ type Options struct {
 	// Elevated says whether the collector has administrator rights; nil
 	// when that could not be determined (every category is then tried).
 	Elevated *bool
+	// Workers is how many categories are read at once (default
+	// DefaultWorkers). Each category is a separate reg.exe or PowerShell
+	// process, so reading them one by one is mostly waiting.
+	Workers int
+	// Budget bounds the whole collection (0: no bound beyond each
+	// category's own CategoryTimeout). A category not finished in time is
+	// reported unknown with BudgetReason, and the snapshot is still
+	// produced: a caller with a deadline (the lab agent) gets what was read
+	// instead of nothing.
+	Budget time.Duration
 }
+
+// DefaultWorkers is how many categories are read at once by default.
+const DefaultWorkers = 4
+
+// BudgetReason is the error recorded for a category the collection's
+// overall time budget ran out on.
+const BudgetReason = "not read: the collection's time budget ran out (the machine was busy); collect again to read it"
 
 // RunWith is Run with Options. On a run known not to be elevated, the
 // categories that need elevation are not attempted: they are reported
@@ -58,21 +76,55 @@ func RunWith(ctx context.Context, collectors []Collector, now func() time.Time, 
 	}
 	notElevated := opts.Elevated != nil && !*opts.Elevated
 
-	for _, c := range collectors {
-		collectedAt := now()
-		field := snapshot.Field{Source: c.ID(), CollectedAt: collectedAt}
-		if er, ok := c.(ElevationRequired); ok && notElevated && er.RequiresElevation() {
-			field.Error = NeedsElevationReason
-			snap.Fields[c.ID()] = field
-			continue
-		}
-		value, err := collectOne(ctx, c)
-		if err != nil {
-			field.Error = err.Error()
-		} else {
-			field.Value = value
-		}
-		snap.Fields[c.ID()] = field
+	if opts.Budget > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opts.Budget)
+		defer cancel()
+	}
+	workers := opts.Workers
+	if workers <= 0 {
+		workers = DefaultWorkers
+	}
+	fields := make([]snapshot.Field, len(collectors))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(workers, max(len(collectors), 1)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				c := collectors[i]
+				field := snapshot.Field{Source: c.ID(), CollectedAt: now()}
+				if er, ok := c.(ElevationRequired); ok && notElevated && er.RequiresElevation() {
+					field.Error = NeedsElevationReason
+					fields[i] = field
+					continue
+				}
+				if ctx.Err() != nil {
+					field.Error = BudgetReason
+					fields[i] = field
+					continue
+				}
+				value, err := collectOne(ctx, c)
+				switch {
+				case err != nil && ctx.Err() != nil && opts.Budget > 0:
+					field.Error = BudgetReason
+				case err != nil:
+					field.Error = err.Error()
+				default:
+					field.Value = value
+				}
+				fields[i] = field
+			}
+		}()
+	}
+	for i := range collectors {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	for i, c := range collectors {
+		snap.Fields[c.ID()] = fields[i]
 	}
 
 	return snap

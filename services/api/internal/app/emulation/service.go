@@ -488,6 +488,9 @@ func (s *Service) assessTwin(ctx context.Context, run emulation.Run, v *emulatio
 	case errors.Is(err, ports.ErrLabUnsupported):
 		v.Status, v.Detail = emulation.VerifyUnsupported, "this lab provider has no real machine, so fixes can't be applied or re-tested; use the QEMU lab"
 		return nil
+	case err != nil && strings.Contains(err.Error(), "did not answer in time"):
+		v.Status, v.Detail = emulation.VerifyFailed, "the twin did not finish reading its own settings in time, so no fix was applied. Windows is often still busy just after the twin starts: run it again and it usually finishes"
+		return nil
 	case err != nil:
 		v.Status, v.Detail = emulation.VerifyFailed, "collecting the twin's configuration failed: "+err.Error()
 		return nil

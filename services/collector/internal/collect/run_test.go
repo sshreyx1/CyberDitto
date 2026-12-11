@@ -99,3 +99,59 @@ func TestRun_HangingCategoryTimesOut(t *testing.T) {
 		t.Fatalf("fine = %+v", snap.Fields["fine"])
 	}
 }
+
+type slowCollector struct {
+	id string
+	d  time.Duration
+}
+
+func (s slowCollector) ID() string          { return s.id }
+func (s slowCollector) Description() string { return "slow" }
+func (s slowCollector) Collect(ctx context.Context) (any, error) {
+	select {
+	case <-time.After(s.d):
+		return s.id, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Categories are read in parallel: eight 100ms categories on four
+// workers take about 200ms, not 800ms.
+func TestRun_ReadsCategoriesInParallel(t *testing.T) {
+	var cs []Collector
+	for i := range 8 {
+		cs = append(cs, slowCollector{id: string(rune('a' + i)), d: 100 * time.Millisecond})
+	}
+	start := time.Now()
+	snap := Run(context.Background(), cs, time.Now)
+	if took := time.Since(start); took > 600*time.Millisecond {
+		t.Fatalf("took %s: categories were not read in parallel", took)
+	}
+	for _, c := range cs {
+		if f := snap.Fields[c.ID()]; f.Error != "" || f.Value != c.ID() {
+			t.Fatalf("%s = %+v", c.ID(), f)
+		}
+	}
+}
+
+// A run with a budget always produces a snapshot: what was read in time
+// is kept, the rest is reported unknown with BudgetReason.
+func TestRun_BudgetKeepsWhatWasRead(t *testing.T) {
+	snap := RunWith(context.Background(), []Collector{
+		fakeCollector{id: "quick", value: 1},
+		hangingCollector{id: "stuck"},
+		slowCollector{id: "slow", d: time.Hour},
+	}, time.Now, Options{Workers: 2, Budget: 100 * time.Millisecond})
+	if f := snap.Fields["quick"]; f.Error != "" || f.Value != 1 {
+		t.Fatalf("quick = %+v", f)
+	}
+	for _, id := range []string{"stuck", "slow"} {
+		if f := snap.Fields[id]; f.Error != BudgetReason {
+			t.Fatalf("%s error = %q", id, f.Error)
+		}
+	}
+	if len(snap.Fields) != 3 {
+		t.Fatalf("fields = %d", len(snap.Fields))
+	}
+}

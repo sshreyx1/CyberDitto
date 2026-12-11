@@ -320,3 +320,16 @@ func marshal(v any) (json.RawMessage, error) {
 	b, err := json.Marshal(v)
 	return b, err
 }
+
+// CollectBudget is how long the collector may take inside a job with
+// ctx's deadline: up to 15 minutes, ending 2 minutes before the deadline
+// so the snapshot (partial if Windows is slow, say just after a boot)
+// still reaches the control plane before it stops waiting. Never below
+// one minute.
+func CollectBudget(ctx context.Context, now time.Time) time.Duration {
+	budget := 15 * time.Minute
+	if dl, ok := ctx.Deadline(); ok {
+		budget = min(budget, dl.Sub(now)-2*time.Minute)
+	}
+	return max(budget, time.Minute)
+}

@@ -47,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	token := fs.String("token", "", "with --upload: an upload-only token (or set CD_UPLOAD_TOKEN)")
 	elevate := fs.Bool("elevate", false, "if not already elevated, relaunch through Windows' administrator (UAC) prompt with the same arguments and wait for it; needs --output or --upload, since the elevated run has its own window")
 	sign := fs.Bool("sign", true, "sign the snapshot with this machine's Ed25519 key (kept in --key-dir; an elevated run creates it on first use)")
+	budget := fs.Duration("budget", 0, "bound the whole collection (e.g. 15m); categories not read in time are reported unknown and the snapshot is still written (default: no bound beyond 2m per category)")
 	keyDir := fs.String("key-dir", "", `where the machine signing key is kept (default %ProgramData%\CyberDitto\collector-key on Windows, /var/lib/cyberditto/collector-key elsewhere; the default needs an elevated run)`)
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -124,7 +125,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "collector: not elevated: security.policy and audit.policy will be reported as needing an elevated run (run as Administrator or add --elevate)")
 	}
 
-	snap := collect.RunWith(context.Background(), collectors, time.Now, collect.Options{Elevated: elevatedOpt})
+	snap := collect.RunWith(context.Background(), collectors, time.Now, collect.Options{Elevated: elevatedOpt, Budget: *budget})
 
 	if *pseudonymiseFlag {
 		mapper, err := pseudonymise.LoadMapper(*mapPath)

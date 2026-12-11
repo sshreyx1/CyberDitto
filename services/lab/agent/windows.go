@@ -56,7 +56,7 @@ func (Windows) Collect(ctx context.Context, collectorPath string) (json.RawMessa
 	}
 	out := filepath.Join(os.TempDir(), "cyberditto-twin-snapshot.json")
 	defer os.Remove(out)
-	cmd := exec.CommandContext(ctx, collectorPath, "--consent", "--output", out)
+	cmd := exec.CommandContext(ctx, collectorPath, "--consent", "--output", out, "--budget", CollectBudget(ctx, time.Now()).String())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
