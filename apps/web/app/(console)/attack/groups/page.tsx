@@ -12,8 +12,8 @@ export default function ThreatGroupsPage() {
   return (
     <Page wide>
       <PageHeader
-        title="Threat groups"
-        description="The techniques MITRE ATT&CK has seen each group use, set against what the pinned catalog can test and what your twins showed. Technique overlap only: it is not an emulation of any group."
+        title="Coverage map"
+        description="How well your twins held up against the techniques MITRE ATT&CK has seen each known attacker group use. Technique overlap only: it is not an emulation of any group."
       />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <CoverageTabs />

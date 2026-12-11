@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { CircleDashed, Download, ExternalLink, Grid3x3, TriangleAlert } from "lucide-react";
+import { CircleDashed, Download, ExternalLink, Grid3x3, ShieldCheck, TriangleAlert } from "lucide-react";
 import { EfficacyPanel } from "@/components/efficacy-panel";
 import {
   Badge,
@@ -414,6 +414,7 @@ function AttackMatrix() {
     const m = next.machine ?? machine;
     if (m !== "all") q.set("machine", m);
     const t = next.technique === undefined ? selectedId : next.technique;
+    if (params.get("view") === "matrix") q.set("view", "matrix");
     if (t) q.set("technique", t);
     const qs = q.toString();
     router.replace(qs ? `/attack?${qs}` : "/attack", { scroll: false });
@@ -432,135 +433,255 @@ function AttackMatrix() {
     }
   }
 
+  const view = params.get("view") === "matrix" ? "matrix" : "overview";
+  const missed = cells.filter((c) => c.best === "missed");
+  const logged = cells.filter((c) => c.best === "logged");
+  const exposed = cells.filter((c) => c.gaps.length > 0);
+  const gotThrough = [...missed, ...logged].sort(byConcern);
+  const machineName = machine === "all" ? null : (machines.find((x) => x.id === machine)?.name ?? "this machine");
+
   return (
     <Page wide>
       <PageHeader
-        title="ATT&CK coverage"
+        title="Coverage map"
         description={
           loading
             ? "Loading…"
-            : machine === "all"
-              ? `${plural(cells.length, "technique")} the catalog can test · ${tested} tested on the twins of all your machines. Each cell shows the strongest outcome any run recorded.`
-              : `${plural(cells.length, "technique")} the catalog can test · ${tested} tested on ${machines.find((x) => x.id === machine)?.name ?? "this machine"}'s twins.`
+            : `Which attacker techniques ${machineName ? `${machineName}'s twins` : "your twins"} stopped, caught or missed, mapped to MITRE ATT&CK.`
         }
         actions={
-          <Button onClick={onExport} disabled={!latestId} loading={exporting} leadingIcon={<Download />} title={latestId ? "Navigator layer for the latest assessment" : "Needs an assessment"}>
-            Navigator layer
-          </Button>
+          <>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Machine
+              <NativeSelect value={machine} onChange={(e) => go({ machine: e.target.value, technique: null })} className="h-8 w-48 text-sm">
+                <option value="all">All machines</option>
+                {machines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <Button onClick={onExport} disabled={!latestId} loading={exporting} leadingIcon={<Download />} title={latestId ? "Navigator layer for the latest assessment" : "Needs an assessment"}>
+              Navigator layer
+            </Button>
+          </>
         }
       />
 
       <CoverageTabs />
       {errors.length > 0 && <ErrorNotice className="mb-4">{errors.join(" · ")}</ErrorNotice>}
 
-      {!loading && (
-        <EfficacyPanel
-          className="mb-4"
-          title={machine === "all" ? "How your machines' defences held up, before any fix" : "How this machine's defences held up, before any fix"}
-          executions={machineRuns.flatMap((r) => r.executions.filter((e) => e.phase !== "after"))}
-        />
-      )}
-
-      <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <label className="flex items-center gap-2 text-xs text-muted">
-          Machine
-          <NativeSelect value={machine} onChange={(e) => go({ machine: e.target.value, technique: null })} className="h-8 w-48 text-sm">
-            <option value="all">All machines</option>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <Segmented<Layer>
-          label="Layer"
-          value={layer}
-          onValueChange={setLayer}
-          options={[
-            { value: "outcome", label: "Best outcome" },
-            { value: "exposure", label: "Exposure" },
-          ]}
-        />
-        <Legend layer={layer} />
-        <label className="ml-auto flex items-center gap-2 text-xs text-muted">
-          <Checkbox checked={showEmpty} onCheckedChange={(v) => setShowEmpty(v === true)} />
-          Show empty tactics
-        </label>
-        <label className="flex items-center gap-2 text-xs text-muted">
-          <Checkbox checked={showUntested} onCheckedChange={(v) => setShowUntested(v === true)} />
-          Show all untested
-        </label>
-      </div>
-
       {loading ? (
-        <div className="flex gap-2 overflow-hidden" role="status" aria-label="Loading matrix">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="w-40 shrink-0 space-y-2">
-              <Skeleton className="h-9" />
-              <Skeleton className="h-16" />
-              <Skeleton className="h-16" />
-            </div>
-          ))}
+        <div className="grid gap-4 lg:grid-cols-2" role="status" aria-label="Loading coverage">
+          <Skeleton className="h-28 rounded-lg lg:col-span-2" />
+          <Skeleton className="h-72 rounded-lg" />
+          <Skeleton className="h-72 rounded-lg" />
         </div>
-      ) : cells.length === 0 ? (
-        <Panel>
-          <EmptyState icon={<Grid3x3 />} title="No techniques to show" description="Techniques appear from the attack catalog, from runs, and from gaps in the latest assessment." />
-        </Panel>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label="ATT&CK matrix" tabIndex={0}>
-          <div className="flex min-w-max divide-x divide-line">
-            {columns.map(({ tactic, cells: list }) => {
-              const shown = showUntested || openCols.has(tactic.shortname) ? list : visibleCells(list);
-              const hidden = list.length - shown.length;
-              const ran = list.filter((c) => c.best !== null).length;
-              return (
-                <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0 bg-surface">
-                  <header className="sticky top-0 border-b border-line bg-surface px-2.5 py-2">
-                    <h2 className="truncate text-xs font-medium text-fg">{tactic.name}</h2>
-                    <p className="font-mono text-2xs text-faint">
-                      {tactic.id ? `${tactic.id} · ` : ""}
-                      {ran}/{list.length} tested
-                    </p>
-                    <OutcomeBar cells={list} />
-                  </header>
-                  <ul className="space-y-1.5 p-1.5">
-                    {list.length === 0 ? (
-                      <li className="px-1 py-2 text-2xs text-faint">—</li>
-                    ) : (
-                      shown.map((c) => (
-                        <li key={c.id}>
-                          <Cell cell={c} layer={layer} onOpen={() => open(c.id)} />
-                        </li>
-                      ))
-                    )}
-                    {(hidden > 0 || (openCols.has(tactic.shortname) && !showUntested && visibleCells(list).length < list.length)) && (
-                      <li>
-                        <button
-                          type="button"
-                          aria-expanded={hidden === 0}
-                          onClick={() =>
-                            setOpenCols((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(tactic.shortname)) next.delete(tactic.shortname);
-                              else next.add(tactic.shortname);
-                              return next;
-                            })
-                          }
-                          className="w-full rounded-md border border-dashed border-line-strong px-2 py-1.5 text-left text-2xs text-subtle transition-colors hover:border-fg/40 hover:text-fg"
-                        >
-                          {hidden > 0 ? `+ ${hidden} untested` : "Show fewer"}
-                        </button>
-                      </li>
-                    )}
-                  </ul>
-                </section>
-              );
-            })}
+      ) : view === "overview" ? (
+        <div className="space-y-4">
+          <Panel aria-label="Coverage in numbers">
+            <dl className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+              {[
+                { label: "Techniques the catalog can test", value: cells.length, hint: "From the pinned attack catalog" },
+                {
+                  label: "Tested on a twin",
+                  value: tested,
+                  hint: cells.length ? `${Math.round((tested / cells.length) * 100)}% of them` : "—",
+                },
+                { label: "Got through unseen", value: missed.length, hint: "Missed: no block, alert or record", tone: missed.length ? "text-missed" : undefined },
+                { label: "Exposed by failed checks", value: exposed.length, hint: "From the latest check", tone: exposed.length ? "text-logged" : undefined },
+              ].map((s) => (
+                <div key={s.label} className="px-4 py-3.5 sm:px-5">
+                  <dt className="text-xs text-subtle">{s.label}</dt>
+                  <dd className={cn("mt-1 text-2xl font-semibold tabular-nums", s.tone ?? "text-fg")}>{s.value}</dd>
+                  <dd className="mt-0.5 text-2xs text-faint">{s.hint}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            <EfficacyPanel
+              title={machine === "all" ? "How your machines' defences held up, before any fix" : "How this machine's defences held up, before any fix"}
+              executions={machineRuns.flatMap((r) => r.executions.filter((e) => e.phase !== "after"))}
+            />
+
+            <Panel aria-labelledby="through-h">
+              <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+                <div>
+                  <h2 id="through-h" className="text-sm font-medium text-fg">
+                    Where attacks got through
+                  </h2>
+                  <p className="mt-0.5 text-xs text-subtle">Missed first, then recorded without an alert. Open one for its results and fixes.</p>
+                </div>
+              </header>
+              {gotThrough.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<ShieldCheck />}
+                  title={tested ? "Nothing got through" : "Nothing tested yet"}
+                  description={tested ? "Every tested technique was blocked or raised an alert." : "Run attacks on a twin to fill this in."}
+                />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {gotThrough.slice(0, 8).map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => open(c.id)}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover sm:px-5"
+                      >
+                        <span className="w-20 shrink-0 font-mono text-xs text-muted">{c.id}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm text-fg">{c.name}</span>
+                          <span className="block truncate text-2xs text-subtle">
+                            {c.tactics.map((t) => TACTICS.find((x) => x.shortname === t)?.name ?? t).join(", ") || "Unmapped"}
+                            {c.gaps.length > 0 && <> · {plural(c.gaps.length, "failed check")}</>}
+                          </span>
+                        </span>
+                        {c.best && <OutcomePill outcome={c.best} />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {gotThrough.length > 8 && (
+                <p className="border-t border-line px-4 py-2.5 text-xs text-subtle sm:px-5">
+                  {gotThrough.length - 8} more in the{" "}
+                  <Link href={machine === "all" ? "/attack?view=matrix" : `/attack?view=matrix&machine=${machine}`} className="underline underline-offset-2 hover:text-fg">
+                    technique matrix
+                  </Link>
+                  .
+                </p>
+              )}
+            </Panel>
           </div>
+
+          <Panel aria-labelledby="tactics-h">
+            <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+              <div>
+                <h2 id="tactics-h" className="text-sm font-medium text-fg">
+                  Coverage by attack stage
+                </h2>
+                <p className="mt-0.5 text-xs text-subtle">How many techniques of each ATT&amp;CK tactic were tested, and how they ended.</p>
+              </div>
+              <Legend layer="outcome" />
+            </header>
+            <ul className="grid gap-x-8 gap-y-1 px-4 py-3 sm:px-5 md:grid-cols-2 2xl:grid-cols-3">
+              {columns
+                .filter(({ cells: list }) => list.length > 0)
+                .map(({ tactic, cells: list }) => {
+                  const ran = list.filter((c) => c.best !== null).length;
+                  return (
+                    <li key={tactic.shortname} className="py-1.5">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="truncate text-fg">{tactic.name}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-subtle">
+                          {ran}/{list.length} tested
+                        </span>
+                      </div>
+                      <OutcomeBar cells={list} />
+                    </li>
+                  );
+                })}
+            </ul>
+            <p className="border-t border-line px-4 py-2.5 text-xs text-subtle sm:px-5">
+              See every technique in the{" "}
+              <Link href={machine === "all" ? "/attack?view=matrix" : `/attack?view=matrix&machine=${machine}`} className="underline underline-offset-2 hover:text-fg">
+                technique matrix
+              </Link>
+              , or compare with known attackers under{" "}
+              <Link href={machine === "all" ? "/attack/groups" : `/attack/groups?machine=${machine}`} className="underline underline-offset-2 hover:text-fg">
+                threat groups
+              </Link>
+              .
+            </p>
+          </Panel>
         </div>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Segmented<Layer>
+              label="Layer"
+              value={layer}
+              onValueChange={setLayer}
+              options={[
+                { value: "outcome", label: "Best outcome" },
+                { value: "exposure", label: "Exposure" },
+              ]}
+            />
+            <Legend layer={layer} />
+            <label className="ml-auto flex items-center gap-2 text-xs text-muted">
+              <Checkbox checked={showEmpty} onCheckedChange={(v) => setShowEmpty(v === true)} />
+              Show empty tactics
+            </label>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <Checkbox checked={showUntested} onCheckedChange={(v) => setShowUntested(v === true)} />
+              Show all untested
+            </label>
+          </div>
+
+          {cells.length === 0 ? (
+            <Panel>
+              <EmptyState icon={<Grid3x3 />} title="No techniques to show" description="Techniques appear from the attack catalog, from runs, and from gaps in the latest assessment." />
+            </Panel>
+          ) : (
+            <div className="relative overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label="ATT&CK matrix" tabIndex={0}>
+              <div className="flex min-w-max divide-x divide-line">
+                {columns.map(({ tactic, cells: list }) => {
+                  const shown = showUntested || openCols.has(tactic.shortname) ? list : visibleCells(list);
+                  const hidden = list.length - shown.length;
+                  const ran = list.filter((c) => c.best !== null).length;
+                  return (
+                    <section key={tactic.shortname} aria-label={tactic.name} className="w-[168px] shrink-0 bg-surface">
+                      <header className="border-b border-line bg-surface px-2.5 py-2">
+                        <h2 className="truncate text-xs font-medium text-fg">{tactic.name}</h2>
+                        <p className="font-mono text-2xs text-faint">
+                          {tactic.id ? `${tactic.id} · ` : ""}
+                          {ran}/{list.length} tested
+                        </p>
+                        <OutcomeBar cells={list} />
+                      </header>
+                      <ul className="space-y-1.5 p-1.5">
+                        {list.length === 0 ? (
+                          <li className="px-1 py-2 text-2xs text-faint">—</li>
+                        ) : (
+                          shown.map((c) => (
+                            <li key={c.id}>
+                              <Cell cell={c} layer={layer} onOpen={() => open(c.id)} />
+                            </li>
+                          ))
+                        )}
+                        {(hidden > 0 || (openCols.has(tactic.shortname) && !showUntested && visibleCells(list).length < list.length)) && (
+                          <li>
+                            <button
+                              type="button"
+                              aria-expanded={hidden === 0}
+                              onClick={() =>
+                                setOpenCols((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(tactic.shortname)) next.delete(tactic.shortname);
+                                  else next.add(tactic.shortname);
+                                  return next;
+                                })
+                              }
+                              className="w-full rounded-md border border-dashed border-line-strong px-2 py-1.5 text-left text-2xs text-subtle transition-colors hover:border-fg/40 hover:text-fg"
+                            >
+                              {hidden > 0 ? `+ ${hidden} untested` : "Show fewer"}
+                            </button>
+                          </li>
+                        )}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
-      {gaps && latestAt && (
+      {!loading && gaps && latestAt && (
         <p className="mt-3 text-xs text-subtle">
           Exposure counts failed controls from{" "}
           {latestMachine ? <span className="text-fg">{latestMachine.name}</span> : "the machine"}&apos;s{" "}
