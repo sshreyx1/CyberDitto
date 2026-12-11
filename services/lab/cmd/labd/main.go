@@ -37,11 +37,17 @@ func main() {
 		GuestDir: getenv("LABD_GUEST_DIR", "/opt/cyberditto/guest"),
 		OVMFCode: getenv("LABD_OVMF_CODE", "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
 	}, pki, maxRunning)
+	if ids, err := m.Reload(); err != nil {
+		log.Error("reload twins", "error", err)
+	} else if len(ids) > 0 {
+		log.Info("twins reloaded", "count", len(ids))
+	}
 	if !m.GoldenReady() {
 		log.Warn("golden image not built yet; twins cannot be created until `golden-build` finishes")
 	}
 
 	api := &labd.API{M: m, Token: token, Log: log, JobPublicKey: strings.TrimSpace(os.Getenv("LABD_JOB_PUBLIC_KEY"))}
+	m.JobPublicKey = api.JobPublicKey
 	// Loopback unless told otherwise: the control API trusts its bearer
 	// token, so it must not be reachable from a network by default. The
 	// container images set LABD_ADDR=:7070 and publish it to loopback only.

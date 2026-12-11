@@ -155,14 +155,20 @@ attach() { # container ip
   fi
 }
 
+# build_lab rebuilds the lab image (labd, and the agent and collector
+# every twin copies from its guest-tools CD at boot). wire_lab then
+# recreates the container only if the image or its key changed; labd
+# reloads sealed twins from the lab volume, so existing twins survive.
+build_lab() {
+  say "Lab: build the lab image (labd, twin agent, collector)"
+  docker compose -f deploy/compose/lab.yml --env-file .env build
+}
+
 wire_lab() {
   say "Lab: pin the control plane's job key, attach lab and model to the cluster network"
-  local pub current
+  local pub
   pub=$(public_key)
-  current=$(docker inspect "$LAB_CONTAINER" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep '^LABD_JOB_PUBLIC_KEY=' | cut -d= -f2- || true)
-  if [ "$current" != "$pub" ]; then
-    CD_LAB_JOB_PUBLIC_KEY="$pub" docker compose -f deploy/compose/lab.yml --env-file .env up -d
-  fi
+  CD_LAB_JOB_PUBLIC_KEY="$pub" docker compose -f deploy/compose/lab.yml --env-file .env up -d
   attach "$LAB_CONTAINER" "$LAB_IP"
   attach "$OLLAMA_CONTAINER" "$OLLAMA_IP"
 }
@@ -214,7 +220,7 @@ status() {
 
 case "${1:-up}" in
   up)
-    ensure_cluster; ensure_signing_key; ensure_secrets; wire_lab; snat_external; build_images; deploy; open_console; start_helper; status ;;
+    ensure_cluster; ensure_signing_key; ensure_secrets; build_lab; wire_lab; snat_external; build_images; deploy; open_console; start_helper; status ;;
   open) ensure_cluster; ensure_secrets; wire_lab; snat_external; open_console; start_helper ;;
   helper) ensure_secrets; start_helper ;;
   status) status ;;

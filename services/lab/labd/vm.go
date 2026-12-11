@@ -85,6 +85,11 @@ type Manager struct {
 	pki        *PKI
 	run        Runner
 	maxRunning int
+	// JobPublicKey is the pinned control-plane key. When set, every boot
+	// rebuilds the twin's guest-tools CD from the current agent and
+	// collector, so an existing twin picks up a fixed agent without being
+	// rebuilt (the agent's bootstrap copies them from the CD at boot).
+	JobPublicKey string
 
 	mu    sync.Mutex
 	twins map[string]*Twin
@@ -95,6 +100,47 @@ func NewManager(paths Paths, pki *PKI, maxRunning int) *Manager {
 		maxRunning = 1
 	}
 	return &Manager{paths: paths, pki: pki, run: execRunner{}, maxRunning: maxRunning, twins: map[string]*Twin{}}
+}
+
+// Reload registers the sealed twins found on the lab volume, so a labd
+// restart (a Docker or host restart, an upgrade) does not orphan them: a
+// twin is sealed once its clean disk, UEFI vars and TPM state are all on
+// disk. None is running (the restart ended its VM); Start boots it clean.
+// A twin that was still being built is left alone: it can't be resumed
+// and is rebuilt from the console. It returns the twins registered.
+func (m *Manager) Reload() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(m.paths.Lab, "twins"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []string
+	for _, e := range entries {
+		id := e.Name()
+		if !e.IsDir() || !twinIDPattern.MatchString(id) {
+			continue
+		}
+		if _, known := m.twins[id]; known {
+			continue
+		}
+		dir := m.paths.twinDir(id)
+		sealed := true
+		for _, f := range []string{"clean.qcow2", "vars.clean.qcow2", "tpm.clean"} {
+			if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+				sealed = false
+			}
+		}
+		if !sealed {
+			continue
+		}
+		m.twins[id] = &Twin{ID: id, dir: dir, mb: newMailbox(), sealed: true}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 var twinIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -164,6 +210,14 @@ func (m *Manager) layout(ctx context.Context, t *Twin, jobPublicKey string) erro
 		return err
 	}
 
+	return m.writeGuestISO(ctx, t, jobPublicKey)
+}
+
+// writeGuestISO writes the twin's guest-tools CD: the current agent and
+// collector, and the agent's config (its own client certificate and the
+// key it accepts jobs from). The staging copy is removed: it holds the
+// twin's client key.
+func (m *Manager) writeGuestISO(ctx context.Context, t *Twin, jobPublicKey string) error {
 	certPEM, keyPEM, err := m.pki.IssueClient(t.ID)
 	if err != nil {
 		return err
@@ -381,6 +435,11 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	}
 	if err := m.run.Run(ctx, "cp", "-r", filepath.Join(t.dir, "tpm.clean"), tpm); err != nil {
 		return err
+	}
+	if m.JobPublicKey != "" {
+		if err := m.writeGuestISO(ctx, t, m.JobPublicKey); err != nil {
+			return err
+		}
 	}
 	return m.boot(t, run, vars, tpm)
 }
