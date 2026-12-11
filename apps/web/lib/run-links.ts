@@ -22,6 +22,16 @@ export function rerunHref(run: EmulationRun, verify = run.verify_fixes): string 
 export function runTitle(run: EmulationRun): string {
   if (run.chain?.name) return run.chain.name;
   const parts = (run.scenario_id || "").split("+").filter(Boolean);
-  if (parts[0] === "baseline") return parts.length > 1 ? `Baseline test: ${parts.slice(1).join(" + ")}` : "Baseline test";
-  return parts.length ? parts.join(" + ") : "Custom run";
+  if (parts[0] === "baseline") return parts.length > 1 ? `Baseline test: ${parts.slice(1).map(scenarioTitle).join(" + ")}` : "Baseline test";
+  return parts.length ? parts.map(scenarioTitle).join(" + ") : "Custom run";
+}
+
+const ACRONYMS = new Set(["uac", "lsass", "smb", "rdp", "asr", "wmi", "dll"]);
+
+/** A scenario id as a title: "credential-access" → "Credential access", "discovery-broad" → "Discovery (broad)". */
+export function scenarioTitle(id: string): string {
+  const broad = id.endsWith("-broad");
+  const words = (broad ? id.slice(0, -"-broad".length) : id).split("-").filter(Boolean);
+  const title = words.map((w, i) => (ACRONYMS.has(w) ? w.toUpperCase() : i === 0 ? w[0]!.toUpperCase() + w.slice(1) : w)).join(" ");
+  return broad ? `${title} (broad)` : title;
 }
