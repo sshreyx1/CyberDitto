@@ -40,6 +40,9 @@ type RunRepository interface {
 	Create(ctx context.Context, r emulation.Run) (emulation.Run, error)
 	AddExecution(ctx context.Context, workspaceID, runID uuid.UUID, e emulation.Execution) error
 	Finish(ctx context.Context, workspaceID, runID uuid.UUID, status emulation.RunStatus, detail string, at time.Time) error
+	// SetPreflight replaces a run's preflight checks once the deferred
+	// isolation check is settled.
+	SetPreflight(ctx context.Context, workspaceID, runID uuid.UUID, checks []emulation.Check) error
 	// SetVerification records (or updates) a run's fix verification.
 	SetVerification(ctx context.Context, workspaceID, runID uuid.UUID, v emulation.Verification) error
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (emulation.Run, error)

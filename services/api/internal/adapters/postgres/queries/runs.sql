@@ -17,6 +17,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 -- name: SetRunVerification :execrows
 UPDATE emulation_runs SET verification = $3 WHERE id = $1 AND workspace_id = $2;
 
+-- name: SetRunPreflight :execrows
+UPDATE emulation_runs SET preflight = $3 WHERE id = $1 AND workspace_id = $2;
+
 -- name: GetRun :one
 SELECT * FROM emulation_runs WHERE id = $1 AND workspace_id = $2;
 

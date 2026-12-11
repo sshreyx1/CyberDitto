@@ -32,6 +32,9 @@ type Check struct {
 	Name   string `json:"name"`
 	Passed bool   `json:"passed"`
 	Detail string `json:"detail"`
+	// Pending marks a check that is settled after the run is recorded:
+	// lab isolation is confirmed once the twin is up, before any test.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // PreflightInput is everything the policy engine needs. The run target is
@@ -48,6 +51,41 @@ type PreflightInput struct {
 	UnknownTests    []string // requested GUIDs not found in the pinned catalog
 	Approver        bool
 	Acknowledged    bool
+	// IsolationDeferred leaves the isolation check pending: the run starts
+	// it as its first step (booting the twin can take minutes) and no test
+	// executes unless it passes. Every other check is still decided here.
+	IsolationDeferred bool
+}
+
+// IsolationCheckID is the preflight check for lab isolation.
+const IsolationCheckID = "lab.isolated"
+
+// PendingIsolationDetail is what a deferred isolation check says until it
+// is settled.
+const PendingIsolationDetail = "checked as the run starts: the twin is booted and must prove it can reach nothing outside the lab before any test runs"
+
+// SettleIsolation records the isolation result on a run's checks and
+// reports whether every check now passes.
+func SettleIsolation(checks []Check, iso IsolationReport) ([]Check, bool) {
+	out := append([]Check(nil), checks...)
+	ok := true
+	for i := range out {
+		if out[i].ID == IsolationCheckID {
+			out[i].Passed, out[i].Detail, out[i].Pending = iso.Verified, iso.Detail, false
+		}
+		ok = ok && out[i].Passed
+	}
+	return out, ok
+}
+
+// IsolationPending reports whether a run still has to settle isolation.
+func IsolationPending(checks []Check) bool {
+	for _, c := range checks {
+		if c.ID == IsolationCheckID && c.Pending {
+			return true
+		}
+	}
+	return false
 }
 
 // Preflight evaluates every safety check and returns all of them (so the
@@ -56,10 +94,7 @@ type PreflightInput struct {
 func Preflight(in PreflightInput) ([]Check, bool) {
 	checks := []Check{
 		checkTwinBuilt(in.TwinState),
-		{
-			ID: "lab.isolated", Name: "Lab isolation verified for this run",
-			Passed: in.Isolation.Verified, Detail: in.Isolation.Detail,
-		},
+		isolationCheck(in),
 		{
 			ID: "catalog.verified", Name: "Attack catalog is the pinned, hash-verified build",
 			Passed: in.CatalogVerified, Detail: in.CatalogDetail,
@@ -71,9 +106,19 @@ func Preflight(in PreflightInput) ([]Check, bool) {
 	}
 	ok := true
 	for _, c := range checks {
-		ok = ok && c.Passed
+		ok = ok && (c.Passed || c.Pending)
 	}
 	return checks, ok
+}
+
+func isolationCheck(in PreflightInput) Check {
+	c := Check{ID: IsolationCheckID, Name: "Lab isolation verified for this run"}
+	if in.IsolationDeferred {
+		c.Pending, c.Detail = true, PendingIsolationDetail
+		return c
+	}
+	c.Passed, c.Detail = in.Isolation.Verified, in.Isolation.Detail
+	return c
 }
 
 func checkTwinBuilt(s twin.State) Check {

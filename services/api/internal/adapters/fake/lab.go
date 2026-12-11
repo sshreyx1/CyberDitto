@@ -28,7 +28,7 @@ var buildSteps = []twin.State{
 const defaultStepDelay = 300 * time.Millisecond
 
 // NotExecutedDetail is what every fake execution reports.
-const NotExecutedDetail = "not executed: the fake lab provider has no virtual machine to run tests in. Real outcomes (blocked/detected/logged/missed) need the Hyper-V provider."
+const NotExecutedDetail = "not executed: the fake lab provider has no virtual machine to run tests in. Real outcomes (blocked/detected/logged/missed) need the QEMU lab provider (docs/lab.md)."
 
 // LabProvider is a ports.LabProvider with no hypervisor behind it, for CI,
 // unit tests and demo mode (docs/MASTER_PLAN.md §5.1). It never executes

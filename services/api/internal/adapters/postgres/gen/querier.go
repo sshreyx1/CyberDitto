@@ -75,6 +75,7 @@ type Querier interface {
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
 	SetCopilotApprovalRun(ctx context.Context, arg SetCopilotApprovalRunParams) (int64, error)
+	SetRunPreflight(ctx context.Context, arg SetRunPreflightParams) (int64, error)
 	SetRunVerification(ctx context.Context, arg SetRunVerificationParams) (int64, error)
 	SumCopilotTokensSince(ctx context.Context, arg SumCopilotTokensSinceParams) (int64, error)
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error

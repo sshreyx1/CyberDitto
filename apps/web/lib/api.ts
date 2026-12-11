@@ -245,6 +245,8 @@ export interface PreflightCheck {
   name: string;
   passed: boolean;
   detail: string;
+  /** Settled once the run starts: lab isolation is proven after the twin boots, before any test. */
+  pending?: boolean;
 }
 
 export type RunStatus = "preflight_failed" | "running" | "completed" | "aborted" | "failed";

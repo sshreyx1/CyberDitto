@@ -94,15 +94,37 @@ func TestInvariant1_OnlyTwinsCanBeTargeted(t *testing.T) {
 	}
 }
 
-// Invariant 2: lab isolation is verified before every run.
+// Invariant 2: lab isolation is verified before every run. Proving it
+// boots the twin, so the run is recorded with the check pending and
+// settles it as its first step; nothing executes unless it passes.
 func TestInvariant2_UnverifiedIsolationBlocksTheRun(t *testing.T) {
 	f := newFixture(t, &fake.LabProvider{IsolationBroken: true}, nil)
 	run, err := f.start(t, Request{ScenarioID: "discovery", Acknowledged: true})
-	if !errors.Is(err, ErrPreflightFailed) || !failed(run)["lab.isolated"] {
-		t.Fatalf("broken isolation: err = %v, failed checks = %v", err, failed(run))
+	if err != nil {
+		t.Fatalf("start: %v", err)
 	}
-	if got := waitFinished(t, f, run.ID); len(got.Executions) != 0 || got.Status != emulation.RunPreflightFailed {
+	if !emulation.IsolationPending(run.Preflight) {
+		t.Fatalf("isolation was not left pending at start: %+v", run.Preflight)
+	}
+	got := waitFinished(t, f, run.ID)
+	if len(got.Executions) != 0 || got.Status != emulation.RunPreflightFailed {
 		t.Fatalf("a run with unverified isolation executed %d tests (status %s)", len(got.Executions), got.Status)
+	}
+	if !failed(got)["lab.isolated"] || emulation.IsolationPending(got.Preflight) {
+		t.Fatalf("isolation check not settled as failed: %+v", got.Preflight)
+	}
+}
+
+// A run whose twin is isolated settles the check as passed before testing.
+func TestInvariant2_VerifiedIsolationIsRecorded(t *testing.T) {
+	f := newFixture(t, &fake.LabProvider{}, nil)
+	run, err := f.start(t, Request{ScenarioID: "discovery", Acknowledged: true})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	got := waitFinished(t, f, run.ID)
+	if failed(got)["lab.isolated"] || emulation.IsolationPending(got.Preflight) {
+		t.Fatalf("isolation not recorded as passed: %+v", got.Preflight)
 	}
 }
 

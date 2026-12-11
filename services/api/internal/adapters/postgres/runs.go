@@ -75,6 +75,25 @@ func phaseOf(e emulation.Execution) emulation.Phase {
 	return e.Phase
 }
 
+// SetPreflight replaces a run's preflight checks: the isolation check is
+// settled once the run starts and the twin is up (docs/lab.md).
+func (r *RunRepo) SetPreflight(ctx context.Context, workspaceID, runID uuid.UUID, checks []emulation.Check) error {
+	raw, err := json.Marshal(checks)
+	if err != nil {
+		return fmt.Errorf("runs: encode preflight: %w", err)
+	}
+	return withWorkspaceContext(ctx, r.pool, workspaceID, nil, func(q *pgdb.Queries) error {
+		n, err := q.SetRunPreflight(ctx, pgdb.SetRunPreflightParams{ID: runID, WorkspaceID: workspaceID, Preflight: raw})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ports.ErrNotFound
+		}
+		return nil
+	})
+}
+
 func (r *RunRepo) SetVerification(ctx context.Context, workspaceID, runID uuid.UUID, v emulation.Verification) error {
 	raw, err := json.Marshal(v)
 	if err != nil {

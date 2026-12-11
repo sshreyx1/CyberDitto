@@ -155,14 +155,15 @@ func (s *Service) Start(ctx context.Context, actorID, workspaceID uuid.UUID, app
 		}
 	}
 
-	iso, err := s.provider.VerifyIsolation(ctx, tw.ID)
-	if err != nil {
-		iso = emulation.IsolationReport{Verified: false, Detail: "isolation check failed: " + err.Error()}
-	}
+	// Isolation is not checked here: proving it boots the twin and waits
+	// for its agent, which can take minutes, and the caller should not sit
+	// on a spinner for that. The run is recorded with the check pending and
+	// settles it as its first step; no test executes unless it passes
+	// (execute, settleIsolation). Every other check is decided now.
 	catalogOK, catalogDetail := s.catalog.Verified()
 
 	checks, ok := emulation.Preflight(emulation.PreflightInput{
-		TwinState: tw.State, Isolation: iso,
+		TwinState: tw.State, IsolationDeferred: true,
 		CatalogVerified: catalogOK, CatalogDetail: catalogDetail,
 		Tests: tests, UnknownTests: unknown,
 		Approver: approver, Acknowledged: req.Acknowledged,
@@ -343,6 +344,16 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 	var v *emulation.Verification
 	var before []compliance.Finding
 	bl := s.baselineFor(bg, run)
+
+	// Isolation first, before anything touches the twin's tests (§6.4
+	// invariant 2). A run that fails it ends as preflight_failed with
+	// nothing executed, exactly as if Start had refused it.
+	if emulation.IsolationPending(run.Preflight) {
+		if !s.settleIsolation(ctx, ar, actorID, run, bl) {
+			return
+		}
+	}
+
 	if run.VerifyFixes {
 		v = &emulation.Verification{Status: emulation.VerifyRunning, Detail: "reading the twin's configuration before any change"}
 		before = s.assessTwin(ctx, run, v, true)
@@ -397,6 +408,46 @@ func (s *Service) execute(ctx context.Context, ar *activeRun, actorID uuid.UUID,
 	}
 	_ = s.runs.Finish(bg, run.WorkspaceID, run.ID, status, detail, s.now())
 	_, _ = s.audit.Record(bg, run.WorkspaceID, &actorID, "emulation.run.finish", "emulation_run", run.ID.String(), map[string]any{"status": string(status)})
+}
+
+// settleIsolation boots the twin if needed and proves its isolation,
+// recording the result on the run's preflight. It returns false, having
+// finished the run, when the run must not go on.
+func (s *Service) settleIsolation(ctx context.Context, ar *activeRun, actorID uuid.UUID, run emulation.Run, bl *baselineRun) bool {
+	bg := context.WithoutCancel(ctx)
+	iso, err := s.provider.VerifyIsolation(ctx, run.TwinID)
+	if err != nil {
+		iso = emulation.IsolationReport{Verified: false, Detail: "isolation check failed: " + err.Error()}
+	}
+	checks, ok := emulation.SettleIsolation(run.Preflight, iso)
+	_ = s.runs.SetPreflight(bg, run.WorkspaceID, run.ID, checks)
+	if ok && ctx.Err() == nil {
+		return true
+	}
+
+	s.mu.Lock()
+	aborted, reason := ar.aborted, ar.reason
+	delete(s.active, run.ID)
+	s.mu.Unlock()
+
+	status, detail := emulation.RunPreflightFailed, "preflight failed: the twin's isolation could not be confirmed; nothing was executed"
+	switch {
+	case aborted && reason != "":
+		status, detail = emulation.RunAborted, reason
+	case aborted:
+		status, detail = emulation.RunAborted, "aborted by the kill switch before any test ran"
+	case ctx.Err() != nil:
+		status, detail = emulation.RunFailed, "the run stopped while the twin was starting; nothing was executed"
+	}
+	if run.VerifyFixes {
+		s.saveVerification(bg, run, &emulation.Verification{Status: emulation.VerifyFailed, Detail: detail})
+	}
+	if bl != nil {
+		s.finishBaseline(bg, run, &emulation.Verification{Status: emulation.VerifyFailed, Detail: detail}, nil, bl)
+	}
+	_ = s.runs.Finish(bg, run.WorkspaceID, run.ID, status, detail, s.now())
+	_, _ = s.audit.Record(bg, run.WorkspaceID, &actorID, "emulation.run.finish", "emulation_run", run.ID.String(), map[string]any{"status": string(status), "isolation": iso.Detail})
+	return false
 }
 
 // runTests executes tests in order, recording each one; tests left when

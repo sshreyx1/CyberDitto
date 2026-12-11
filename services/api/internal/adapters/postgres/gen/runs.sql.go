@@ -266,6 +266,24 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Emulation
 	return items, nil
 }
 
+const setRunPreflight = `-- name: SetRunPreflight :execrows
+UPDATE emulation_runs SET preflight = $3 WHERE id = $1 AND workspace_id = $2
+`
+
+type SetRunPreflightParams struct {
+	ID          uuid.UUID `json:"id"`
+	WorkspaceID uuid.UUID `json:"workspace_id"`
+	Preflight   []byte    `json:"preflight"`
+}
+
+func (q *Queries) SetRunPreflight(ctx context.Context, arg SetRunPreflightParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRunPreflight, arg.ID, arg.WorkspaceID, arg.Preflight)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setRunVerification = `-- name: SetRunVerification :execrows
 UPDATE emulation_runs SET verification = $3 WHERE id = $1 AND workspace_id = $2
 `
