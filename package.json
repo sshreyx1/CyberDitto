@@ -13,6 +13,6 @@
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
-    "turbo": "2.11.10"
+    "turbo": "2.11.14"
   }
 }
